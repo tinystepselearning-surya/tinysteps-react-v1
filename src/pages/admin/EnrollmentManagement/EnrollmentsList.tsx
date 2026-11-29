@@ -2178,7 +2178,7 @@ export default function EnrollmentsList({ reloadKey }: { reloadKey: number }) {
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -2220,12 +2220,12 @@ export default function EnrollmentsList({ reloadKey }: { reloadKey: number }) {
             </button>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 text-xs lg:w-auto">
           <Input
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
             placeholder="Search student, course, parent..."
-            className="h-8 w-[240px] text-xs"
+            className="h-11 w-full rounded-md text-base lg:h-8 lg:w-[240px] lg:text-xs"
             aria-label="Search enrollments"
           />
           <span className="text-muted-foreground">Rows per page</span>
