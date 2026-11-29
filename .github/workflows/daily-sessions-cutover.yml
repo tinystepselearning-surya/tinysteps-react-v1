@@ -14,6 +14,7 @@ on:
       - 'src/pages/admin/StudentManagement/StudentList.tsx'
       - 'src/pages/admin/StudentManagement/enrollmentSelection.ts'
       - 'src/pages/admin/StudentManagement/AssignCourseModal.tsx'
+      - 'src/pages/admin/StudentManagement/AssignTeacherModal.tsx'
       - 'src/tests/pages/RollingScheduleAdminCutover.spec.ts'
       - 'src/tests/pages/EnrollmentSelection.spec.ts'
       - 'src/tests/pages/TodaysNotificationsSnapshot.spec.ts'
