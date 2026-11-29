@@ -31,6 +31,7 @@ import { Student } from '../../../types/Student';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { Enrollment } from '../../../types/Enrollment';
 import { clearEnrollmentsCacheForStudents } from '../../../hooks/useData';
+import { canReassignEnrollmentTeacher, enrollmentChildIds, enrollmentStatusLabel } from './enrollmentSelection';
 
 interface Props {
   student: Student;
@@ -124,7 +125,9 @@ export default function AssignTeacherModal({
             } as Enrollment);
           });
         });
-        setEnrollments(Array.from(enrollmentMap.values()));
+        const linked = Array.from(enrollmentMap.values()).filter((enrollment) => enrollmentChildIds(enrollment).includes(student.id));
+        setEnrollments(linked);
+        setSelectedEnrollment('');
 
         // Courses + mapping
         const cSnap = await getDocs(collection(db, 'courses'));
@@ -180,10 +183,10 @@ export default function AssignTeacherModal({
   }, [user, student.id]);
 
   const handleAssign = async () => {
-    if (!selectedEnrollment) {
+    if (!canReassignEnrollmentTeacher(enrollments.find((enrollment) => enrollment.id === selectedEnrollment))) {
       toast({
         title: 'Select enrollment',
-        description: 'Please select an enrollment (course).',
+        description: 'Please select a current enrollment eligible for teacher assignment.',
       });
       return;
     }
@@ -208,13 +211,18 @@ export default function AssignTeacherModal({
     try {
       setSaving(true);
 
+      const current = await getDoc(doc(db, 'enrollments', selectedEnrollment));
+      const enrollment = current.exists() ? { ...current.data(), id: current.id } as Enrollment : null;
+      if (!enrollment || !enrollmentChildIds(enrollment).includes(student.id) || !canReassignEnrollmentTeacher(enrollment)) {
+        throw new Error('Enrollment is no longer eligible for teacher assignment. Refresh and select the current course.');
+      }
       // Use backend reassignment so enrollment + kid + future sessions stay in sync.
       const reassignEnrollmentTeacher = httpsCallable(functions, 'reassignEnrollmentTeacher');
       await reassignEnrollmentTeacher({
         enrollmentId: selectedEnrollment,
         newTeacherId: selectedTeacher,
       });
-      clearEnrollmentsCacheForStudents([student.id]);
+      clearEnrollmentsCacheForStudents(enrollmentChildIds(enrollment));
 
       toast({
         title: 'Assigned',
@@ -258,7 +266,7 @@ export default function AssignTeacherModal({
           <DialogDescription>
             Select an enrollment and a teacher to assign. Admins and
             Learning Partners can update teacher assignments for students
-            under their supervision. Assigning a teacher activates the enrollment.
+            under their supervision. Teacher reassignment does not automatically activate or resume an enrollment.
           </DialogDescription>
         </DialogHeader>
 
@@ -316,8 +324,8 @@ export default function AssignTeacherModal({
                     courseMap[courseId] || courseId || e.id;
 
                   return (
-                    <SelectItem key={e.id} value={e.id}>
-                      {label}
+                    <SelectItem key={e.id} value={e.id} disabled={!canReassignEnrollmentTeacher(e)}>
+                      {label} — {enrollmentStatusLabel(e)}
                     </SelectItem>
                   );
                 })}
@@ -381,7 +389,7 @@ export default function AssignTeacherModal({
           </Button>
           <Button
             onClick={handleAssign}
-            disabled={!canAssign || saving}
+            disabled={!canAssign || saving || !selectedTeacher || !canReassignEnrollmentTeacher(enrollments.find((enrollment) => enrollment.id === selectedEnrollment))}
           >
             {saving
               ? 'Assigning…'
