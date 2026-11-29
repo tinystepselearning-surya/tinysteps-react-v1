@@ -1,0 +1,57 @@
+// UI selection policy. Backend callables remain the authority for mutations.
+export type EnrollmentSelectionRecord = {
+  id: string;
+  status?: unknown;
+  teacherId?: string;
+  archived?: boolean;
+  isArchived?: boolean;
+  archivedAt?: unknown;
+};
+
+export function normalizeEnrollmentStatus(value: unknown): string {
+  const raw = String(value || '').trim().toLowerCase();
+  if (!raw) return 'active';
+  if (raw === 'pending_teacher') return 'trial';
+  if (raw === 'pending_payment') return 'active';
+  if (raw === 'enrolled' || raw === 'current' || raw === 'ongoing') return 'active';
+  if (raw === 'canceled') return 'cancelled';
+  return raw;
+}
+
+export function isPastEnrollmentStatus(status: string): boolean {
+  return ['completed', 'discontinued', 'expired', 'cancelled', 'archived', 'inactive'].includes(status);
+}
+
+export function enrollmentSelectionStatus(enrollment: EnrollmentSelectionRecord): string {
+  const status = normalizeEnrollmentStatus(enrollment.status);
+  if (isPastEnrollmentStatus(status)) return status;
+  if (enrollment.archived === true || enrollment.isArchived === true || enrollment.archivedAt) return 'archived';
+  return status;
+}
+
+export function enrollmentStatusLabel(enrollment: EnrollmentSelectionRecord): string {
+  const status = enrollmentSelectionStatus(enrollment);
+  return status.replace(/_/g, ' ').replace(/^./, (first) => first.toUpperCase());
+}
+
+export function canEditEnrollmentSchedule(enrollment: EnrollmentSelectionRecord | null | undefined): boolean {
+  return !!enrollment && ['active', 'trial', 'paused'].includes(enrollmentSelectionStatus(enrollment));
+}
+
+export function chooseScheduleEnrollment<T extends EnrollmentSelectionRecord>(enrollments: readonly T[]): T | null {
+  const candidates = enrollments.filter(canEditEnrollmentSchedule);
+  // Multi-course students must explicitly choose the intended enrollment.
+  return candidates.length === 1 ? candidates[0] : null;
+}
+
+export function chooseRequestEnrollment<T extends EnrollmentSelectionRecord>(
+  enrollments: readonly T[], teacherId: string,
+): T | null {
+  if (!teacherId) return null;
+  const candidates = enrollments.filter((enrollment) =>
+    enrollment.teacherId === teacherId &&
+    ['active', 'trial'].includes(enrollmentSelectionStatus(enrollment)),
+  );
+  const unique = [...new Map(candidates.map((enrollment) => [enrollment.id, enrollment])).values()];
+  return unique.length === 1 ? unique[0] : null;
+}
