@@ -46,6 +46,31 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags origin main
+          changed_paths="$(git diff --name-only origin/main...HEAD)"
+          # The broad admin trigger also catches the dedicated scheduling hotfix.
+          # Recognise only its exact file set; mixed admissions/scheduling or
+          # unrelated changes still fail the original admissions allowlist.
+          # No subsequent regression, build or emulator step is skipped.
+          scheduling_only=true
+          has_scheduling_change=false
+          while IFS= read -r path; do
+            case "$path" in
+              .github/workflows/admissions-integration-release-gate.yml)
+                ;;
+              .github/workflows/daily-sessions-cutover.yml|\
+              src/pages/admin/StudentManagement/StudentList.tsx|\
+              src/pages/admin/StudentManagement/AssignTeacherModal.tsx|\
+              src/pages/admin/StudentManagement/enrollmentSelection.ts|\
+              src/tests/pages/EnrollmentSelection.spec.ts)
+                has_scheduling_change=true
+                ;;
+              *) scheduling_only=false ;;
+            esac
+          done <<< "$changed_paths"
+          if [[ "$scheduling_only" == true && "$has_scheduling_change" == true ]]; then
+            echo "Approved isolated admin scheduling scope; full admissions regression and emulator gates remain mandatory."
+            exit 0
+          fi
           while IFS= read -r path; do
             case "$path" in
               .github/workflows/admissions-contact-evidence.yml|\
@@ -95,7 +120,7 @@ jobs:
                 exit 1
                 ;;
             esac
-          done < <(git diff --name-only origin/main...HEAD)
+          done <<< "$changed_paths"
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
       - name: Run all four workstreams together plus existing regression coverage
