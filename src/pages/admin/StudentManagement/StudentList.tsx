@@ -11,14 +11,12 @@ import {
   doc,
   getDoc,
   setDoc,
-  runTransaction,
   serverTimestamp,
-  Timestamp,
   where,
 } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { db, functions } from '../../../lib/firebaseConfig';
-import { buildCanonicalOperationalTeacherWriteFields } from '../../../lib/teacherIdentity';
+import { approveEnrollmentSessionRequest } from './sessionRequestApproval';
 import { Card } from '@components/ui/card';
 import { Input } from '@components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@components/ui/select';
@@ -27,7 +25,7 @@ import { Button } from '@components/ui/button';
 import { toast } from '@components/hooks/use-toast';
 import AssignTeacherModal from './AssignTeacherModal';
 import AssignLPModal from './AssignLPModal';
-import { canEditEnrollmentSchedule, canCreateEnrollmentSession, chooseScheduleEnrollment, chooseRequestEnrollment, enrollmentChildIds, enrollmentRequestIstSlot, enrollmentSelectionStatus, enrollmentStatusLabel, isPastEnrollmentStatus } from './enrollmentSelection';
+import { canEditEnrollmentSchedule, canCreateEnrollmentSession, chooseScheduleEnrollment, chooseRequestEnrollment, enrollmentChildIds, enrollmentSelectionStatus, enrollmentStatusLabel, isPastEnrollmentStatus } from './enrollmentSelection';
 import { Student } from '../../../types/Student';
 import { clearEnrollmentsCacheForStudents, useEnrollmentsForStudents } from '../../../hooks/useData';
 import { User } from '../../../types/User';
@@ -43,8 +41,6 @@ const DEFAULT_PAGE_SIZE = 25;
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100] as const;
 type StudentSortField = 'student' | 'parents' | 'age' | 'grade' | 'status';
 type SortDirection = 'asc' | 'desc';
-
-const getClassSessionsCollection = () => collection(db, 'classSessions');
 
 const COURSE_CATALOG_SYNC = [
   { id: 'phonics-foundations', title: 'Phonics Foundations', area: 'phonics', level: 'foundations' },
@@ -1394,20 +1390,6 @@ function parseISODateOnly(iso: string): Date | null {
   return Number.isNaN(dt.getTime()) ? null : dt;
 }
 
-function dateLikeToDate(value: any): Date | null {
-  if (!value) return null;
-  if (typeof value?.toDate === 'function') {
-    const dt = value.toDate();
-    if (dt instanceof Date && !Number.isNaN(dt.getTime())) return dt;
-  }
-  if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
-  if (typeof value === 'string' || typeof value === 'number') {
-    const dt = new Date(value);
-    if (!Number.isNaN(dt.getTime())) return dt;
-  }
-  return null;
-}
-
 function dateLikeToYmd(value: any): string | null {
   if (!value) return null;
   if (typeof value === 'string') {
@@ -1456,12 +1438,6 @@ function toOptionalText(value: unknown): string | null {
     return String(value);
   }
   return null;
-}
-
-function compactRecord<T extends Record<string, unknown>>(value: T): T {
-  return Object.fromEntries(
-    Object.entries(value).filter(([, entry]) => entry !== undefined),
-  ) as T;
 }
 
 function enrollmentLabel(e: EnrollmentLite): string {
@@ -2280,106 +2256,7 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
     try {
       const candidate = await findEnrollmentForRequest(req.kidId, req.teacherId);
       if (!candidate) throw new Error('No unique active or trial individual enrollment matches this student and teacher. Review the course assignment before approving.');
-      const requestRef = doc(db, req.path);
-      const enrollmentRef = doc(db, 'enrollments', candidate.id);
-      await runTransaction(db, async (tx) => {
-        const [requestSnap, enrollmentSnap] = await Promise.all([tx.get(requestRef), tx.get(enrollmentRef)]);
-        if (!requestSnap.exists() || !enrollmentSnap.exists()) throw new Error('Request or enrollment no longer exists. Refresh before retrying.');
-        const currentRequest = requestSnap.data();
-        const requestStart = dateLikeToDate(currentRequest.startAt);
-        const requestEnd = dateLikeToDate(currentRequest.endAt);
-        const requestDuration = safeNumber(currentRequest.durationMins, requestStart && requestEnd ? Math.round((requestEnd.getTime() - requestStart.getTime()) / 60000) : 35);
-        const effectiveEnd = requestEnd || (requestStart ? new Date(requestStart.getTime() + requestDuration * 60000) : null);
-        if (currentRequest.status !== 'requested' || currentRequest.kidId !== req.kidId || currentRequest.teacherId !== req.teacherId || requestStart?.getTime() !== req.startAt.getTime() || effectiveEnd?.getTime() !== req.endAt.getTime() || (currentRequest.note || '') !== (req.note || '')) {
-          throw new Error('The request changed. Refresh and review it before approving.');
-        }
-        const enrollment = { ...enrollmentSnap.data(), id: enrollmentSnap.id } as EnrollmentLite;
-        const members = enrollmentChildIds(enrollment);
-        if (!canCreateEnrollmentSession(enrollment) || enrollment.teacherId !== req.teacherId || members.length !== 1 || members[0] !== req.kidId || !enrollment.courseId || safeNumber(enrollment.feePerClass, 0) <= 0) {
-          throw new Error('The enrollment is no longer eligible for this request. Review its course, teacher and fee.');
-        }
-        const student = studentById.get(req.kidId);
-
-        const parentIds = (student?.parentIds || enrollment?.parentIds || []).filter(Boolean);
-        const parentId = student?.primaryParentId || enrollment?.parentId || parentIds[0] || null;
-
-        const feeAmount = safeNumber(enrollment?.feePerClass, 0);
-        const currency = enrollment?.currency || 'INR';
-        const courseId = enrollment?.courseId || null;
-        const joinUrl = enrollment?.joinUrl || null;
-        const enrollmentId = enrollment?.id || null;
-        const studentName =
-          toOptionalText(student?.fullName) ||
-          toOptionalText((student as any)?.name) ||
-          toOptionalText((student as any)?.displayName) ||
-          toOptionalText((enrollment as any)?.studentName) ||
-          toOptionalText((enrollment as any)?.kidName) ||
-          null;
-        const courseName =
-          toOptionalText((enrollment as any)?.course?.title) ||
-          toOptionalText((enrollment as any)?.course?.name) ||
-          toOptionalText((enrollment as any)?.courseName) ||
-          toOptionalText((enrollment as any)?.courseLabel) ||
-          toOptionalText(courseId) ||
-          null;
-        const teacherName =
-          toOptionalText((enrollment as any)?.teacher?.name) ||
-          toOptionalText((enrollment as any)?.teacherName) ||
-          toOptionalText(req.teacherId) ||
-          null;
-        const teacherEmail =
-          toOptionalText((enrollment as any)?.teacher?.email) ||
-          toOptionalText((enrollment as any)?.teacherEmail) ||
-          null;
-
-        const startAt = req.startAt;
-        const endAt = req.endAt;
-        if (!Number.isFinite(startAt.getTime()) || !Number.isFinite(endAt.getTime()) || endAt <= startAt) throw new Error('Invalid requested session time.');
-        const { date: dateStr, time: startTime } = enrollmentRequestIstSlot(startAt);
-        const { time: endTime } = enrollmentRequestIstSlot(endAt);
-        const hhmmCompact = startTime.replace(":", "");
-        if (!enrollmentId) {
-          throw new Error('No unique active or trial enrollment matches this student and teacher. Review the course assignment before approving.');
-        }
-        const sessionId = `${enrollmentId}_${dateStr.replace(/-/g, "")}_${hhmmCompact}`;
-
-        const payload = compactRecord({
-          enrollmentId,
-          kidId: req.kidId,
-          kidIds: [req.kidId],
-          studentId: req.kidId,
-          ...(studentName ? { studentName, kidName: studentName, childName: studentName } : {}),
-          parentId,
-          parentIds,
-          ...buildCanonicalOperationalTeacherWriteFields(req.teacherId),
-          ...(teacherName ? { teacherName } : {}),
-          ...(teacherEmail ? { teacherEmail } : {}),
-          courseId,
-          ...(courseName ? { courseName } : {}),
-          startAt: Timestamp.fromDate(startAt),
-          endAt: Timestamp.fromDate(endAt),
-          date: dateStr,
-          startTime,
-          endTime,
-          status: 'scheduled',
-          attendance: null,
-          feeAmount,
-          currency,
-          joinUrl,
-          notes: req.note || '',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-          createdBy: user?.uid || 'admin',
-          updatedBy: user?.uid || 'admin',
-          source: 'admin_approved_request',
-        });
-
-        const classSessionRef = doc(getClassSessionsCollection(), sessionId);
-        const existingSession = await tx.get(classSessionRef);
-        if (existingSession.exists()) throw new Error('A class already exists for this enrollment and time. Review it before approving; the existing class and request are unchanged.');
-        tx.set(classSessionRef, payload);
-        tx.delete(requestRef);
-      });
+      await approveEnrollmentSessionRequest(db, req, candidate, studentById.get(req.kidId), user.uid);
       toast({ title: 'Session approved', description: 'Session created and request removed.' });
     } catch (err: any) {
       console.error(err);
