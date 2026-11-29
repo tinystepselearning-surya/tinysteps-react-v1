@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   canEditEnrollmentSchedule, chooseScheduleEnrollment, chooseRequestEnrollment,
   enrollmentStatusLabel, isPastEnrollmentStatus, enrollmentSelectionStatus,
+  enrollmentChildIds, canCreateEnrollmentSession, enrollmentRequestIstSlot,
 } from '../../pages/admin/StudentManagement/enrollmentSelection';
 
 describe('admin enrollment selection safety', () => {
@@ -43,5 +44,23 @@ describe('admin enrollment selection safety', () => {
     expect(chooseRequestEnrollment([active, active], 't1')).toBe(active);
     expect(chooseRequestEnrollment([active, { ...active, id: 'other' }], 't1')).toBeNull();
     expect(chooseRequestEnrollment([{ ...active, status: 'paused' }], 't1')).toBeNull();
+  });
+});
+
+describe('related admin schedule integrity', () => {
+  it('uses canonical membership for every group student and ignores conflicting legacy aliases', () => {
+    expect(enrollmentChildIds({ id: 'e', kidId: 'a', kidIds: ['a', 'b'], studentId: 'wrong' })).toEqual(['a', 'b']);
+    expect(enrollmentChildIds({ id: 'e', studentId: 'legacy' })).toEqual(['legacy']);
+    expect(enrollmentChildIds({ id: 'e', kidIds: ['b'] })).toEqual(['b']);
+  });
+  it('allows timetable editing but blocks new ad hoc sessions for paused enrollments', () => {
+    const paused = { id: 'p', status: 'paused' };
+    expect(canEditEnrollmentSchedule(paused)).toBe(true);
+    expect(canCreateEnrollmentSession(paused)).toBe(false);
+    expect(canCreateEnrollmentSession({ id: 'a', status: 'active' })).toBe(true);
+  });
+  it('uses IST regardless of browser timezone', () => {
+    expect(enrollmentRequestIstSlot(new Date('2026-11-29T18:45:00Z'))).toEqual({ date: '2026-11-30', time: '00:15' });
+    expect(enrollmentRequestIstSlot(new Date('2026-11-29T10:00:00Z'))).toEqual({ date: '2026-11-29', time: '15:30' });
   });
 });
