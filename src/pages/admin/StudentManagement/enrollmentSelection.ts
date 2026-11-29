@@ -3,6 +3,9 @@ export type EnrollmentSelectionRecord = {
   id: string;
   status?: unknown;
   teacherId?: string;
+  kidId?: unknown;
+  kidIds?: unknown;
+  studentId?: unknown;
   archived?: boolean;
   isArchived?: boolean;
   archivedAt?: unknown;
@@ -54,4 +57,24 @@ export function chooseRequestEnrollment<T extends EnrollmentSelectionRecord>(
   );
   const unique = [...new Map(candidates.map((enrollment) => [enrollment.id, enrollment])).values()];
   return unique.length === 1 ? unique[0] : null;
+}
+
+/** Canonical membership takes precedence over the legacy studentId alias. */
+export function enrollmentChildIds(enrollment: EnrollmentSelectionRecord): string[] {
+  const asId = (value: unknown): string => typeof value === 'string' ? value.trim() : '';
+  const canonical = [enrollment.kidId, ...(Array.isArray(enrollment.kidIds) ? enrollment.kidIds : [])].map(asId).filter(Boolean);
+  return [...new Set(canonical.length ? canonical : [asId(enrollment.studentId)].filter(Boolean))];
+}
+
+export function canCreateEnrollmentSession(enrollment: EnrollmentSelectionRecord | null | undefined): boolean {
+  return !!enrollment && ['active', 'trial'].includes(enrollmentSelectionStatus(enrollment));
+}
+
+export function enrollmentRequestIstSlot(date: Date): { date: string; time: string } {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(date);
+  const part = (type: string) => parts.find((entry) => entry.type === type)?.value || '';
+  return { date: [part('year'), part('month'), part('day')].join('-'), time: [part('hour'), part('minute')].join(':') };
 }
