@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   canEditEnrollmentSchedule, chooseScheduleEnrollment, chooseRequestEnrollment,
   enrollmentStatusLabel, isPastEnrollmentStatus, enrollmentSelectionStatus,
-  enrollmentChildIds, canCreateEnrollmentSession, enrollmentRequestIstSlot,
+  enrollmentChildIds, canCreateEnrollmentSession, enrollmentRequestIstSlot, canReassignEnrollmentTeacher,
 } from '../../pages/admin/StudentManagement/enrollmentSelection';
 
 describe('admin enrollment selection safety', () => {
@@ -62,5 +62,15 @@ describe('related admin schedule integrity', () => {
   it('uses IST regardless of browser timezone', () => {
     expect(enrollmentRequestIstSlot(new Date('2026-11-29T18:45:00Z'))).toEqual({ date: '2026-11-30', time: '00:15' });
     expect(enrollmentRequestIstSlot(new Date('2026-11-29T10:00:00Z'))).toEqual({ date: '2026-11-29', time: '15:30' });
+  });
+});
+
+describe('teacher assignment lifecycle safety', () => {
+  it('permits known admission workflow states but does not expose historical enrollments', () => {
+    expect(canReassignEnrollmentTeacher({ id: 'a', status: 'pending_lp_assignment' })).toBe(true);
+    expect(canReassignEnrollmentTeacher({ id: 'b', status: 'paused' })).toBe(true);
+    expect(canReassignEnrollmentTeacher({ id: 'c', status: 'completed' })).toBe(false);
+    expect(canReassignEnrollmentTeacher({ id: 'd', status: 'active', archived: true })).toBe(false);
+    expect(canReassignEnrollmentTeacher({ id: 'e', status: 'unknown' })).toBe(false);
   });
 });
