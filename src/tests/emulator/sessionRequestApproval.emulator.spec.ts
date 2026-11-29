@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, doc, getDoc, getDocs, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, setDoc, Timestamp, updateDoc, type Firestore } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { approveEnrollmentSessionRequest } from '../../pages/admin/StudentManagement/sessionRequestApproval';
 
@@ -21,7 +21,10 @@ const requestData = {
   endAt: Timestamp.fromDate(endAt), durationMins: 35, note: 'makeup', status: 'requested',
 };
 let env: RulesTestEnvironment;
-const adminDb = () => env.authenticatedContext(actor).firestore();
+// Rules testing exposes the compat SDK type. Modular Firestore operations
+// unwrap its delegate at runtime; keep this bridge restricted to test fixtures.
+const asModularFirestore = (db: ReturnType<ReturnType<RulesTestEnvironment['authenticatedContext']>['firestore']>): Firestore => db as unknown as Firestore;
+const adminDb = () => asModularFirestore(env.authenticatedContext(actor).firestore());
 const approve = (id = 'request-1') => approveEnrollmentSessionRequest(adminDb(), request(id), { id: enrollmentId }, undefined, actor);
 const snapshot = async () => {
   const db = adminDb();
@@ -135,7 +138,7 @@ describe('admin session approval against real Firestore rules and transactions',
   });
 
   it('denies a teacher attempting direct approval even with their own request', async () => {
-    const db = env.authenticatedContext(teacher).firestore();
+    const db = asModularFirestore(env.authenticatedContext(teacher).firestore());
     await expect(approveEnrollmentSessionRequest(db, request(), { id: enrollmentId }, undefined, teacher)).rejects.toThrow();
     const state = await snapshot();
     expect(state.request.exists()).toBe(true);
