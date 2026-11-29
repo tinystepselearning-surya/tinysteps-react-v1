@@ -2,7 +2,7 @@
 export type EnrollmentSelectionRecord = {
   id: string;
   status?: unknown;
-  teacherId?: string;
+  teacherId?: string | null;
   kidId?: unknown;
   kidIds?: unknown;
   studentId?: unknown;
@@ -77,4 +77,9 @@ export function enrollmentRequestIstSlot(date: Date): { date: string; time: stri
   }).formatToParts(date);
   const part = (type: string) => parts.find((entry) => entry.type === type)?.value || '';
   return { date: [part('year'), part('month'), part('day')].join('-'), time: [part('hour'), part('minute')].join(':') };
+}
+
+/** Teacher assignment may also complete a known admission workflow state. */
+export function canReassignEnrollmentTeacher(enrollment: EnrollmentSelectionRecord | null | undefined): boolean {
+  return !!enrollment && ['active', 'trial', 'paused', 'pending_lp', 'pending_lp_assignment'].includes(enrollmentSelectionStatus(enrollment));
 }
