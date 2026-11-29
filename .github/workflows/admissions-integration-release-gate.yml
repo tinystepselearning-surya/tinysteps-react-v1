@@ -22,6 +22,7 @@ on:
       - 'src/tests/pages/LeadSourceAnalysis.spec.tsx'
       - 'src/tests/services/leadCommunicationsService.spec.ts'
       - 'docs/acquisition/**'
+      - 'src/tests/emulator/sessionRequestApproval.emulator.spec.ts'
       - '.github/workflows/admissions-*.yml'
   workflow_dispatch:
 
@@ -61,7 +62,9 @@ jobs:
               src/pages/admin/StudentManagement/StudentList.tsx|\
               src/pages/admin/StudentManagement/AssignTeacherModal.tsx|\
               src/pages/admin/StudentManagement/enrollmentSelection.ts|\
-              src/tests/pages/EnrollmentSelection.spec.ts)
+              src/tests/pages/EnrollmentSelection.spec.ts|\
+              src/pages/admin/StudentManagement/sessionRequestApproval.ts|\
+              src/tests/emulator/sessionRequestApproval.emulator.spec.ts)
                 has_scheduling_change=true
                 ;;
               *) scheduling_only=false ;;
@@ -194,3 +197,17 @@ jobs:
             --project demo-tinysteps-admissions-retry \
             --only firestore \
             'FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 GCLOUD_PROJECT=demo-tinysteps-admissions-retry GOOGLE_CLOUD_PROJECT=demo-tinysteps-admissions-retry npx vitest run --config functions/vitest.config.ts functions/test/leadDemoAutoWorkflow.emulator.spec.ts'
+
+      - name: Verify admin scheduling transactions against isolated Firestore and production rules
+        shell: bash
+        env:
+          GCLOUD_PROJECT: demo-tinysteps-schedule-approval
+          GOOGLE_CLOUD_PROJECT: demo-tinysteps-schedule-approval
+        run: |
+          set -euo pipefail
+          test -z "${GOOGLE_APPLICATION_CREDENTIALS:-}"
+          test -z "${FIREBASE_TOKEN:-}"
+          npx --yes firebase-tools@15.30.0 emulators:exec \
+            --project demo-tinysteps-schedule-approval \
+            --only firestore \
+            'npx vitest run --config vitest.emulator.config.ts src/tests/emulator/sessionRequestApproval.emulator.spec.ts'
