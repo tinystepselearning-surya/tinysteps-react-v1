@@ -2876,8 +2876,10 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
 
       <Card className="p-3">
         <div className="flex flex-wrap gap-4">
-          <div className="flex-1 min-w-[200px]">
+          <div className="w-full min-w-0 lg:w-auto lg:min-w-[200px] lg:flex-1">
             <Input
+              className="h-11 w-full rounded-md text-base lg:h-9 lg:text-sm"
+              aria-label="Search students by name or parent email"
               placeholder="Search name or parent email"
               value={search}
               onChange={e => setSearch(e.target.value)}
