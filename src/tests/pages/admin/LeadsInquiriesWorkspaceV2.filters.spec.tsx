@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   getTeachers: vi.fn(),
   leadsLoading: false,
   loadedLeads: [] as Array<Record<string, unknown>>,
+  loadedDemos: [] as Array<Record<string, unknown>>,
 }));
 
 vi.mock('../../../pages/admin/leadsPaged', async (importOriginal) => ({
@@ -37,7 +38,7 @@ vi.mock('firebase/firestore', async (importOriginal) => {
 
 vi.mock('../../../services/demoSessionsService', () => ({
   listenDemoSessionsByIds: vi.fn((_ids: unknown, onData: (rows: unknown[]) => void) => {
-    onData([]);
+    onData(mocks.loadedDemos);
     return vi.fn();
   }),
   listenDemoSessionPrivatePhonesByIds: vi.fn(() => vi.fn()),
@@ -139,6 +140,7 @@ beforeEach(() => {
   mocks.getTeachers.mockResolvedValue({ docs: [] });
   mocks.leadsLoading = false;
   mocks.loadedLeads = [];
+  mocks.loadedDemos = [];
 
   mocks.usePagedLeads.mockImplementation((options: any) => {
     React.useEffect(() => {
@@ -279,6 +281,41 @@ describe('Leads & Enquiries explicit date filter application', () => {
     expect(screen.getByText('Later Parent')).toBeTruthy();
     expect(dueToggle.getAttribute('aria-pressed')).toBe('false');
     expect(mocks.fetchRange).toHaveBeenCalledTimes(1);
+  });
+
+  it('prioritises due Admin Review work across action types without another fetch', async () => {
+    const today = todayDateInputIST();
+    const todayStart = dateBoundaryMs(today);
+    const makeLead = (id: string, name: string, day: number, linked: boolean) => ({
+      id, parentName: name, childName: 'Child ' + id, primaryPhone: '9191000088' + id,
+      source: 'website', programInterest: 'Phonics', status: 'admission_follow_up',
+      createdAt: { toMillis: () => todayStart + 1_000 },
+      updatedAt: { toMillis: () => todayStart + 2_000 },
+      ...(day ? { nextFollowUpAt: { toMillis: () => day } } : {}),
+      ...(linked ? { demoSessionId: 'demo-' + id } : {}),
+    });
+    mocks.loadedLeads = [
+      makeLead('001', 'Unscheduled Review Parent', 0, true),
+      makeLead('002', 'Future Review Parent', todayStart + 2 * 86400000, true),
+      makeLead('003', 'Due Review Parent', todayStart + 60_000, false),
+      makeLead('004', 'Overdue Review Parent', todayStart - 86400000, false),
+    ];
+    mocks.loadedDemos = mocks.loadedLeads.slice(0, 2).map(lead => ({
+      id: lead.demoSessionId, leadId: lead.id, parentName: lead.parentName,
+      childName: lead.childName, courseInterested: 'Phonics', status: 'completed',
+      createdAt: lead.createdAt, lastUpdatedAt: lead.updatedAt, createdBy: 'test',
+    }));
+    render(<LeadsInquiriesWorkspaceV2 />);
+    const dueToggle = await screen.findByRole('button', { name: 'Follow-ups due today (2)' });
+    fireEvent.click(dueToggle);
+    fireEvent.click(dueToggle); // Full Admin Review list, not the due-only filter.
+    const order = screen.getAllByText(/^(Unscheduled|Future|Due|Overdue) Review Parent$/)
+      .map(item => item.textContent);
+    expect(order.slice(0, 2)).toEqual(['Overdue Review Parent', 'Due Review Parent']);
+    expect(order.slice(2).sort()).toEqual(['Future Review Parent', 'Unscheduled Review Parent']);
+    expect(mocks.fetchRange).toHaveBeenCalledTimes(1);
+    expect(mocks.retryDemo).not.toHaveBeenCalled();
+    expect(mocks.getTeachers).not.toHaveBeenCalled();
   });
 
   it('offers optional stated-timing sort and details filtering without modifying or fetching leads again', async () => {

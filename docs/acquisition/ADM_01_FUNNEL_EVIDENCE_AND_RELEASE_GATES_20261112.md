@@ -76,3 +76,8 @@ All admissions-only PRs must have **zero intentional public SEO changes**: no ed
 5. If the exact-head CI or deployment status is unknown, mark work **pending verification**, never deployed.
 
 This is a planning/semantics artifact backed by repository source inspection, not an audit of live production counts.
+
+
+## LG-06A — Due-first operational review ordering (3 December 2026 IST)
+
+Current main inspected at 571744f779e0dc71be1b2ae8c17e00a9e6425b96. Existing Leads & Enquiries V2 already has four ownership buckets, a bounded date filter, due-by-today IST predicate, contact preferences and communication evidence. Its normal Admin Review list prioritises action rank before follow-up date, allowing unscheduled demo review to precede a due lead follow-up without a demo. Preserve the action ranks, but compare due Admin Review rows first, earliest scheduled instant first. Non-due work and equal dates retain existing fallback ordering. No changes to Open, With Teacher, Closed, the existing due-only toggle, dates, canonicalization, permissions, messaging, status or payment truth. No new fetch/listener/collection, contact attempt, follow-up scheduling, KPI or historical correction. The selected enquiry range is still bounded and not a complete backlog; staff must verify actual next action. This is presentation-only daily workload improvement, not proof of missed contact, response SLA, or conversion improvement. Add two pure ordering tests and a component test across action types using synthetic loaded rows; reuse existing admissions-follow-up and integrated regression gates. Isolate internal admissions change from public SEO #926 and acquisition/reporting PRs #972/#974. Exact-head CI and admin browser acceptance pending. No merge/deploy.

@@ -56,7 +56,7 @@ import {
 } from './leadsPaged';
 import LegacyLeadsInquiriesWorkspace from './LeadsInquiriesWorkspaceLegacy';
 import LeadAdminToolsMenu from './LeadAdminToolsMenu';
-import { isAdminFollowUpDue, parseAdminFollowUpDateIstMs } from './leadsDueFollowUps';
+import { compareDueAdminFollowUps, isAdminFollowUpDue, parseAdminFollowUpDateIstMs } from './leadsDueFollowUps';
 import {
   isSimpleFollowUpDecision,
   resolveSimpleLeadAction,
@@ -737,6 +737,10 @@ export default function LeadsInquiriesWorkspaceV2({ view = 'leads', onViewChange
         return b.createdAtMs - a.createdAtMs;
       }
       if (bucket === 'closed') return b.updatedAtMs - a.updatedAtMs;
+      if (bucket === 'admin_review') {
+        const dueDiff = compareDueAdminFollowUps(a, b, todayFollowUpKey);
+        if (dueDiff !== 0) return dueDiff;
+      }
       const actionDiff = rank[actionForRow(a)] - rank[actionForRow(b)];
       if (actionDiff !== 0) return actionDiff;
       if (a.followUpAtMs && b.followUpAtMs) return a.followUpAtMs - b.followUpAtMs;
@@ -1059,7 +1063,7 @@ export default function LeadsInquiriesWorkspaceV2({ view = 'leads', onViewChange
         )}
         <p className="text-xs text-slate-500">
           Scheduled Admin Review follow-ups due by today (IST) within the selected enquiry period only.
-          This is not a complete backlog or proof of parent contact.
+          Due follow-ups appear first, earliest date first. This is not a complete backlog or proof of parent contact.
         </p>
       </div>
     </Card>
