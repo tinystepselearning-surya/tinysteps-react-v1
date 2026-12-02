@@ -4,18 +4,14 @@ import { buildMarketingEventContext } from './analyticsClassification';
 import { analyticsPageContext, safeAnalyticsParameters } from './analyticsPrivacy';
 import { classifyPublicAcquisition, type PublicAcquisitionContext } from './publicAcquisitionMeasurement';
 import {
-  ANALYTICS_PREFERENCE_KEY, analyticsConsentSignals, isAnalyticsPermitted,
-  persistAnalyticsChoice, readAnalyticsPreference,
-  type AnalyticsChoice, type AnalyticsPreference,
+  ANALYTICS_PREFERENCE_KEY, analyticsConsentSignals, isAnalyticsMeasurementEligible,
+  persistAnalyticsChoice, readAnalyticsMeasurementPreference,
+  type AnalyticsChoice, type AnalyticsMeasurementPreference,
 } from './analyticsConsent';
 
 // The approved candidate has one fixed web destination. Do not allow a stale
 // build variable to silently select the historical stream.
 const PRODUCTION_GA_MEASUREMENT_ID = 'G-5RMQVF1HGD';
-
-const DESKTOP_FALLBACK_DELAY_MS = 18000;
-const MOBILE_FALLBACK_DELAY_MS = 12000;
-const IDLE_LOAD_TIMEOUT_MS = 9000;
 
 // These routes embed playable child-facing activities. Marketing resource hubs
 // remain eligible; direct play surfaces do not emit web analytics.
@@ -63,7 +59,8 @@ export function isAnalyticsPreferenceSurface() {
 }
 
 
-let preference: AnalyticsPreference | undefined;
+let preference: AnalyticsMeasurementPreference | undefined;
+let explicitGrantApplied = false;
 let storageListenerInstalled = false;
 const preferenceListeners = new Set<() => void>();
 let initialized = false;
@@ -72,7 +69,6 @@ let observedAcquisition: PublicAcquisitionContext | undefined;
 let analyticsInteractionGeneration = 0;
 let observedRouterPath: string | undefined;
 let lastTrackedPagePath: string | undefined;
-let cancelLoader: (() => void) | undefined;
 let scriptLoaded = false;
 let scriptStarted = false;
 // Only commands created by our pre-load shim are tracked for cancellation.
@@ -83,9 +79,19 @@ function getStorage() {
   try { return window.localStorage; } catch { return null; }
 }
 
-export function getAnalyticsPreference(): AnalyticsPreference {
-  if (preference === undefined) preference = typeof window === 'undefined' ? 'undecided' : readAnalyticsPreference(getStorage());
+function currentMeasurementPreference(): AnalyticsMeasurementPreference {
+  return typeof window === 'undefined' ? 'undecided' :
+    readAnalyticsMeasurementPreference(getStorage(), navigator.globalPrivacyControl === true);
+}
+
+export function getAnalyticsPreference(): AnalyticsMeasurementPreference {
+  if (preference === undefined) preference = currentMeasurementPreference();
   return preference;
+}
+
+function hasEligiblePreference() {
+  const choice = getAnalyticsPreference();
+  return isAnalyticsMeasurementEligible(choice) && currentMeasurementPreference() === choice;
 }
 
 function notifyPreference() {
@@ -98,11 +104,18 @@ function installStorageListener() {
   window.addEventListener('storage', (event) => {
     if (event.key !== ANALYTICS_PREFERENCE_KEY && event.key !== null) return;
     if (event.storageArea && event.storageArea !== getStorage()) return;
-    const next = readAnalyticsPreference(getStorage());
-    if (next !== getAnalyticsPreference()) analyticsInteractionGeneration += 1;
+    const previous = getAnalyticsPreference();
+    const current = currentMeasurementPreference();
+    // A cleared explicit choice must not silently regrant collection in an
+    // already configured document. A new page load can apply Google Consent Mode defaults.
+    const next = current === 'automatic' && previous !== 'automatic' ? 'undecided' : current;
+    if (next !== previous) analyticsInteractionGeneration += 1;
     preference = next;
     refreshAnalyticsBoundary();
-    if (isAnalyticsPermitted(preference)) trackPageView(location.pathname + location.search);
+    if (hasEligiblePreference() && isAnalyticsPreferenceSurface()) {
+      initAnalytics();
+      trackPageView(location.pathname + location.search);
+    }
     notifyPreference();
   });
 }
@@ -116,8 +129,7 @@ export function subscribeAnalyticsPreference(listener: () => void) {
 function shouldRunAnalytics() {
   return isAnalyticsPreferenceSurface() &&
     (observedRouterPath === undefined || isAllowedPath(observedRouterPath)) &&
-    isAnalyticsPermitted(getAnalyticsPreference()) &&
-    readAnalyticsPreference(getStorage()) === 'granted';
+    hasEligiblePreference();
 }
 
 // Optional analytics eligibility is separate from enquiry permission.
@@ -155,8 +167,6 @@ function suspendAnalytics() {
   window[disabledKey] = true;
   observedAcquisition = undefined;
   lastTrackedPagePath = undefined;
-  cancelLoader?.();
-  cancelLoader = undefined;
   if (!active) return;
   active = false;
   if (!scriptLoaded) {
@@ -164,7 +174,13 @@ function suspendAnalytics() {
     clearPendingCommands();
     initialized = false;
   }
-  window.gtag?.('consent', 'update', analyticsConsentSignals('denied'));
+  // Route exclusions use the GA disable switch. Do not overwrite the consent
+  // default on public -> private -> public navigation. Explicit refusal or
+  // invalidated storage additionally revokes the tag's storage permission.
+  if (!hasEligiblePreference()) {
+    explicitGrantApplied = false;
+    window.gtag?.('consent', 'update', analyticsConsentSignals('denied'));
+  }
 }
 
 // Router-level gate is called even when the marketing tracker is unmounted.
@@ -183,6 +199,7 @@ export function syncAnalyticsRoute(path: string) {
 }
 
 export function setAnalyticsPreference(choice: AnalyticsChoice): boolean {
+  if (choice === 'granted' && navigator.globalPrivacyControl === true) return false;
   if (!isAnalyticsPreferenceSurface() || (observedRouterPath !== undefined && !isAllowedPath(observedRouterPath)) || (choice !== 'granted' && choice !== 'denied')) return false;
   const storage = getStorage();
   const saved = persistAnalyticsChoice(storage, choice);
@@ -193,7 +210,10 @@ export function setAnalyticsPreference(choice: AnalyticsChoice): boolean {
     try { storage?.removeItem(ANALYTICS_PREFERENCE_KEY); } catch { /* in-memory denial remains effective */ }
   }
   refreshAnalyticsBoundary();
-  if (effectiveChoice === 'granted') trackPageView(location.pathname + location.search);
+  if (effectiveChoice === 'granted' && hasEligiblePreference()) {
+    initAnalytics();
+    trackPageView(location.pathname + location.search);
+  }
   notifyPreference();
   return saved;
 }
@@ -217,47 +237,6 @@ function loadScript() {
   document.head.appendChild(script);
 }
 
-// Preserve the existing interaction/idle deferral and constrained-network
-// policy. Cancel both the interaction and idle callbacks on withdrawal/exit.
-function armInteractionLoader() {
-  if (cancelLoader || scriptStarted || !shouldRunAnalytics()) return;
-  const events = ['scroll', 'click', 'touchstart', 'pointerdown', 'keydown'];
-  let fallback: number | undefined;
-  let idle: number | undefined;
-  let timeout: number | undefined;
-  let cancelled = false;
-  const removeListeners = () => {
-    for (const name of events) window.removeEventListener(name, onInteraction);
-    if (fallback !== undefined) window.clearTimeout(fallback);
-  };
-  const finish = () => {
-    if (cancelled) return;
-    cancelLoader = undefined;
-    if (shouldRunAnalytics() && active) loadScript();
-  };
-  const onInteraction = () => {
-    removeListeners();
-    if (typeof window.requestIdleCallback === 'function') {
-      idle = window.requestIdleCallback(finish, { timeout: IDLE_LOAD_TIMEOUT_MS });
-    } else {
-      timeout = window.setTimeout(finish, 2200);
-    }
-  };
-  cancelLoader = () => {
-    cancelled = true;
-    removeListeners();
-    if (idle !== undefined) window.cancelIdleCallback?.(idle);
-    if (timeout !== undefined) window.clearTimeout(timeout);
-  };
-  for (const name of events) window.addEventListener(name, onInteraction, { once: true, passive: true });
-  const connection = navigator.connection;
-  const effectiveType = String(connection?.effectiveType || '').toLowerCase();
-  if (!connection?.saveData && effectiveType !== 'slow-2g' && effectiveType !== '2g') {
-    const mobile = window.matchMedia?.('(max-width: 767px)').matches;
-    fallback = window.setTimeout(onInteraction, mobile ? MOBILE_FALLBACK_DELAY_MS : DESKTOP_FALLBACK_DELAY_MS);
-  }
-}
-
 export const initAnalytics = () => {
   if (!isWebRuntime()) return;
   refreshAnalyticsBoundary();
@@ -269,7 +248,11 @@ export const initAnalytics = () => {
       window.dataLayer.push(arguments);
     };
     window.gtag('consent', 'default', analyticsConsentSignals('denied'));
-    window.gtag('consent', 'update', analyticsConsentSignals('granted'));
+    explicitGrantApplied = false;
+    if (getAnalyticsPreference() === 'granted') {
+      window.gtag('consent', 'update', analyticsConsentSignals('granted'));
+      explicitGrantApplied = true;
+    }
     window.gtag('js', new Date());
     window.gtag('config', PRODUCTION_GA_MEASUREMENT_ID, {
       send_page_view: false,
@@ -278,11 +261,12 @@ export const initAnalytics = () => {
       ...analyticsPageContext(window.location.href, document.referrer),
     });
     initialized = true;
-  } else if (!active) {
+  } else if (getAnalyticsPreference() === 'granted' && !explicitGrantApplied) {
     window.gtag('consent', 'update', analyticsConsentSignals('granted'));
+    explicitGrantApplied = true;
   }
   active = true;
-  armInteractionLoader();
+  loadScript();
 };
 
 const ensureInit = () => {

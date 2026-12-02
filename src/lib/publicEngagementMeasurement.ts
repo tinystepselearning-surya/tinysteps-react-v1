@@ -1,3 +1,4 @@
+import { isAnalyticsMeasurementEligible } from './analyticsConsent';
 import { getAnalyticsPreference, isAnalyticsPreferenceSurface, trackEvent } from './analytics';
 import { classifyMarketingPath, normalizeAnalyticsPath } from './analyticsClassification';
 import { isPublicAnalyticsPath } from './publicAnalyticsPathPolicy.js';
@@ -43,7 +44,7 @@ export function createScrollMilestoneTracker(initial: number | null) {
 
 export function observePublicScroll(pathname: string): (() => void) | undefined {
   const path = normalizeAnalyticsPath(pathname);
-  if (!isPublicScrollSurface(path) || !isAnalyticsPreferenceSurface() || getAnalyticsPreference() !== 'granted') return;
+  if (!isPublicScrollSurface(path) || !isAnalyticsPreferenceSurface() || !isAnalyticsMeasurementEligible(getAnalyticsPreference())) return;
   const readDepth = () => scrollPercentage(window.scrollY, document.documentElement.scrollHeight, window.innerHeight);
   const update = createScrollMilestoneTracker(readDepth());
   let frame: number | undefined;
@@ -52,7 +53,7 @@ export function observePublicScroll(pathname: string): (() => void) | undefined 
     if (frame !== undefined || stopped) return;
     frame = window.requestAnimationFrame(() => {
       frame = undefined;
-      if (stopped || getAnalyticsPreference() !== 'granted' || !isAnalyticsPreferenceSurface() ||
+      if (stopped || !isAnalyticsMeasurementEligible(getAnalyticsPreference()) || !isAnalyticsPreferenceSurface() ||
           normalizeAnalyticsPath(window.location.pathname) !== path || document.visibilityState === 'hidden') return;
       for (const step of update(readDepth())) {
         trackEvent('public_scroll_milestone', { page_path: path, step });

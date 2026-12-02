@@ -55,55 +55,44 @@ try {
   const decline = section.getByRole('button', { name: 'Decline analytics' });
 
   await page.goto(origin + '/pricing?utm_source=chatgpt.com&token=synthetic-secret', { waitUntil: 'domcontentloaded' });
-  await expect(section).toBeVisible({ timeout: 30000 });
-  await expect(section.getByRole('status')).toContainText('Analytics is off');
-  await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
-  assert.equal((await events()).length, 0);
-  assert.equal(requests.length, 0);
-
-  await decline.click();
-  await expect(section.getByRole('status')).toContainText('Analytics declined');
-  assert.equal((await events()).length, 0);
-  assert.equal(requests.length, 0);
-
-  await allow.click();
-  await expect(section.getByRole('status')).toContainText('Analytics allowed');
-  await expect.poll(async () => (await events()).filter(c => c[1] === 'page_view').length).toBe(1);
-  // Explicit interaction drives the deferred loader. The external script is a
-  // local no-op fixture, not Google's live implementation.
-  await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
   await expect.poll(() => requests.filter(r => r.kind === 'tag').length, { timeout: 30000 }).toBe(1);
   await expect.poll(() => page.evaluate(() => window.__tsMockTagLoaded === true)).toBe(true);
+  await expect.poll(async () => (await events()).filter(c => c[1] === 'page_view').length).toBe(1);
+  await expect(section).toHaveCount(0);
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), preferenceKey), null);
+  const initialCommands = await commands();
+  assert.ok(initialCommands.some(c => c[0] === 'consent' && c[1] === 'default' && c[2].analytics_storage === 'denied' && !c[2].region));
+  assert.equal(initialCommands.filter(c => c[0] === 'consent' && c[1] === 'default').length, 1);
+  assert.ok(!initialCommands.some(c => c[0] === 'consent' && c[1] === 'update' && c[2].analytics_storage === 'granted'));
   const collected = await events();
-  assert.ok(collected.length > 0);
   assert.ok(collected.every(c => c[2]?.send_to === tagId));
   assert.ok(collected.some(c => c[1] === 'page_view' && c[2].acquisition_source === 'chatgpt'));
   assert.ok(!JSON.stringify(collected).includes('synthetic-secret'));
-  assert.deepEqual(requests, [{ kind: 'tag', id: tagId }]);
 
+  const navigate = async pathname => page.evaluate(pathname => {
+    history.pushState({ ...history.state, idx: (history.state?.idx || 0) + 1 }, '', pathname);
+    window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
+  }, pathname);
+  await navigate('/privacy-policy');
+  await expect(section).toBeVisible({ timeout: 30000 });
   await decline.click();
   await expect.poll(disabled).toBe(true);
-  const withdrawn = (await events()).length;
-  await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
-  assert.equal((await events()).length, withdrawn);
   await expect(section.getByRole('status')).toContainText('Analytics declined');
-
+  const withdrawn = (await events()).length;
+  await navigate('/pricing');
+  await expect(section).toHaveCount(0);
+  assert.equal((await events()).length, withdrawn);
+  await navigate('/privacy-policy');
+  await expect(section).toBeVisible();
   await allow.click();
   await expect.poll(disabled).toBe(false);
-  // Simulate same-document history navigation through the actual React router.
-  // No private account is signed in and all backend traffic is blocked.
-  await page.evaluate(() => {
-    history.pushState({ ...history.state, idx: (history.state?.idx || 0) + 1 }, '', '/free-letter-tracing-game-for-kids');
-    window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
-  });
+  await navigate('/free-letter-tracing-game-for-kids');
   await expect.poll(disabled, { timeout: 15000 }).toBe(true);
   await expect(section).toHaveCount(0);
   const playCount = (await events()).length;
   await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
   assert.equal((await events()).length, playCount);
-
   await page.goto(origin + '/login?token=synthetic-private-token', { waitUntil: 'domcontentloaded' });
-  // Wait until the private route has loaded before testing the negative.
   await expect.poll(() => page.evaluate(() => document.readyState)).toMatch(/interactive|complete/);
   assert.equal(await page.evaluate(key => localStorage.getItem(key), preferenceKey), 'granted');
   assert.equal((await events()).length, 0);
