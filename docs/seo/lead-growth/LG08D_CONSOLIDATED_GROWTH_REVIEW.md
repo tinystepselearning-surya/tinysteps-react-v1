@@ -9,3 +9,7 @@ Use original LG-01 Web export arguments with --growth-review. Optionally add --a
 
 ## Programme closure, not release acceptance
 PR #972 owns attribution and offline review, #974 existing reporting/export, #975 admissions changes including LG-08C, #926 commercial public SEO/CRO and LG-07. Reconcile exact main and each diff before integrating; no blanket merge. Review all historical audit findings against actual branch changes, outstanding evidence, security and regression gates; implementation milestone does not establish each finding closed. Confirm exact CI, offline tests, browser/enquiry flows, production deployment lineage and rollback plan; only then request owner release approval. After approved release use finalized equal periods and true outcome evidence; preserve existing baseline. No uplift, deployment or approval claimed.
+
+
+## L1-08 correction
+The expansion review flag now covers missing comparable acquisition exports, observed enquiry decline, unresolved acquisition records and unequal observation lag, as well as preservation/commercial decline. CLI exit status uses this same flag. Exit 0 remains descriptive only, not release approval. One regression tests isolated acquisition conditions when the search guard reports no decline.

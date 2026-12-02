@@ -239,14 +239,17 @@ def build_growth_review(search, acquisition=None):
                                   ('VISIBILITY_DECLINE_REVIEW', 'POSITION_DETERIORATION_REVIEW'))]
     if commercial_declines:
         add('REVIEW_COMMERCIAL_DECLINES', 'Inspect owner-specific query, device and country evidence.', commercial_declines)
+    acquisition_decline = acquisition is not None and acquisition['newWebsiteEnquiriesChange']['difference'] < 0
+    acquisition_uncertain = acquisition is None or bool(
+        acquisition['previous']['unresolvedCandidateRecords'] or
+        acquisition['current']['unresolvedCandidateRecords'] or
+        acquisition['observationLagHours']['previous'] != acquisition['observationLagHours']['current'])
     if acquisition is None:
         add('COLLECT_ACQUISITION_EVIDENCE', 'Two authorized comparable aggregate exports are not supplied.')
     else:
-        if acquisition['newWebsiteEnquiriesChange']['difference'] < 0:
+        if acquisition_decline:
             add('REVIEW_ENQUIRY_DECLINE', 'Check attribution, seasonality and enquiry journey; no cause inferred.')
-        if (acquisition['previous']['unresolvedCandidateRecords'] or
-                acquisition['current']['unresolvedCandidateRecords'] or
-                acquisition['observationLagHours']['previous'] != acquisition['observationLagHours']['current']):
+        if acquisition_uncertain:
             add('REVIEW_ACQUISITION_COMPARABILITY', 'Unresolved records or unequal observation lags may affect comparisons.')
     ctr = [row['path'] for row in search['commercial_pages'] if 'CTR_REVIEW' in row['signals']]
     striking = [row['path'] for row in search['commercial_pages'] if 'STRIKING_DISTANCE_PAGE_REVIEW' in row['signals']]
@@ -268,7 +271,8 @@ def build_growth_review(search, acquisition=None):
         'ordered_review_actions': actions,
         'expansion_review_required': bool(declining or unobserved or commercial_declines or
                                           guard['chart']['status'] == 'REVIEW_REQUIRED' or
-                                          not guard['page_windows_exact']),
+                                          not guard['page_windows_exact'] or acquisition_decline or
+                                          acquisition_uncertain),
         'release_approval': False,
         'limitations': [
             'Search and acquisition have independent scopes, dates and timezones; no cross-source conversion rate is calculated.',
@@ -305,7 +309,7 @@ def main():
         acquisition = (acquisition_comparison(args.acquisition_previous, args.acquisition_current)
                        if args.acquisition_previous else None)
         report = build_growth_review(report, acquisition)
-        if report['expansion_review_required'] or acquisition is None or acquisition['newWebsiteEnquiriesChange']['difference'] < 0:
+        if report['expansion_review_required']:
             status = 'REVIEW_REQUIRED'
     print(json.dumps(report, indent=2))
     return 0 if status == 'NO_OBSERVED_DECLINE' else 2

@@ -186,9 +186,26 @@ class GrowthReviewTest(unittest.TestCase):
         codes = [action['code'] for action in r['ordered_review_actions']]
         self.assertIn('REVIEW_ENQUIRY_DECLINE', codes)
         self.assertIn('REVIEW_ACQUISITION_COMPARABILITY', codes)
+        self.assertTrue(r['expansion_review_required'])
         self.assertNotIn('COLLECT_ACQUISITION_EVIDENCE', codes)
         self.assertIsNone(r['admissions'])
         self.assertFalse(r['release_approval'])
+
+
+    def test_acquisition_review_flag_matches_cli_gate_without_search_decline(self):
+        fixture(self.b, NEXT)
+        search = self.search()
+        self.assertTrue(build_growth_review(search)['expansion_review_required'])
+        stable = {'newWebsiteEnquiriesChange': {'difference': 0},
+                  'previous': {'unresolvedCandidateRecords': 0},
+                  'current': {'unresolvedCandidateRecords': 0},
+                  'observationLagHours': {'previous': 24, 'current': 24}}
+        self.assertFalse(build_growth_review(search, stable)['expansion_review_required'])
+        stable['newWebsiteEnquiriesChange']['difference'] = -1
+        self.assertTrue(build_growth_review(search, stable)['expansion_review_required'])
+        stable['newWebsiteEnquiriesChange']['difference'] = 0
+        stable['current']['unresolvedCandidateRecords'] = 1
+        self.assertTrue(build_growth_review(search, stable)['expansion_review_required'])
 
 
 if __name__ == '__main__':
