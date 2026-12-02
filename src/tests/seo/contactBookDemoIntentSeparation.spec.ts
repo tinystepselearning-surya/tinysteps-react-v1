@@ -85,3 +85,29 @@ describe('LG-05A mobile assessment access', () => {
     expect(bookDemo).not.toContain('autoFocusFirstField');
   });
 });
+
+describe('LG-05B evidence access beside the individual assessment form', () => {
+  const evidenceStart = bookDemo.indexOf('<nav aria-label="Before requesting an assessment"');
+  const evidenceEnd = bookDemo.indexOf('</nav>', evidenceStart);
+  const evidence = bookDemo.slice(evidenceStart, evidenceEnd);
+  it('links only to the existing team, parent feedback and pricing evidence', () => {
+    expect(evidenceStart).toBeGreaterThan(bookDemo.indexOf('source={assessmentSource}'));
+    expect(evidenceEnd).toBeGreaterThan(evidenceStart);
+    expect(Array.from(evidence.matchAll(/<Link to="([^"]+)"/g), match => match[1]))
+      .toEqual(['/team', '/testimonials', '/pricing']);
+    for (const route of ['/team', '/testimonials', '/pricing']) {
+      expect(registry).toContain("canonicalPath: '" + route + "'");
+    }
+    expect(evidence).toContain('Parent feedback reflects individual experiences; learning progress varies.');
+    expect(evidence.match(/min-h-\[44px\]/g)).toHaveLength(3);
+  });
+  it('preserves existing samples, curriculum, no-commitment offer and group enquiry caveat', () => {
+    expect(bookDemo).toContain('to="/class-samples"');
+    expect(bookDemo).toContain('to="/curriculum"');
+    expect(bookDemo).toContain('helperText="No enrolment commitment"');
+    expect(bookDemo).toContain('Registering interest does not confirm a place or an immediate group demo.');
+    expect(bookDemo.match(/<nav aria-label="Before requesting an assessment"/g)).toHaveLength(1);
+    expect(bookDemo.indexOf('  if (groupTrack) {')).toBeLessThan(evidenceStart);
+    expect(bookDemo.indexOf('  return (\n    <div className="min-h-screen overflow-x-clip')).toBeLessThan(evidenceStart);
+  });
+});

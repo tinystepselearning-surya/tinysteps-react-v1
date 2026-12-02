@@ -41,6 +41,7 @@ jobs:
           src/tests/seo/blogB11LeadAttribution.spec.ts
           src/tests/seo/commercialPricingReadingIntentPilot.spec.ts
           src/tests/seo/contactBookDemoIntentSeparation.spec.ts
+          src/tests/seo/commercialC8TrustEvidenceDifferentiation.spec.ts
           src/tests/seo/groupClassesCommercialPages.spec.ts
           src/tests/seo/commercialC4CtrOptimization.spec.ts
           src/tests/seo/speakingNov2026ApprovedSnippet.spec.ts
