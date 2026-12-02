@@ -8,14 +8,18 @@ describe('web analytics privacy', () => {
     vi.useFakeTimers();
     vi.stubEnv('PROD', true);
     vi.stubGlobal('location', new URL('https://tinystepslearning.com/pricing?utm_source=school-fair&utm_campaign=family%40example.test&kidId=fixture-child#auth-fixture'));
+    window.localStorage.setItem('ts.analytics.preference.v1', 'granted');
     gtag.mockClear();
     vi.stubGlobal('gtag', gtag);
     vi.spyOn(document, 'referrer', 'get').mockReturnValue('https://tinystepslearning.com/parent/profile?token=fixture');
   });
 
-  afterEach(() => {
-    // Let the interaction timer remove its listeners without loading real tags.
-    window.dispatchEvent(new Event('scroll'));
+  afterEach(async () => {
+    window.localStorage.removeItem('ts.analytics.preference.v1');
+    // Cancel the pending interaction/idle work using the actual route gate.
+    vi.stubGlobal('location', new URL('https://tinystepslearning.com/parent/profile'));
+    const { syncAnalyticsRoute } = await import('../../lib/analytics');
+    syncAnalyticsRoute('/parent/profile');
     vi.clearAllTimers();
     vi.useRealTimers();
     vi.unstubAllEnvs();
@@ -185,5 +189,49 @@ describe('web analytics privacy', () => {
     trackPageView('/pricing');
     trackEvent('generate_lead', { value: 1 });
     expect(gtag).not.toHaveBeenCalled();
+  });
+  it('defaults off and never configures or loads Google or Clarity before opt-in', async () => {
+    window.localStorage.removeItem('ts.analytics.preference.v1');
+    const { initAnalytics, trackPageView, trackEvent, setAnalyticsPreference } = await import('../../lib/analytics');
+    initAnalytics();
+    trackPageView('/pricing');
+    trackEvent('generate_lead', { value: 1 });
+    window.dispatchEvent(new Event('click'));
+    vi.runAllTimers();
+    expect(gtag).not.toHaveBeenCalled();
+    expect(document.getElementById('ga4-script')).toBeNull();
+    expect(document.getElementById('clarity-script')).toBeNull();
+    expect(setAnalyticsPreference('denied')).toBe(true);
+    expect(gtag).not.toHaveBeenCalled();
+  });
+
+  it('grants analytics explicitly, sends one current view and cancels delayed load on withdrawal', async () => {
+    window.localStorage.removeItem('ts.analytics.preference.v1');
+    const { setAnalyticsPreference, trackPageView, trackEvent } = await import('../../lib/analytics');
+    expect(setAnalyticsPreference('granted')).toBe(true);
+    trackPageView('/pricing');
+    expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(1);
+    expect(gtag).toHaveBeenCalledWith('consent', 'default', {
+      analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
+    });
+    window.dispatchEvent(new Event('click'));
+    expect(setAnalyticsPreference('denied')).toBe(true);
+    trackEvent('generate_lead', { value: 1 });
+    vi.runAllTimers();
+    expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(1);
+    expect(document.getElementById('ga4-script')).toBeNull();
+    expect(document.getElementById('clarity-script')).toBeNull();
+    expect((window as unknown as Record<string, unknown>)['ga-disable-G-5RMQVF1HGD']).toBe(true);
+  });
+
+  it('cancels delayed work when the router enters a private path without a marketing tracker', async () => {
+    const { trackPageView, syncAnalyticsRoute } = await import('../../lib/analytics');
+    trackPageView('/pricing');
+    window.dispatchEvent(new Event('click'));
+    vi.stubGlobal('location', new URL('https://tinystepslearning.com/teacher/dashboard'));
+    syncAnalyticsRoute('/teacher/dashboard');
+    vi.runAllTimers();
+    expect(document.getElementById('ga4-script')).toBeNull();
+    expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(1);
   });
 });
