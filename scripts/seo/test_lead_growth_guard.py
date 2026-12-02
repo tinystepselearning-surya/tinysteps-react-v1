@@ -1,4 +1,7 @@
 import tempfile
+import json
+import subprocess
+import sys
 import unittest
 from datetime import date, timedelta
 from pathlib import Path
@@ -206,6 +209,34 @@ class GrowthReviewTest(unittest.TestCase):
         stable['newWebsiteEnquiriesChange']['difference'] = 0
         stable['current']['unresolvedCandidateRecords'] = 1
         self.assertTrue(build_growth_review(search, stable)['expansion_review_required'])
+
+
+    def test_real_cross_runtime_cli_with_synthetic_aggregate_exports(self):
+        fixture(self.b, NEXT)
+        previous = Path(self.tmp.name) / 'previous.json'
+        current = Path(self.tmp.name) / 'current.json'
+        for path, start, end, observed, count in (
+                (previous, '2026-11-01', '2026-11-07', '2026-11-08T12:00:00.000Z', 8),
+                (current, '2026-11-08', '2026-11-14', '2026-11-15T12:00:00.000Z', 7)):
+            path.write_text(json.dumps({
+                'startDateKey': start, 'endDateKey': end, 'observedAt': observed,
+                'cutoverDateKey': '2026-11-01', 'newParentChildEnquiries': count,
+                'unresolvedCandidateRecords': 0, 'channels': {'google_organic': count},
+                'basis': 'first_observed_canonical_parent_child', 'repeatsAvailable': False,
+            }), encoding='utf-8')
+        result = subprocess.run([
+            sys.executable, str(Path(__file__).with_name('lead_growth_guard.py')),
+            '--baseline', str(self.a), '--candidate', str(self.b),
+            '--baseline-start', START.isoformat(), '--candidate-start', NEXT.isoformat(),
+            '--kind', 'web', '--scope', 'domain-property', '--growth-review',
+            '--acquisition-previous', str(previous), '--acquisition-current', str(current),
+        ], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report['acquisition']['newWebsiteEnquiriesChange']['difference'], -1)
+        self.assertTrue(report['expansion_review_required'])
+        self.assertFalse(report['release_approval'])
+        self.assertIsNone(report['admissions'])
 
 
 if __name__ == '__main__':
