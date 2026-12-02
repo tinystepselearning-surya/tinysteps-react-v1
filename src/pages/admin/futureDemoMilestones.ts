@@ -17,12 +17,13 @@ export interface FutureDemoMilestones {
   deliveredAssessments: number;
   recordedEnrolments: number;
   unresolvedNewWebsiteRecords: number;
+  completedWithoutDeliveryEvidence: number;
 }
 
 const EARLIEST_ALLOWED_CUTOVER_MS = Date.parse('2026-11-13T00:00:00+05:30');
-const NO_SHOW_OR_RESCHEDULE = new Set([
-  'parent_no_show', 'teacher_no_show', 'reschedule_requested',
-]);
+// The current teacher completion writer accepts exactly these delivered outcomes.
+const DELIVERED_OUTCOMES = new Set(['completed', 'not_interested', 'follow_up_needed']);
+const NON_DELIVERED_OUTCOMES = new Set(['parent_no_show', 'teacher_no_show', 'reschedule_requested']);
 
 /** The release owner must set the actual production cutover timestamp in IST. */
 export function parseFutureDemoCutover(value: string, nowMs: number): number | null {
@@ -47,17 +48,28 @@ const firstObservedAtMs = (lead: FutureWebsiteLead): number => {
   return 0;
 };
 
-const hasTeacherScheduledSlot = (demo: DemoSession, cutoverMs: number): boolean =>
+const observedEvent = (value: unknown, earliest: number, nowMs: number): boolean => {
+  const ms = toMillis(value);
+  return Number.isFinite(ms) && ms >= earliest && ms <= nowMs;
+};
+
+const validCalendarDate = (value: unknown): boolean => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const ms = Date.parse(value + 'T00:00:00Z');
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value;
+};
+
+const hasTeacherScheduledSlot = (demo: DemoSession, nowMs: number): boolean =>
   ['assigned', 'completed'].includes(demo.status) &&
   Boolean(String(demo.assignedTeacherId || '').trim()) &&
-  toMillis(demo.assignedAt) >= cutoverMs &&
-  /^\d{4}-\d{2}-\d{2}$/.test(String(demo.teacherConfirmedDate || '')) &&
+  observedEvent(demo.assignedAt, toMillis(demo.createdAt), nowMs) &&
+  validCalendarDate(demo.teacherConfirmedDate) &&
   /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(demo.teacherConfirmedTime || ''));
 
-const isDelivered = (demo: DemoSession, cutoverMs: number): boolean =>
+const isDelivered = (demo: DemoSession, nowMs: number): boolean =>
   demo.status === 'completed' &&
-  toMillis(demo.completedAt) >= cutoverMs &&
-  !NO_SHOW_OR_RESCHEDULE.has(String(demo.outcome || '').trim().toLowerCase());
+  observedEvent(demo.completedAt, toMillis(demo.createdAt), nowMs) &&
+  DELIVERED_OUTCOMES.has(String(demo.outcome || ''));
 
 /**
  * Prospective, read-only and website-only. Each canonical parent-child identity is
@@ -77,7 +89,7 @@ export function buildFutureDemoMilestones(
   const byDemoId = new Map<string, DemoSession>();
   for (const demo of demos) {
     if ((demo as DemoSession & { archived?: boolean }).archived === true) continue;
-    if (!demo.id || toMillis(demo.createdAt) < cutoverMs) continue;
+    if (!demo.id || !observedEvent(demo.createdAt, cutoverMs, nowMs)) continue;
     byDemoId.set(demo.id, demo);
     const explicitLeadId = String(demo.leadId || '').trim();
     if (!explicitLeadId) continue;
@@ -95,6 +107,7 @@ export function buildFutureDemoMilestones(
     deliveredAssessments: 0,
     recordedEnrolments: 0,
     unresolvedNewWebsiteRecords: 0,
+    completedWithoutDeliveryEvidence: 0,
   };
 
   for (const lead of leads) {
@@ -125,16 +138,21 @@ export function buildFutureDemoMilestones(
     }
     const attempts = [...matching.values()];
     if (attempts.length > 0) result.demoRequests += 1;
-    if (attempts.some((demo) => hasTeacherScheduledSlot(demo, cutoverMs))) {
+    if (attempts.some((demo) => hasTeacherScheduledSlot(demo, nowMs))) {
       result.teacherScheduledSlots += 1;
     }
-    if (attempts.some((demo) => isDelivered(demo, cutoverMs))) {
+    const delivered = attempts.some((demo) => isDelivered(demo, nowMs));
+    if (delivered) {
       result.deliveredAssessments += 1;
+    } else if (attempts.some((demo) => demo.status === 'completed' &&
+      (!NON_DELIVERED_OUTCOMES.has(String(demo.outcome || '')) ||
+        !observedEvent(demo.completedAt, toMillis(demo.createdAt), nowMs)))) {
+      result.completedWithoutDeliveryEvidence += 1;
     }
     if (attempts.some((demo) =>
-      isDelivered(demo, cutoverMs) &&
+      isDelivered(demo, nowMs) &&
       demo.conversionStatus === 'enrolled' &&
-      toMillis(demo.enrolledAt) >= cutoverMs
+      observedEvent(demo.enrolledAt, toMillis(demo.completedAt), nowMs)
     )) {
       result.recordedEnrolments += 1;
     }

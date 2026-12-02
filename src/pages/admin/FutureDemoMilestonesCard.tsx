@@ -57,12 +57,15 @@ export default function FutureDemoMilestonesCard({ leads, demos, ready }: Props)
           <p className="mt-2 text-xs text-slate-600">
             Unresolved new website records (excluded): {result.unresolvedNewWebsiteRecords}.
           </p>
+          <p className="mt-1 text-xs text-slate-600">
+            Children with a completed record but insufficient delivery evidence and no evidenced delivered assessment: {result.completedWithoutDeliveryEvidence}. This is an evidence gap, not a lost admission.
+          </p>
         </>
       )}
       <p className="mt-3 text-[11px] leading-5 text-muted-foreground">
         Teacher-scheduled means a teacher was assigned with a date and time; it does not prove the parent confirmed.
-        Delivered assessments exclude recorded no-shows and reschedules. Enrolment requires an explicit enrolled event timestamp;
-        it does not mean payment received. Retries count once per canonical child and all milestone values are read-only.
+        Delivered assessments require a recorded delivered outcome and valid event timing; no-shows and reschedules are excluded. Enrolment requires an explicit enrolled event timestamp after or at completion;
+        it does not mean payment received. Retries count once per canonical child and all milestone values are read-only. These independent milestones are not a sequential conversion funnel; parent-confirmed appointments and paid enrolments are not measured.
       </p>
     </Card>
   );
