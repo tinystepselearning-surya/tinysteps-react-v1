@@ -1,6 +1,7 @@
 // @ts-nocheck
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { trackEvent } from '../../lib/analytics';
+import { useMeasuredFormStart } from '../../lib/useMeasuredFormStart';
 import { trackLeadFormStart, trackLeadFormSubmit, trackWhatsappClick } from '../../lib/conversionTracking';
 import { useAuthStore } from '../../store/useAuthStore';
 
@@ -11,23 +12,21 @@ const ProgramLeadForm = ({ program }: { program: string }) => {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [status, setStatus] = useState<'idle'|'success'>('idle');
-  const hasTrackedFormStartRef = useRef(false);
 
   const { user } = useAuthStore();
   const whatsappHref = `https://wa.me/919618398383?text=${encodeURIComponent(`Hi Tiny Steps! I am ${name || 'a parent'}. I'd like details about ${program}. Child name: ${childName || '-'}. Child age: ${age || '-'}. Email: ${email || '-'}. Phone: ${phone || '-'}.`)}`;
 
-  const trackFormStartOnce = () => {
-    if (hasTrackedFormStartRef.current) return;
-    hasTrackedFormStartRef.current = true;
+  const trackFormStartOnce = useMeasuredFormStart(() => {
     trackLeadFormStart({
       form_name: 'program_lead_form',
       source_context: `program:${program}`,
     });
-  };
+  });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    trackEvent('program_lead', { program, childAge: age });
+    trackFormStartOnce();
+    trackEvent('program_lead', { program });
     trackLeadFormSubmit({
       form_name: 'program_lead_form',
       source_context: `program:${program}`,
@@ -41,7 +40,7 @@ const ProgramLeadForm = ({ program }: { program: string }) => {
   };
 
   return (
-    <form onSubmit={handleSubmit} onFocusCapture={trackFormStartOnce} className="space-y-3">
+    <form data-clarity-mask="true" onSubmit={handleSubmit} onChangeCapture={trackFormStartOnce} className="space-y-3">
       <input className="interactive-input" placeholder="Parent name" value={name} onChange={(e)=>setName(e.target.value)} required />
       <input className="interactive-input" placeholder="Child name" value={childName} onChange={(e)=>setChildName(e.target.value)} required />
       <input className="interactive-input" placeholder="Child age" value={age} onChange={(e)=>setAge(e.target.value)} required />
@@ -51,15 +50,17 @@ const ProgramLeadForm = ({ program }: { program: string }) => {
         Send inquiry
       </button>
       {!user && (
-        <a
-          href={whatsappHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={() => trackWhatsappClick('program_lead_form')}
-          className="block rounded-2xl border border-gray-200 bg-white px-4 py-3 text-center text-sm font-semibold text-gray-800"
+        <button
+          type="button"
+          data-analytics-cta-handled
+          onClick={() => {
+            trackWhatsappClick('program_lead_form');
+            window.open(whatsappHref, '_blank', 'noopener,noreferrer');
+          }}
+          className="block w-full rounded-2xl border border-gray-200 bg-white px-4 py-3 text-center text-sm font-semibold text-gray-800"
         >
           Chat on WhatsApp - opens new window
-        </a>
+        </button>
       )}
       {status === 'success' && (
         <p className="text-xs text-tiny-green-600">Thanks. We received your request and will follow up by email.</p>

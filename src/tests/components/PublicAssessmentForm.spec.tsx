@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import PublicAssessmentForm from '../../components/forms/PublicAssessmentForm';
 import { PUBLIC_MAIN_CONCERN_OPTIONS } from '../../lib/publicLeadForm';
@@ -15,6 +15,31 @@ const trackingMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../lib/conversionTracking', () => trackingMocks);
+const consentMocks = vi.hoisted(() => ({
+  preference: 'granted' as 'granted' | 'denied' | 'undecided',
+  generation: 0,
+  listeners: new Set<() => void>(),
+}));
+vi.mock('../../lib/analytics', () => ({
+  getAnalyticsPreference: () => consentMocks.preference,
+  canCollectPublicAnalytics: () => consentMocks.preference === 'granted',
+  subscribeAnalyticsPreference: (listener: () => void) => {
+    consentMocks.listeners.add(listener);
+    return () => { consentMocks.listeners.delete(listener); };
+  },
+  captureAnalyticsInteraction: () => {
+    const allowed = consentMocks.preference === 'granted';
+    const generation = consentMocks.generation;
+    return () => allowed && consentMocks.generation === generation && consentMocks.preference === 'granted';
+  },
+}));
+function chooseAnalytics(preference: typeof consentMocks.preference) {
+  act(() => {
+    if (consentMocks.preference !== preference) consentMocks.generation += 1;
+    consentMocks.preference = preference;
+    for (const listener of consentMocks.listeners) listener();
+  });
+}
 const firestoreMocks = vi.hoisted(() => ({
   collection: vi.fn(() => 'leads-collection'),
   doc: vi.fn(() => ({ id: 'lead-123' })),
@@ -65,6 +90,8 @@ describe('PublicAssessmentForm analytics', () => {
   const locationAssignMock = vi.fn();
 
   beforeEach(() => {
+    consentMocks.preference = 'granted';
+    consentMocks.generation += 1;
     Object.values(trackingMocks).forEach((mock) => mock.mockReset());
     Object.values(firestoreMocks).forEach((mock) => mock.mockReset());
     Object.values(functionsMocks).forEach((mock) => mock.mockReset());
@@ -86,6 +113,72 @@ describe('PublicAssessmentForm analytics', () => {
     functionsMocks.httpsCallable.mockReturnValue(functionsMocks.enrichPublicLeadAttribution);
     popupWindow.closed = false;
     popupWindow.opener = window;
+  });
+
+  it('measures the current form on grant and only actual interactions as starts', () => {
+    consentMocks.preference = 'undecided';
+    render(<PublicAssessmentForm />);
+    const field = screen.getByLabelText(/parent name/i);
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: 'Synthetic' } });
+    expect(trackingMocks.trackLeadFormView).not.toHaveBeenCalled();
+    expect(trackingMocks.trackLeadFormStart).not.toHaveBeenCalled();
+    chooseAnalytics('granted');
+    expect(trackingMocks.trackLeadFormView).toHaveBeenCalledTimes(1);
+    expect(trackingMocks.trackLeadFormStart).not.toHaveBeenCalled();
+    fireEvent.focus(field);
+    expect(trackingMocks.trackLeadFormStart).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: 'Synthetic Parent' } });
+    fireEvent.change(field, { target: { value: 'Synthetic Parent Again' } });
+    expect(trackingMocks.trackLeadFormStart).toHaveBeenCalledTimes(1);
+    chooseAnalytics('denied');
+    fireEvent.change(field, { target: { value: 'Synthetic Other' } });
+    expect(trackingMocks.trackLeadFormStart).toHaveBeenCalledTimes(1);
+    chooseAnalytics('granted');
+    expect(trackingMocks.trackLeadFormView).toHaveBeenCalledTimes(2);
+    expect(trackingMocks.trackLeadFormStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('persists a callback enquiry without analytics and does not backfill its async outcome after grant', async () => {
+    consentMocks.preference = 'denied';
+    const onSuccess = vi.fn();
+    const onMeasuredSuccess = vi.fn();
+    const onMeasuredStart = vi.fn();
+    let finishSave!: () => void;
+    firestoreMocks.setDoc.mockImplementation(() => new Promise<void>(resolve => { finishSave = resolve; }));
+    render(<PublicAssessmentForm onSuccess={onSuccess} onMeasuredStart={onMeasuredStart} onMeasuredSuccess={onMeasuredSuccess} />);
+    fillValidForm();
+    fireEvent.click(screen.getByRole('button', { name: 'Call me' }));
+    fireEvent.submit(screen.getByRole('button', { name: 'Request a Phone Callback' }));
+    await waitFor(() => expect(firestoreMocks.setDoc).toHaveBeenCalledTimes(1));
+    chooseAnalytics('granted');
+    await act(async () => { finishSave(); });
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/phone callback/i));
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+    expect(onMeasuredStart).not.toHaveBeenCalled();
+    expect(onMeasuredSuccess).not.toHaveBeenCalled();
+    expect(trackingMocks.trackLeadFormSubmit).not.toHaveBeenCalled();
+    expect(trackingMocks.trackGenerateLead).not.toHaveBeenCalled();
+    expect(trackingMocks.trackDemoRequestReceived).not.toHaveBeenCalled();
+    expect(trackingMocks.trackWhatsappClick).not.toHaveBeenCalled();
+    expect(globalThis.open).not.toHaveBeenCalled();
+  });
+
+  it('reports blog start and persisted success through optional consent-scoped hooks without changing business success', async () => {
+    firestoreMocks.setDoc.mockResolvedValue(undefined);
+    const onSuccess = vi.fn();
+    const onMeasuredStart = vi.fn();
+    const onMeasuredSuccess = vi.fn();
+    render(<PublicAssessmentForm onSuccess={onSuccess} onMeasuredStart={onMeasuredStart} onMeasuredSuccess={onMeasuredSuccess} />);
+    fireEvent.focus(screen.getByLabelText(/parent name/i));
+    expect(onMeasuredStart).not.toHaveBeenCalled();
+    fillValidForm();
+    fireEvent.click(screen.getByRole('button', { name: 'Call me' }));
+    expect(onMeasuredStart).toHaveBeenCalledTimes(1);
+    fireEvent.submit(screen.getByRole('button', { name: 'Request a Phone Callback' }));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(onMeasuredSuccess).toHaveBeenCalledTimes(1);
+    expect(trackingMocks.trackGenerateLead).toHaveBeenCalledTimes(1);
   });
 
   it('tracks a single form_error event when validation fails', () => {
@@ -342,16 +435,18 @@ describe('PublicAssessmentForm analytics', () => {
       lead_type: 'parent_assessment_request',
       form_id: 'public_assessment_form',
       source: 'public_assessment_form',
-      submission_id: 'lead-123',
-      childAge: '7',
-      mainConcern: 'Blending sounds to read words',
       value: 1,
     }));
     expect(trackingMocks.trackDemoRequestReceived).toHaveBeenCalledWith(expect.objectContaining({
       request_type: 'whatsapp_assessment_request',
-      submission_id: 'lead-123',
       source_context: 'public_assessment_form',
     }));
+    for (const tracker of [trackingMocks.trackLeadFormSubmit, trackingMocks.trackGenerateLead, trackingMocks.trackDemoRequestReceived]) {
+      const [params] = tracker.mock.calls[0];
+      for (const key of ['submission_id', 'childAge', 'mainConcern', 'parentName', 'childName', 'whatsapp']) {
+        expect(params).not.toHaveProperty(key);
+      }
+    }
     expect(trackingMocks.trackDemoBookingComplete).not.toHaveBeenCalled();
     expect(trackingMocks.trackWhatsappClick).toHaveBeenCalledTimes(1);
     expect(trackingMocks.trackLeadFormError).not.toHaveBeenCalled();
@@ -401,9 +496,10 @@ describe('PublicAssessmentForm analytics', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Tiny Steps has received your enquiry'));
     expect(screen.getByRole('status')).toHaveTextContent('WhatsApp was not opened automatically');
     expect(screen.getByRole('link', { name: 'Call Tiny Steps' })).toHaveAttribute('href', 'tel:+919618398383');
-    const retryLink = screen.getByRole('link', { name: 'Open WhatsApp again' });
-    expect(retryLink).toHaveAttribute('target', '_blank');
-    fireEvent.click(retryLink);
+    const retryButton = screen.getByRole('button', { name: 'Open WhatsApp again' });
+    expect(retryButton).not.toHaveAttribute('href');
+    fireEvent.click(retryButton);
+    expect(globalThis.open).toHaveBeenLastCalledWith(expect.stringMatching(/^https:\/\/wa\.me\//), '_blank', 'noopener,noreferrer');
     expect(trackingMocks.trackWhatsappClick).toHaveBeenCalledTimes(1);
     expect(firestoreMocks.setDoc).toHaveBeenCalledTimes(1);
   });
@@ -452,7 +548,7 @@ describe('PublicAssessmentForm analytics', () => {
     );
     expect(screen.queryByRole('status')).toBeNull();
     expect(screen.getByRole('link', { name: 'Call Tiny Steps' })).toHaveAttribute('href', 'tel:+919618398383');
-    expect(screen.getByRole('link', { name: 'Send enquiry on WhatsApp' })).toHaveAttribute('target', '_blank');
+    expect(screen.getByRole('button', { name: 'Send enquiry on WhatsApp' })).not.toHaveAttribute('href');
   });
 
   it('prevents duplicate lead creation on double submit', async () => {

@@ -10,7 +10,7 @@ import {
   setPersistence,
   type Auth,
 } from 'firebase/auth';
-import { getAnalytics, type Analytics, logEvent as fbLogEvent } from 'firebase/analytics';
+import { getAnalytics, type Analytics } from 'firebase/analytics';
 import { connectFunctionsEmulator, getFunctions, type Functions } from 'firebase/functions';
 import { logFirebaseAuthKeyPresence } from './nativeAuthDiagnostics';
 
@@ -206,22 +206,15 @@ export const getRegionalFunctions = (region: string): Functions => {
   return client;
 };
 
-// Analytics (browser only)
+// Preserve existing native-shell behavior. Public browser analytics is owned
+// exclusively by the explicit collector in analytics.ts. Keep the app registration
+// and all other Firebase services unchanged.
 let analytics: Analytics | null = null;
-if (typeof window !== 'undefined') {
+if (isNativeCapacitorRuntime()) {
   try {
     analytics = getAnalytics(app);
   } catch {
     analytics = null;
-  }
-}
-
-export function logCustomEvent(eventName: string, data?: Record<string, unknown>) {
-  if (!analytics) return;
-  try {
-    fbLogEvent(analytics, eventName, data || {});
-  } catch {
-    // ignore
   }
 }
 

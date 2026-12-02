@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { canCollectPublicAnalytics, captureAnalyticsInteraction, getAnalyticsPreference, subscribeAnalyticsPreference } from '../../lib/analytics';
 import {
   trackDemoRequestReceived,
   trackLeadFormView,
@@ -43,6 +44,8 @@ type PublicAssessmentFormProps = {
   preferredMainConcern?: MainConcernOption;
   autoFocusFirstField?: boolean;
   onSuccess?: () => void;
+  onMeasuredStart?: () => void;
+  onMeasuredSuccess?: () => void;
   title?: string;
   description?: string;
   submitLabel?: string;
@@ -66,6 +69,8 @@ export default function PublicAssessmentForm({
   preferredMainConcern,
   autoFocusFirstField = false,
   onSuccess,
+  onMeasuredStart,
+  onMeasuredSuccess,
   title = 'Book your free assessment',
   description = 'Tell us about your child. We’ll contact you to arrange a suitable time.',
   submitLabel = 'Book Free 35-Minute Demo on WhatsApp',
@@ -96,6 +101,8 @@ export default function PublicAssessmentForm({
   const [errors, setErrors] = useState<{ parentName?: string; childName?: string; whatsapp?: string; childAge?: string; mainConcern?: string; contactPreference?: string }>({});
   const firstFieldRef = useRef<HTMLInputElement | null>(null);
   const hasTrackedFormStartRef = useRef(false);
+  const hasTrackedFormViewRef = useRef(false);
+  const analyticsPreference = useSyncExternalStore(subscribeAnalyticsPreference, getAnalyticsPreference, () => 'undecided' as const);
   const submitLockRef = useRef(false);
   const pendingLeadIdRef = useRef<string | null>(readPendingLeadId());
 
@@ -140,6 +147,13 @@ export default function PublicAssessmentForm({
   }, [autoFocusFirstField]);
 
   useEffect(() => {
+    if (analyticsPreference !== 'granted' || !canCollectPublicAnalytics()) {
+      hasTrackedFormViewRef.current = false;
+      hasTrackedFormStartRef.current = false;
+      return;
+    }
+    if (submitted || isSubmitting || hasTrackedFormViewRef.current) return;
+    hasTrackedFormViewRef.current = true;
     const attribution = getPublicLeadAttribution();
     trackLeadFormView({
       form_name: 'public_assessment_form',
@@ -150,14 +164,11 @@ export default function PublicAssessmentForm({
       utm_campaign: attribution.utm_campaign,
       utm_content: attribution.utm_content,
       utm_term: attribution.utm_term,
-      urgency: form.urgency,
     });
-    // mount-only event
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [analyticsPreference, source, submitted, isSubmitting]);
 
   const trackFormStartOnce = () => {
-    if (hasTrackedFormStartRef.current) return;
+    if (!canCollectPublicAnalytics() || hasTrackedFormStartRef.current) return;
     hasTrackedFormStartRef.current = true;
     const attribution = getPublicLeadAttribution();
     trackLeadFormStart({
@@ -169,11 +180,9 @@ export default function PublicAssessmentForm({
       utm_campaign: attribution.utm_campaign,
       utm_content: attribution.utm_content,
       utm_term: attribution.utm_term,
-      childAge: form.childAge,
-      mainConcern: form.mainConcern,
-      urgency: form.urgency,
       class_format_preference: form.classFormatPreference,
     });
+    try { onMeasuredStart?.(); } catch { /* Optional reporting must not interrupt the form. */ }
   };
 
   const waLink = useMemo(() => {
@@ -259,9 +268,16 @@ export default function PublicAssessmentForm({
     };
   };
 
+  const openWhatsAppAgain = () => {
+    trackWhatsappClick(source || 'public_assessment_form');
+    window.open(lastOpenedWaLink || waLink, '_blank', 'noopener,noreferrer');
+  };
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (submitLockRef.current || isSubmitting) return;
+    const mayMeasureSubmission = captureAnalyticsInteraction();
+    trackFormStartOnce();
 
     setSubmitted(false);
     setWhatsappHandoffAttempted(false);
@@ -270,7 +286,7 @@ export default function PublicAssessmentForm({
     const { isValid, nextErrors } = validate();
     if (!isValid) {
       const errorFields = Object.keys(nextErrors).filter(Boolean);
-      trackLeadFormError({
+      if (mayMeasureSubmission()) trackLeadFormError({
         form_name: 'public_assessment_form',
         source_context: source || 'public_assessment_form',
         error_fields: errorFields,
@@ -296,13 +312,10 @@ export default function PublicAssessmentForm({
       utm_campaign: attribution.utm_campaign,
       utm_content: attribution.utm_content,
       utm_term: attribution.utm_term,
-      childAge: submittedForm.childAge,
-      mainConcern: submittedForm.mainConcern,
-      urgency: submittedForm.urgency,
       class_format_preference: submittedForm.classFormatPreference,
     };
 
-    trackLeadFormSubmit({
+    if (mayMeasureSubmission()) trackLeadFormSubmit({
       ...trackingPayload,
     });
 
@@ -365,42 +378,43 @@ export default function PublicAssessmentForm({
       }
 
       // Keep conversion events tied to a successfully saved public lead.
-      trackGenerateLead({
+      if (mayMeasureSubmission()) trackGenerateLead({
         ...trackingPayload,
         page_path: window.location.pathname,
         lead_channel: 'assessment_form',
         lead_type: submittedForm.classFormatPreference === 'small_group' ? 'group_interest_request' : 'parent_assessment_request',
         form_id: 'public_assessment_form',
         source: source || 'public_assessment_form',
-        submission_id: leadRef.id,
         value: 1,
       });
-      if (submittedForm.classFormatPreference !== 'small_group' && submittedForm.classFormatPreference !== 'unsure') {
+      if (mayMeasureSubmission() && submittedForm.classFormatPreference !== 'small_group' && submittedForm.classFormatPreference !== 'unsure') {
         trackDemoRequestReceived({
           request_type: submittedForm.contactPreference === 'phone' ? 'callback_assessment_request' : 'whatsapp_assessment_request',
-          submission_id: leadRef.id,
           source_context: source || 'public_assessment_form',
         });
       }
       const handoffAttempted = submittedForm.contactPreference !== 'phone'
         && navigateToWhatsapp(whatsappWindow, whatsappUrl);
       setWhatsappHandoffAttempted(handoffAttempted);
-      if (handoffAttempted) {
+      if (handoffAttempted && mayMeasureSubmission()) {
         trackWhatsappClick(source || 'public_assessment_form', trackingPayload);
       }
       setLastOpenedWaLink(whatsappUrl);
       setSubmitted(true);
+      if (mayMeasureSubmission()) {
+        try { onMeasuredSuccess?.(); } catch { /* Optional reporting must not interrupt the saved enquiry. */ }
+      }
       onSuccess?.();
     } catch (error) {
       console.error('[PublicAssessmentForm] lead save failed', error);
-      trackLeadFormError({
+      if (mayMeasureSubmission()) trackLeadFormError({
         ...trackingPayload,
         error_fields: ['save'],
         error_message: 'lead_save_failed',
       });
       const handoffAttempted = navigateToWhatsapp(whatsappWindow, whatsappUrl);
       setWhatsappHandoffAttempted(handoffAttempted);
-      if (handoffAttempted) {
+      if (handoffAttempted && mayMeasureSubmission()) {
         trackWhatsappClick(source || 'public_assessment_form', trackingPayload);
       }
       setLastOpenedWaLink(whatsappUrl);
@@ -477,7 +491,7 @@ export default function PublicAssessmentForm({
         <p className={`mt-1.5 max-w-xl text-sm leading-5 sm:mt-2 sm:leading-5 ${NAVY_TEXT}`}>{displayedDescription}</p>
       </div>
 
-      <form onSubmit={handleSubmit} onFocusCapture={trackFormStartOnce} className={formClassName}>
+      <form data-clarity-mask="true" onSubmit={handleSubmit} onChangeCapture={trackFormStartOnce} className={formClassName}>
         <div className={fieldGridClassName}>
           <div className="group space-y-1">
             <label htmlFor="assessment-parent-name" className="block text-xs font-semibold text-[#142449]">
@@ -701,11 +715,10 @@ export default function PublicAssessmentForm({
           <div className="space-y-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700" role="alert">
             <p>{submitError}</p>
             <div className="flex flex-wrap gap-2">
-              <a href={lastOpenedWaLink || waLink} target="_blank" rel="noopener noreferrer"
-                onClick={() => trackWhatsappClick(source || 'public_assessment_form')}
+              <button type="button" data-analytics-cta-handled onClick={openWhatsAppAgain}
                 className="inline-flex items-center rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-800">
                 Send enquiry on WhatsApp
-              </a>
+              </button>
               <a href={PHONE_URL}
                 className="inline-flex items-center rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-800">
                 Call Tiny Steps
@@ -727,15 +740,14 @@ export default function PublicAssessmentForm({
                   : 'WhatsApp was not opened automatically. Your enquiry is saved; use the options below if you would like to contact us directly.'}
             </p>
             <div className="flex flex-wrap gap-2">
-              <a
-                href={lastOpenedWaLink || waLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => trackWhatsappClick(source || 'public_assessment_form')}
+              <button
+                type="button"
+                data-analytics-cta-handled
+                onClick={openWhatsAppAgain}
                 className="inline-flex items-center rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
               >
                 Open WhatsApp again
-              </a>
+              </button>
               <a
                 href={PHONE_URL}
                 className="inline-flex items-center rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"

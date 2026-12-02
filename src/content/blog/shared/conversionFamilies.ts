@@ -212,12 +212,12 @@ const FAMILY_COPY: Record<BlogConversionFamily, Omit<BlogConversionConfig, 'fami
 // The shared family, booking CTA and first-touch tracking contract remain unchanged.
 const PARENT_PROBLEM_PROGRAMME_EXITS: Partial<Record<string, BlogConversionAction>> = {
   'how-to-improve-reading-fluency-in-children': {
-    label: 'Compare reading classes for fluent-word readers',
+    label: 'Explore reading classes for fluency and comprehension',
     to: '/reading-classes-for-kids',
     kind: 'program',
   },
   'child-gives-one-word-answers': {
-    label: 'Compare Spoken English classes for short answers',
+    label: 'Explore Spoken English classes for fuller answers',
     to: '/spoken-english-classes-for-kids-online',
     kind: 'program',
   },

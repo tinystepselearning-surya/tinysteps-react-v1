@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { getAnalyticsPreference, isAnalyticsPreferenceSurface, subscribeAnalyticsPreference } from '../../lib/analytics';
 import { Link } from 'react-router-dom';
 import type { BlogConversionAction, BlogConversionConfig } from '../../content/blog/shared/conversionFamilies';
 import {
@@ -21,7 +22,8 @@ const CTA_POSITION = 'article_end';
 
 export default function BlogConversionCard({ slug, config }: BlogConversionCardProps) {
   const rootRef = useRef<HTMLElement | null>(null);
-  const impressionTrackedRef = useRef(false);
+  const impressionTrackedRef = useRef('');
+  const analyticsPreference = useSyncExternalStore(subscribeAnalyticsPreference, getAnalyticsPreference, () => 'undecided' as const);
 
   const eventBase = useMemo(() => ({
     article_slug: slug,
@@ -34,32 +36,29 @@ export default function BlogConversionCard({ slug, config }: BlogConversionCardP
 
   useEffect(() => {
     const root = rootRef.current;
-    if (!root || impressionTrackedRef.current) return;
-
-    const recordImpression = () => {
-      if (impressionTrackedRef.current) return;
-      impressionTrackedRef.current = true;
-      trackBlogCtaImpression(eventBase);
-    };
-
-    if (typeof IntersectionObserver === 'undefined') {
-      recordImpression();
+    if (analyticsPreference !== 'granted' || !isAnalyticsPreferenceSurface()) {
+      impressionTrackedRef.current = '';
       return;
     }
-
+    if (!root || impressionTrackedRef.current === slug || typeof IntersectionObserver === 'undefined') return;
+    let cancelled = false;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          recordImpression();
+        if (cancelled || getAnalyticsPreference() !== 'granted' || !isAnalyticsPreferenceSurface()) return;
+        if (impressionTrackedRef.current !== slug && entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.35)) {
+          impressionTrackedRef.current = slug;
+          trackBlogCtaImpression(eventBase);
           observer.disconnect();
         }
       },
       { threshold: 0.35 },
     );
-
     observer.observe(root);
-    return () => observer.disconnect();
-  }, [eventBase]);
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, [eventBase, slug, analyticsPreference]);
 
   const resolveDestination = (action: BlogConversionAction) => (
     action.kind === 'demo'

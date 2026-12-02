@@ -191,6 +191,7 @@ const Footer = lazy(() => import('../components/common/Footer'));
 const RoleGate = lazy(() => import('../components/common/RoleGate'));
 import type { Role } from '../components/common/RoleGate';
 const AnalyticsTracker = lazy(() => import('../components/common/AnalyticsTracker'));
+import { syncAnalyticsRoute } from '../lib/analytics';
 const BackToTopButton = lazy(() => import('../components/common/BackToTopButton'));
 const ConversionTracker = lazy(() => import('../components/common/ConversionTracker'));
 import ScrollToTop from '../components/common/ScrollToTop';
@@ -574,7 +575,6 @@ const Layout: FC = () => {
     >
       {!suppressMarketingChrome ? (
         <Suspense fallback={null}>
-          <AnalyticsTracker />
           {showDeferredChrome ? <ConversionTracker /> : null}
         </Suspense>
       ) : null}
@@ -595,6 +595,9 @@ const Layout: FC = () => {
           <Outlet />
         </Suspense>
       </main>
+      {!suppressMarketingChrome ? (
+        <Suspense fallback={null}><AnalyticsTracker /></Suspense>
+      ) : null}
       {!suppressMarketingChrome && showDeferredChrome ? (
         <Suspense fallback={null}>
           <Footer />
@@ -959,5 +962,10 @@ const router = createBrowserRouter(
     },
   },
 );
+
+// Observe committed and pending destinations even on chrome-less routes.
+router.subscribe((state) => {
+  syncAnalyticsRoute(state.navigation.location?.pathname ?? state.location.pathname);
+});
 
 export default router;

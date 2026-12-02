@@ -61,3 +61,25 @@ Include device and the prior matched comparison period if available; evaluate br
 ### Post-approval measurement (not yet live)
 
 For the revised Pricing question, watch use of the existing Reading programme link and subsequent assessment clicks, with canonical CRM enquiries and admissions counted separately. For Reading, compare true **India page-level impressions and clicks**, new enquiry episodes, completed assessments, and admissions. Do not interpret historical GA4 aggregate key events as submitted leads or attribute causality without comparable observation windows. The release decision must include mobile and desktop inspection and no-regression confirmation.
+
+## LG-04A — Reconciliation and controlled release candidate, 3 December 2026 IST
+
+Reused PR #926 rather than duplicating the commercial navigation work. Previous head `b12395945d2fbc754fda4720a9f1440ba00f6e3e`: four successful CI checks; 138 commits behind main at review. Main `692115e39e5ce415d45b79e66417405eac773f39`: all three existing pilot paths (conversionFamilies, PricingPage, B11 tests) are byte-identical to their common ancestor, and the three added paths are absent. The merge tree retains current main and only these six intended pilot paths. Both secondary labels now describe the actual learning need in natural parent-facing English. Existing pricing wording clarification retained. Tests assert the exact labels and preserve assessment, decoding and general speaking exits. Reuse the existing pilot workflow unchanged; no additional workflow authored in LG-04A.
+
+Reopened the 3 December supplied Search Console page exports (31 Aug–30 Nov 2026, 92 days, all countries; not page-by-query-by-country evidence):
+
+| Existing owner/article | Web clicks / impressions | Web CTR | Avg position | Generative AI clicks / impressions |
+| --- | ---: | ---: | ---: | ---: |
+| /phonics | 320 / 12347 | 2.59% | 5.52 | 116 / 3590 |
+| /speaking | 164 / 5453 | 3.01% | 8.91 | 74 / 1369 |
+| /online-english-classes-for-kids | 98 / 2968 | 3.30% | 6.08 | 39 / 790 |
+| /grammar | 20 / 1019 | 1.96% | 9.38 | 8 / 189 |
+| /spoken-english-classes-for-kids-online | 15 / 933 | 1.61% | 8.29 | 5 / 98 |
+| /reading-classes-for-kids | 5 / 216 | 2.31% | 19.10 | 1 / 39 |
+| /pricing | 39 / 4896 | 0.80% | 2.31 | 8 / 226 |
+| /blog/child-gives-one-word-answers | 33 / 3168 | 1.04% | 6.87 | 9 / 564 |
+| /blog/how-to-improve-reading-fluency-in-children | 1 / 91 | 1.10% | 9.15 | 0 / 3 |
+
+These are page totals, not leads, distinct people, or India-filtered buyer demand. AI report overlaps web; never add them. The reading article has very little traffic; this is a fit correction, not a material near-term traffic forecast. The short-answer article has stronger observed exposure but low click volume. Both destinations' actual owner copy was rechecked on main: reading covers connected text and redirects insecure decoding to Phonics; Spoken English covers fuller everyday answers and separates Public Speaking. No new URL, title, H1, canonical, schema, pricing amount, form or tracking event change. Do not rewrite the five/six programme owners without fresh page-query-country evidence. Use issue #853 for the broader investigation.
+
+Release: retain the draft independently of attribution #972 and reporting #974. Fresh exact-head CI, desktop/mobile checks, baseline evidence (including actual aggregate enquiries where available), and owner approval pending. Post-release compare matched 28-day periods, record actual deployment time and distinguish CTA actions from qualified new enquiries. No production mutation, guaranteed uplift or historical rewrite.

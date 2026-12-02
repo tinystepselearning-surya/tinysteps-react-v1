@@ -4,11 +4,43 @@ on:
   pull_request:
     paths:
       - 'src/components/forms/PublicAssessmentForm.tsx'
+      - 'src/pages/public/BookDemoPage.tsx'
+      - 'src/tests/seo/blogB11LeadAttribution.spec.ts'
       - 'src/lib/conversionTracking.ts'
+      - 'src/lib/analytics.ts'
+      - 'src/lib/analyticsPrivacy.ts'
+      - 'src/lib/analyticsConsent.ts'
+      - 'src/components/common/AdvisorContactForm.tsx'
+      - 'src/components/forms/TrialForm.tsx'
+      - 'src/components/programs/ProgramLeadForm.tsx'
+      - 'src/lib/useMeasuredFormStart.ts'
+      - 'src/tests/lib/useMeasuredFormStart.spec.ts'
+      - 'src/tests/seo/clarityRoutePolicy.spec.ts'
+      - 'scripts/test/ga4-c08-browser-acceptance.mjs'
+      - 'src/lib/acquisitionReportingContract.ts'
+      - 'docs/ga4-conversion-reporting-playbook.md'
+      - 'src/tests/lib/acquisitionReportingContract.spec.ts'
+      - 'src/lib/publicAcquisitionMeasurement.ts'
+      - 'src/tests/lib/publicAcquisitionMeasurement.spec.ts'
+      - 'src/lib/publicEngagementMeasurement.ts'
+      - 'src/pages/ClassSamplesPage.tsx'
+      - 'src/pages/BlogPostPage.tsx'
+      - 'src/components/blog/BlogConversionCard.tsx'
+      - 'src/tests/lib/publicEngagementMeasurement.spec.ts'
+      - 'src/lib/analyticsClassification.ts'
+      - 'src/components/common/ConversionTracker.tsx'
+      - 'src/tests/lib/analyticsClassification.spec.ts'
+      - 'src/tests/components/ConversionTrackerConsent.spec.tsx'
+      - 'src/components/common/AnalyticsTracker.tsx'
+      - 'src/app/routes.tsx'
+      - 'src/tests/lib/analyticsConsent.spec.ts'
+      - 'src/tests/lib/analyticsPrivacy.spec.ts'
+      - 'src/tests/seo/bookAssessmentClickConsolidation.spec.ts'
       - 'src/tests/components/PublicAssessmentForm.spec.tsx'
       - 'scripts/audit-commercial-c5-conversion-flow.mjs'
       - 'scripts/test/arg1-demo-request-event-semantics.node-test.mjs'
       - 'docs/acquisition/ARG1_DEMO_REQUEST_EVENT_CUTOVER_20261101.md'
+      - 'docs/analytics/GA4_C02_C03_SINGLE_WEB_COLLECTOR_RELEASE_GATE_20261127.md'
       - '.github/workflows/arg1-demo-request-event-semantics.yml'
   workflow_dispatch:
 
@@ -31,10 +63,12 @@ jobs:
       - name: Install Playwright Chromium for SEO prerender
         run: npx playwright install --with-deps chromium
       - name: Form integration tests
-        run: npx vitest run src/tests/components/PublicAssessmentForm.spec.tsx
+        run: npx vitest run src/tests/components/PublicAssessmentForm.spec.tsx src/tests/lib/analyticsPrivacy.spec.ts src/tests/lib/analyticsConsent.spec.ts src/tests/lib/useMeasuredFormStart.spec.ts src/tests/lib/analyticsClassification.spec.ts src/tests/lib/publicEngagementMeasurement.spec.ts src/tests/lib/publicAcquisitionMeasurement.spec.ts src/tests/lib/acquisitionReportingContract.spec.ts src/tests/components/ConversionTrackerConsent.spec.tsx src/tests/seo/bookAssessmentClickConsolidation.spec.ts src/tests/seo/blogB11LeadAttribution.spec.ts src/tests/seo/clarityRoutePolicy.spec.ts
       - name: Demo request and booking event source contract
         run: node --test scripts/test/arg1-demo-request-event-semantics.node-test.mjs
       - name: TypeScript check
         run: npm run typecheck
       - name: Full prerender and SEO build
         run: npm run build
+      - name: Isolated production-build analytics browser acceptance
+        run: node scripts/test/ga4-c08-browser-acceptance.mjs

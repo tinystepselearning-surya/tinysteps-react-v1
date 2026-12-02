@@ -57,10 +57,12 @@ describe('B11 blog lead conversion and attribution guardrails', () => {
     const decoding = getBlogConversionConfig(bySlug.get('why-child-knows-letter-sounds-but-cannot-read-words')!);
 
     expect(reading.secondaryAction).toMatchObject({
+      label: 'Explore reading classes for fluency and comprehension',
       to: '/reading-classes-for-kids',
       kind: 'program',
     });
     expect(shortAnswers.secondaryAction).toMatchObject({
+      label: 'Explore Spoken English classes for fuller answers',
       to: '/spoken-english-classes-for-kids-online',
       kind: 'program',
     });

@@ -1,4 +1,6 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
+import { captureAnalyticsInteraction } from '../../lib/analytics';
+import { useMeasuredFormStart } from '../../lib/useMeasuredFormStart';
 import { PUBLIC_CONTACT_EMAIL } from '../../constants/publicContact';
 import { buildLeadAttributionPayload, trackGenerateLead, trackLeadFormError, trackLeadFormStart, trackLeadFormSubmit } from '../../lib/conversionTracking';
 
@@ -28,16 +30,13 @@ export default function AdvisorContactForm({
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const hasTrackedFormStartRef = useRef(false);
 
-  const trackFormStartOnce = () => {
-    if (hasTrackedFormStartRef.current) return;
-    hasTrackedFormStartRef.current = true;
+  const trackFormStartOnce = useMeasuredFormStart(() => {
     trackLeadFormStart({
       form_name: 'advisor_contact_form',
       source_context: topic,
     });
-  };
+  });
 
   const handleChange = (field: keyof typeof initialValues, value: string) => {
     setValues((current) => ({ ...current, [field]: value }));
@@ -45,6 +44,8 @@ export default function AdvisorContactForm({
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const mayMeasure = captureAnalyticsInteraction();
+    trackFormStartOnce();
     setError('');
     setIsSubmitting(true);
 
@@ -67,24 +68,21 @@ export default function AdvisorContactForm({
         throw new Error('Unable to submit contact form');
       }
 
-      const result = await response.json().catch(() => null);
-
-      trackLeadFormSubmit({
+      if (mayMeasure()) trackLeadFormSubmit({
         form_name: 'advisor_contact_form',
         source_context: topic,
       });
-      trackGenerateLead({
+      if (mayMeasure()) trackGenerateLead({
         form_name: 'advisor_contact_form',
         source_context: topic,
         lead_channel: 'contact_form',
         lead_type: 'parent_inquiry',
-        submission_id: typeof result?.submissionId === 'string' ? result.submissionId : undefined,
       });
 
       setSubmitted(true);
       setValues(initialValues);
     } catch {
-      trackLeadFormError({
+      if (mayMeasure()) trackLeadFormError({
         form_name: 'advisor_contact_form',
         source_context: topic,
         error_message: 'network_submit_failed',
@@ -109,7 +107,7 @@ export default function AdvisorContactForm({
         <p className="mt-1 text-sm text-slate-600">{description}</p>
       </div>
 
-      <form onSubmit={handleSubmit} onFocusCapture={trackFormStartOnce} className="mt-4 space-y-3">
+      <form data-clarity-mask="true" onSubmit={handleSubmit} onChangeCapture={trackFormStartOnce} className="mt-4 space-y-3">
         <input
           type="text"
           value={values.name}

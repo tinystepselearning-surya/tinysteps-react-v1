@@ -1,12 +1,12 @@
 # Tiny Steps GA4 Conversion Reporting Playbook (Step 10)
 
-Last updated: 2026-04-05
+Last updated: 2026-12-03 (C07B draft; current release not yet verified)
 
 Purpose: make Tiny Steps public marketing conversion tracking usable for weekly SEO/AEO decisions without building a heavy dashboard.
 
 > **15 November 2026 assessment CTA event cutover:** The current public click tracker emits `book_assessment_click` once per assessment CTA interaction and no longer emits `book_demo_click`. Historical `book_demo_click` records remain unchanged; do not add both series together across the cutover. In GA4 Admin, unstar retired `book_demo_click` and retain `book_assessment_click` as the current assessment-intent key event. Other chosen lead-intent key events can remain enabled. A click does not prove a saved enquiry; reconcile `generate_lead` and canonical Firestore leads separately.\n\n---
 
-## 1) Live Event Contract (Source of Truth)
+## 1) Historical event contract and interpretation (see C07B addendum below)
 
 Tracking base:
 - GA4 via `gtag` through `src/lib/analytics.ts` (`trackEvent`).
@@ -73,7 +73,7 @@ Use it to answer:
 
 ### `lead_form_submit`
 Meaning:
-- Successful lead form completion (true conversion event for forms).
+- Valid form submission attempt; this occurs before persistence on the public assessment form. It is not proof of a saved lead. Use generate_lead as the consented successful-write event and canonical records for actual enquiry totals.
 
 Use it to answer:
 - Which pages/components convert intent into completed leads?
@@ -183,7 +183,8 @@ Use this simple model:
 - `book_assessment_click`
 
 ### Stage 3: Lead conversion
-- `lead_form_submit`
+- `generate_lead` (successful-save observation, not canonical identity count)
+- `demo_request_received` (request received, not a scheduled demo)
 
 Interpretation by cluster:
 - **Authority:** trust + education; should assist movement to money/program pages.
@@ -234,3 +235,8 @@ WhatsApp conversion tracking:
 - This step adds interpretation and reporting guidance only (no dashboard UI build).
 - `high_intent_page_cta_click` is intentionally selective (strong CTA labels only) to avoid event spam.
 - `book_assessment_click` from non-link controls without destination may not fire unless label + destination rules match; this is deliberate for event quality.
+
+
+## C07B — aggregate reporting contract (draft)
+
+Use the dedicated Stream B only after cutover verification. Compare equivalent complete periods; note that GA4 consent coverage, property reporting timezone and Search Console date conventions may differ from first-party Asia/Kolkata dates. Search Console impressions/clicks/CTR by canonical page are search visibility, not users or leads. Use GA4 event counts and eligible traffic for diagnostic funnel analysis; do not add overlapping CTA/form series or divide event counts and label the result a person conversion rate. `lead_form_submit` and `funnel_form_submit` are attempts; `generate_lead` is an observed successful write; `demo_request_received` is receipt, not scheduling; `blog_demo_submit` is an attributed observation of that same saved request. Use canonical new parent-child enquiry counts from the existing restricted callable (from 1 Nov 2026), keep unresolved records separate, and use verified lifecycle/demo/finance data for qualified leads, bookings, admissions and realised revenue respectively. Never infer payment from admission. C07A observed acquisition parameters describe an eligible browser consent window; they are not canonical lead first-touch fields. Report identified AI referrals separately, not all AI visibility; native citation audits are a different evidence source. Do not join personal identifiers. Retain 7/28-day comparable windows and clearly label missing/partial data. No GA or Search Console API integration is introduced by C07B.

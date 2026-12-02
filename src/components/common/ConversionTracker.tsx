@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { getAnalyticsPreference, isAnalyticsPreferenceSurface, subscribeAnalyticsPreference } from '../../lib/analytics';
 import { useLocation } from 'react-router-dom';
 import {
   buildBaseConversionParams,
@@ -74,12 +75,27 @@ function inferCtaLocation(node: HTMLElement): string {
 
 export default function ConversionTracker() {
   const location = useLocation();
+  const preference = useSyncExternalStore(subscribeAnalyticsPreference, getAnalyticsPreference, () => 'undecided' as const);
   const lastTrackedLandingPathRef = useRef<string>('');
   const lastTrackedCommercialOwnerPathRef = useRef<string>('');
   const lastTrackedC7KnowledgePathRef = useRef<string>('');
   const lastTrackedResourcePathRef = useRef<string>('');
 
+  // Preserve existing first-party lead attribution independently of optional GA.
   useEffect(() => {
+    if (!isMarketingPath(location.pathname)) return;
+    captureLeadAttribution(location.pathname);
+    capturePublicLeadAttribution();
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (preference !== 'granted' || !isAnalyticsPreferenceSurface()) {
+      lastTrackedLandingPathRef.current = '';
+      lastTrackedCommercialOwnerPathRef.current = '';
+      lastTrackedC7KnowledgePathRef.current = '';
+      lastTrackedResourcePathRef.current = '';
+      return;
+    }
     const pagePath = location.pathname;
     const isMarketingPage = isMarketingPath(pagePath);
     const isCommercialOwner = isCommercialC5OwnerPath(pagePath);
@@ -111,9 +127,6 @@ export default function ConversionTracker() {
     // measurement may still run if a future resource route is not classified as
     // a generic marketing route.
     if (isMarketingPage) {
-      captureLeadAttribution(pagePath);
-      capturePublicLeadAttribution();
-
       if (isMeasuredLanding && lastTrackedLandingPathRef.current !== pagePath) {
         trackLandingPageView({
           page_path: pagePath,
@@ -149,7 +162,7 @@ export default function ConversionTracker() {
     const clickHandler = (event: MouseEvent) => {
       const node = findTrackableNode(event.target);
       if (!node) return;
-      if (node.closest('[data-floating-assistant="1"]')) return;
+      if (node.closest('[data-floating-assistant="1"], [data-analytics-cta-handled]')) return;
 
       const label = getCtaLabelFromElement(node);
       if (!label) return;
@@ -295,7 +308,7 @@ export default function ConversionTracker() {
 
     document.addEventListener('click', clickHandler, true);
     return () => document.removeEventListener('click', clickHandler, true);
-  }, [location.pathname]);
+  }, [location.pathname, preference]);
 
   return null;
 }

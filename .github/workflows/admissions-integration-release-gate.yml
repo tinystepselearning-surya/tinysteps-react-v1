@@ -4,6 +4,12 @@ on:
   pull_request:
     paths:
       - 'src/pages/admin/**'
+      # Monthly Business Trends has its own mandatory validation workflow.
+      # Mixed changes still trigger this gate via any other matching admissions/admin path.
+      - '!src/pages/admin/AnalyticsDashboardV3.tsx'
+      - '!src/pages/admin/MonthlyBusinessTrends.tsx'
+      - '!src/pages/admin/analyticsReadPlan.ts'
+      - '!src/pages/admin/monthlyBusinessAnalytics.ts'
       - 'src/services/leadCommunicationsService.ts'
       - 'src/services/leadsAdminService.ts'
       - 'src/lib/callFunctions.ts'
@@ -16,6 +22,7 @@ on:
       - 'src/tests/pages/LeadSourceAnalysis.spec.tsx'
       - 'src/tests/services/leadCommunicationsService.spec.ts'
       - 'docs/acquisition/**'
+      - 'src/tests/emulator/sessionRequestApproval.emulator.spec.ts'
       - '.github/workflows/admissions-*.yml'
   workflow_dispatch:
 
@@ -40,6 +47,33 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags origin main
+          changed_paths="$(git diff --name-only origin/main...HEAD)"
+          # The broad admin trigger also catches the dedicated scheduling hotfix.
+          # Recognise only its exact file set; mixed admissions/scheduling or
+          # unrelated changes still fail the original admissions allowlist.
+          # No subsequent regression, build or emulator step is skipped.
+          scheduling_only=true
+          has_scheduling_change=false
+          while IFS= read -r path; do
+            case "$path" in
+              .github/workflows/admissions-integration-release-gate.yml)
+                ;;
+              .github/workflows/daily-sessions-cutover.yml|\
+              src/pages/admin/StudentManagement/StudentList.tsx|\
+              src/pages/admin/StudentManagement/AssignTeacherModal.tsx|\
+              src/pages/admin/StudentManagement/enrollmentSelection.ts|\
+              src/tests/pages/EnrollmentSelection.spec.ts|\
+              src/pages/admin/StudentManagement/sessionRequestApproval.ts|\
+              src/tests/emulator/sessionRequestApproval.emulator.spec.ts)
+                has_scheduling_change=true
+                ;;
+              *) scheduling_only=false ;;
+            esac
+          done <<< "$changed_paths"
+          if [[ "$scheduling_only" == true && "$has_scheduling_change" == true ]]; then
+            echo "Approved isolated admin scheduling scope; full admissions regression and emulator gates remain mandatory."
+            exit 0
+          fi
           while IFS= read -r path; do
             case "$path" in
               .github/workflows/admissions-contact-evidence.yml|\
@@ -89,7 +123,7 @@ jobs:
                 exit 1
                 ;;
             esac
-          done < <(git diff --name-only origin/main...HEAD)
+          done <<< "$changed_paths"
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
       - name: Run all four workstreams together plus existing regression coverage
@@ -163,3 +197,17 @@ jobs:
             --project demo-tinysteps-admissions-retry \
             --only firestore \
             'FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 GCLOUD_PROJECT=demo-tinysteps-admissions-retry GOOGLE_CLOUD_PROJECT=demo-tinysteps-admissions-retry npx vitest run --config functions/vitest.config.ts functions/test/leadDemoAutoWorkflow.emulator.spec.ts'
+
+      - name: Verify admin scheduling transactions against isolated Firestore and production rules
+        shell: bash
+        env:
+          GCLOUD_PROJECT: demo-tinysteps-schedule-approval
+          GOOGLE_CLOUD_PROJECT: demo-tinysteps-schedule-approval
+        run: |
+          set -euo pipefail
+          test -z "${GOOGLE_APPLICATION_CREDENTIALS:-}"
+          test -z "${FIREBASE_TOKEN:-}"
+          npx --yes firebase-tools@15.30.0 emulators:exec \
+            --project demo-tinysteps-schedule-approval \
+            --only firestore \
+            'npx vitest run --config vitest.emulator.config.ts src/tests/emulator/sessionRequestApproval.emulator.spec.ts'
