@@ -324,4 +324,26 @@ describe('web analytics privacy', () => {
     trackEvent('page_view');
     expect(gtag.mock.lastCall![2]).toMatchObject({ acquisition_channel: 'organic_ai', acquisition_source: 'chatgpt' });
   });
+  it('fails closed when a stored grant is withdrawn in another tab before the storage event arrives', async () => {
+    const { trackEvent, captureAnalyticsInteraction } = await import('../../lib/analytics');
+    trackEvent('page_view');
+    const pending = captureAnalyticsInteraction();
+    expect(pending()).toBe(true);
+    window.localStorage.setItem('ts.analytics.preference.v1', 'denied');
+    trackEvent('generate_lead');
+    expect(pending()).toBe(false);
+    expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(1);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'ts.analytics.preference.v1', newValue: 'denied', storageArea: window.localStorage }));
+    expect((window as unknown as Record<string, unknown>)['ga-disable-G-5RMQVF1HGD']).toBe(true);
+  });
+
+  it('does not grant collection if the browser cannot persist permission', async () => {
+    window.localStorage.removeItem('ts.analytics.preference.v1');
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    const { setAnalyticsPreference, getAnalyticsPreference, trackEvent } = await import('../../lib/analytics');
+    expect(setAnalyticsPreference('granted')).toBe(false);
+    expect(getAnalyticsPreference()).toBe('undecided');
+    trackEvent('generate_lead');
+    expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(0);
+  });
 });

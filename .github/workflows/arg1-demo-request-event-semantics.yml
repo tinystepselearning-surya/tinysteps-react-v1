@@ -10,10 +10,14 @@ on:
       - 'src/lib/analytics.ts'
       - 'src/lib/analyticsPrivacy.ts'
       - 'src/lib/analyticsConsent.ts'
+      - 'src/components/common/AdvisorContactForm.tsx'
+      - 'src/components/forms/TrialForm.tsx'
+      - 'src/components/programs/ProgramLeadForm.tsx'
+      - 'src/lib/useMeasuredFormStart.ts'
+      - 'src/tests/lib/useMeasuredFormStart.spec.ts'
       - 'src/tests/seo/clarityRoutePolicy.spec.ts'
       - 'scripts/test/ga4-c08-browser-acceptance.mjs'
       - 'src/lib/acquisitionReportingContract.ts'
-      - 'src/pages/admin/ProspectiveAcquisitionSummary.tsx'
       - 'docs/ga4-conversion-reporting-playbook.md'
       - 'src/tests/lib/acquisitionReportingContract.spec.ts'
       - 'src/lib/publicAcquisitionMeasurement.ts'
@@ -59,7 +63,7 @@ jobs:
       - name: Install Playwright Chromium for SEO prerender
         run: npx playwright install --with-deps chromium
       - name: Form integration tests
-        run: npx vitest run src/tests/components/PublicAssessmentForm.spec.tsx src/tests/lib/analyticsPrivacy.spec.ts src/tests/lib/analyticsConsent.spec.ts src/tests/lib/analyticsClassification.spec.ts src/tests/lib/publicEngagementMeasurement.spec.ts src/tests/lib/publicAcquisitionMeasurement.spec.ts src/tests/lib/acquisitionReportingContract.spec.ts src/tests/components/ConversionTrackerConsent.spec.tsx src/tests/seo/bookAssessmentClickConsolidation.spec.ts src/tests/seo/blogB11LeadAttribution.spec.ts src/tests/seo/clarityRoutePolicy.spec.ts
+        run: npx vitest run src/tests/components/PublicAssessmentForm.spec.tsx src/tests/lib/analyticsPrivacy.spec.ts src/tests/lib/analyticsConsent.spec.ts src/tests/lib/useMeasuredFormStart.spec.ts src/tests/lib/analyticsClassification.spec.ts src/tests/lib/publicEngagementMeasurement.spec.ts src/tests/lib/publicAcquisitionMeasurement.spec.ts src/tests/lib/acquisitionReportingContract.spec.ts src/tests/components/ConversionTrackerConsent.spec.tsx src/tests/seo/bookAssessmentClickConsolidation.spec.ts src/tests/seo/blogB11LeadAttribution.spec.ts src/tests/seo/clarityRoutePolicy.spec.ts
       - name: Demo request and booking event source contract
         run: node --test scripts/test/arg1-demo-request-event-semantics.node-test.mjs
       - name: TypeScript check

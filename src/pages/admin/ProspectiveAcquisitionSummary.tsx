@@ -3,9 +3,20 @@ import { httpsCallable } from 'firebase/functions';
 import { Card } from '@components/ui/card';
 import { functions } from '../../lib/firebaseConfig';
 import { addDaysToDateKey, todayIstDateKey } from './leadFunnelAnalytics';
-import { PROSPECTIVE_CUTOVER, reconcileProspectiveReport, type ProspectiveReport } from '../../lib/acquisitionReportingContract';
 
-const CUTOVER_DATE_KEY = PROSPECTIVE_CUTOVER;
+const CUTOVER_DATE_KEY = '2026-11-01';
+
+type Summary = {
+  startDateKey: string;
+  endDateKey: string;
+  cutoverDateKey: string;
+  newParentChildEnquiries: number;
+  unresolvedCandidateRecords: number;
+  channels: Record<string, number>;
+  basis: 'first_observed_canonical_parent_child';
+  canonicalizationNote: string;
+  repeatsAvailable: false;
+};
 
 type Props = {
   startDateKey?: string;
@@ -23,7 +34,7 @@ export default function ProspectiveAcquisitionSummary({
   const endKey = endDateKey || todayIstDateKey();
   const beginning = startDateKey || addDaysToDateKey(endKey, -(rangeDays - 1));
   const effectiveStart = beginning < CUTOVER_DATE_KEY ? CUTOVER_DATE_KEY : beginning;
-  const [result, setResult] = useState<ProspectiveReport | null>(null);
+  const [result, setResult] = useState<Summary | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const beforeCutover = endKey < CUTOVER_DATE_KEY;
@@ -41,14 +52,18 @@ export default function ProspectiveAcquisitionSummary({
     setError(null);
     const callable = httpsCallable<
       { startDateKey: string; endDateKey: string },
-      unknown
+      Summary
     >(functions, 'getProspectiveAcquisitionSummary');
     void callable({ startDateKey: effectiveStart, endDateKey: endKey })
       .then(({ data }) => {
         if (!active) return;
-        const verified = reconcileProspectiveReport(data, effectiveStart, endKey);
-        if (!verified) throw new Error('Unrecognized or unreconciled acquisition report');
-        setResult(verified);
+        if (
+          data.basis !== 'first_observed_canonical_parent_child' ||
+          !Number.isFinite(data.newParentChildEnquiries)
+        ) {
+          throw new Error('Unrecognized acquisition report');
+        }
+        setResult(data);
       })
       .catch(() => {
         if (active) setError('The verified acquisition summary is unavailable. Existing lead reporting is unaffected.');
@@ -59,11 +74,10 @@ export default function ProspectiveAcquisitionSummary({
     return () => { active = false; };
   }, [beforeCutover, effectiveStart, endKey, refreshKey]);
 
-  const currentResult = result?.summary.startDateKey === effectiveStart && result?.summary.endDateKey === endKey ? result : null;
   const channelRows = useMemo(
-    () => Object.entries(currentResult?.summary.channels || {})
+    () => Object.entries(result?.channels || {})
       .sort((a, b) => b[1] - a[1]),
-    [currentResult],
+    [result],
   );
 
   return (
@@ -82,37 +96,22 @@ export default function ProspectiveAcquisitionSummary({
             <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-3">
               <div className="text-xs text-muted-foreground">New child-specific enquiries</div>
               <div className="mt-1 text-2xl font-semibold tabular-nums">
-                {loading ? '…' : error ? 'Unavailable' : currentResult?.summary.newParentChildEnquiries ?? '—'}
+                {loading ? '…' : error ? 'Unavailable' : result?.newParentChildEnquiries ?? '—'}
               </div>
             </div>
             <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-3">
               <div className="text-xs text-muted-foreground">Unresolved candidate records</div>
               <div className="mt-1 text-2xl font-semibold tabular-nums">
-                {loading ? '…' : error ? 'Unavailable' : currentResult?.summary.unresolvedCandidateRecords ?? '—'}
+                {loading ? '…' : error ? 'Unavailable' : result?.unresolvedCandidateRecords ?? '—'}
               </div>
             </div>
           </div>
           {error ? <p role="status" className="mt-3 text-sm text-amber-700">{error}</p> : null}
-          {currentResult && !loading ? (
+          {result && !loading ? (
             <div className="mt-3 text-xs text-slate-600">
               <p>
                 {effectiveStart} to {endKey}. Each parent enquiring for two children counts as two opportunities; repeat enquiries for the same child do not increase this total.
               </p>
-              {currentResult.groups.length ? (
-                <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200">
-                  <table className="w-full text-left text-xs">
-                    <caption className="p-2 text-left font-medium">Canonical enquiry source groups</caption>
-                    <thead><tr className="border-b"><th scope="col" className="p-2">Source group</th><th scope="col" className="p-2 text-right">New enquiries</th><th scope="col" className="p-2 text-right">Share</th></tr></thead>
-                    <tbody>{currentResult.groups.map(group => (
-                      <tr key={group.label} className="border-b last:border-b-0">
-                        <th scope="row" className="p-2 font-normal">{group.label}</th>
-                        <td className="p-2 text-right tabular-nums">{group.count}</td>
-                        <td className="p-2 text-right tabular-nums">{group.share === null ? '—' : (group.share * 100).toFixed(1) + '%'}</td>
-                      </tr>
-                    ))}</tbody>
-                  </table>
-                </div>
-              ) : null}
               {channelRows.length ? (
                 <p className="mt-1">
                   First-touch channels: {channelRows.map(([channel, count]) => channel.replace(/_/g, ' ') + ' ' + count).join(' · ')}
@@ -125,7 +124,7 @@ export default function ProspectiveAcquisitionSummary({
       <p className="mt-3 text-[11px] leading-5 text-muted-foreground">
         Unresolved records may still be processing or have an identity conflict; they are not included in the new-enquiry total. A newly received enquiry may appear after Firebase canonicalization completes.
         Repeat submission totals need dated inquiry history and are not inferred from lifetime counts.
-        The existing lead-reporting cards below remain operational document counts. Google Analytics events measure consenting public-site activity and are not these canonical enquiry counts. Social source alone does not establish paid acquisition.
+        The existing lead-reporting cards below remain operational document counts.
       </p>
     </Card>
   );

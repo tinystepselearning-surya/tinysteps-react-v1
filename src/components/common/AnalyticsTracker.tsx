@@ -33,7 +33,7 @@ export default function AnalyticsTracker() {
           <button type="button" aria-pressed={preference === 'denied'} onClick={() => setPersistenceWarning(!setAnalyticsPreference('denied'))} className="rounded border border-slate-500 px-3 py-2 font-medium focus-visible:ring-2 focus-visible:ring-blue-600">Decline analytics</button>
           <a href="/privacy-policy" className="underline">Privacy policy</a>
         </div>
-        <p role="status" className="mt-2">{preference === 'granted' ? 'Analytics allowed.' : preference === 'denied' ? 'Analytics declined.' : 'Analytics is off until you allow it.'}{persistenceWarning ? ' Your choice applies to this page; browser storage could not save it.' : ''}</p>
+        <p role="status" className="mt-2">{preference === 'granted' ? 'Analytics allowed.' : preference === 'denied' ? 'Analytics declined.' : 'Analytics is off until you allow it.'}{persistenceWarning ? ' Your browser could not save your choice. Analytics remains off.' : ''}</p>
       </div>
     </section>
   );

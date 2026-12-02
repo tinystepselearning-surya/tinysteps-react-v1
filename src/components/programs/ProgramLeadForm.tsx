@@ -1,6 +1,7 @@
 // @ts-nocheck
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { trackEvent } from '../../lib/analytics';
+import { useMeasuredFormStart } from '../../lib/useMeasuredFormStart';
 import { trackLeadFormStart, trackLeadFormSubmit, trackWhatsappClick } from '../../lib/conversionTracking';
 import { useAuthStore } from '../../store/useAuthStore';
 
@@ -11,22 +12,20 @@ const ProgramLeadForm = ({ program }: { program: string }) => {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [status, setStatus] = useState<'idle'|'success'>('idle');
-  const hasTrackedFormStartRef = useRef(false);
 
   const { user } = useAuthStore();
   const whatsappHref = `https://wa.me/919618398383?text=${encodeURIComponent(`Hi Tiny Steps! I am ${name || 'a parent'}. I'd like details about ${program}. Child name: ${childName || '-'}. Child age: ${age || '-'}. Email: ${email || '-'}. Phone: ${phone || '-'}.`)}`;
 
-  const trackFormStartOnce = () => {
-    if (hasTrackedFormStartRef.current) return;
-    hasTrackedFormStartRef.current = true;
+  const trackFormStartOnce = useMeasuredFormStart(() => {
     trackLeadFormStart({
       form_name: 'program_lead_form',
       source_context: `program:${program}`,
     });
-  };
+  });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    trackFormStartOnce();
     trackEvent('program_lead', { program });
     trackLeadFormSubmit({
       form_name: 'program_lead_form',
@@ -41,7 +40,7 @@ const ProgramLeadForm = ({ program }: { program: string }) => {
   };
 
   return (
-    <form data-clarity-mask="true" onSubmit={handleSubmit} onFocusCapture={trackFormStartOnce} className="space-y-3">
+    <form data-clarity-mask="true" onSubmit={handleSubmit} onChangeCapture={trackFormStartOnce} className="space-y-3">
       <input className="interactive-input" placeholder="Parent name" value={name} onChange={(e)=>setName(e.target.value)} required />
       <input className="interactive-input" placeholder="Child name" value={childName} onChange={(e)=>setChildName(e.target.value)} required />
       <input className="interactive-input" placeholder="Child age" value={age} onChange={(e)=>setAge(e.target.value)} required />

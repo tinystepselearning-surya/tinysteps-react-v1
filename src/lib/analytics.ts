@@ -116,7 +116,8 @@ export function subscribeAnalyticsPreference(listener: () => void) {
 function shouldRunAnalytics() {
   return isAnalyticsPreferenceSurface() &&
     (observedRouterPath === undefined || isAllowedPath(observedRouterPath)) &&
-    isAnalyticsPermitted(getAnalyticsPreference());
+    isAnalyticsPermitted(getAnalyticsPreference()) &&
+    readAnalyticsPreference(getStorage()) === 'granted';
 }
 
 // Optional analytics eligibility is separate from enquiry permission.
@@ -184,14 +185,15 @@ export function syncAnalyticsRoute(path: string) {
 export function setAnalyticsPreference(choice: AnalyticsChoice): boolean {
   if (!isAnalyticsPreferenceSurface() || (observedRouterPath !== undefined && !isAllowedPath(observedRouterPath)) || (choice !== 'granted' && choice !== 'denied')) return false;
   const storage = getStorage();
-  if (choice !== getAnalyticsPreference()) analyticsInteractionGeneration += 1;
-  preference = choice;
   const saved = persistAnalyticsChoice(storage, choice);
+  const effectiveChoice = choice === 'granted' && !saved ? 'undecided' : choice;
+  if (effectiveChoice !== getAnalyticsPreference()) analyticsInteractionGeneration += 1;
+  preference = effectiveChoice;
   if (!saved && choice === 'denied') {
     try { storage?.removeItem(ANALYTICS_PREFERENCE_KEY); } catch { /* in-memory denial remains effective */ }
   }
   refreshAnalyticsBoundary();
-  if (choice === 'granted') trackPageView(location.pathname + location.search);
+  if (effectiveChoice === 'granted') trackPageView(location.pathname + location.search);
   notifyPreference();
   return saved;
 }

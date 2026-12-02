@@ -25,8 +25,8 @@ export function readAnalyticsPreference(
 }
 
 /**
- * Explicit choice only. If persistence fails the caller may apply the choice
- * to this page in memory, but must not infer permission on a later page load.
+ * Explicit choice only. The web collector requires a persisted grant before
+ * collecting; a failed write must never imply permission.
  */
 export function persistAnalyticsChoice(
   storage: PreferenceStorage | null | undefined,
