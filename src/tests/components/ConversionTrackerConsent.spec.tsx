@@ -198,3 +198,45 @@ describe('LG-02B first-party capture boundaries', () => {
     expect(captureLeadAttribution()?.gclid).toBeUndefined();
   });
 });
+
+describe('LG-02B2A legacy URL minimisation', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.history.replaceState({}, '', '/phonics?utm_source=google&utm_medium=organic');
+    Object.defineProperty(document, 'referrer', { configurable: true, value: '' });
+  });
+  afterEach(() => {
+    window.localStorage.clear();
+    window.history.replaceState({}, '', '/');
+    Object.defineProperty(document, 'referrer', { configurable: true, value: '' });
+  });
+
+  it('captures only the external origin and retains explicit campaign fields', () => {
+    Object.defineProperty(document, 'referrer', {
+      configurable: true,
+      value: 'https://www.google.com/search?q=synthetic-private#fragment',
+    });
+    const first = captureLeadAttribution();
+    expect(first).toMatchObject({
+      referrer: 'https://www.google.com', referrerDomain: 'www.google.com',
+      utmSource: 'google', utmMedium: 'organic',
+    });
+    expect(window.localStorage.getItem('ts_lead_attribution_v1')).not.toContain('synthetic-private');
+  });
+
+  it('redacts a legacy browser referrer without changing first-touch campaign or timestamp', () => {
+    const existing = {
+      landingPage: '/phonics', firstSeenAt: '2026-11-01T00:00:00.000Z',
+      referrer: 'https://chatgpt.com/c/synthetic-private?token=synthetic#fragment',
+      referrerDomain: 'chatgpt.com', utmSource: 'chatgpt',
+    };
+    window.localStorage.setItem('ts_lead_attribution_v1', JSON.stringify(existing));
+    window.history.replaceState({}, '', '/book-demo?gclid=later');
+    const minimized = { ...existing, referrer: 'https://chatgpt.com' };
+    expect(buildLeadAttributionPayload().attribution).toMatchObject({
+      ...minimized, conversionPage: '/book-demo',
+    });
+    expect(JSON.parse(window.localStorage.getItem('ts_lead_attribution_v1')!)).toEqual(minimized);
+    expect(captureLeadAttribution()?.gclid).toBeUndefined();
+  });
+});

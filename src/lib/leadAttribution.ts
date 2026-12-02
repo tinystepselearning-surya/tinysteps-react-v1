@@ -1,5 +1,6 @@
 import { deriveReferrerDomain } from './leadAcquisition';
 import { isLeadAttributionPath } from './leadAttributionPathPolicy';
+import { externalAttributionOrigin } from './leadAttributionMinimization';
 import { isPublicAnalyticsPath } from './publicAnalyticsPathPolicy.js';
 
 const LANDING_PAGE_SESSION_KEY = 'ts_landing_page_v1';
@@ -81,15 +82,8 @@ function resolveLegacyLandingPage(currentPath: string): string {
 function resolveExternalReferrer(): { referrer?: string; referrerDomain?: string } {
   if (typeof window === 'undefined' || typeof document === 'undefined') return {};
 
-  const referrer = sanitizeValue(document.referrer, 300);
+  const referrer = externalAttributionOrigin(document.referrer, window.location.origin);
   if (!referrer) return {};
-
-  try {
-    const parsed = new URL(referrer);
-    if (parsed.origin === window.location.origin) return {};
-  } catch {
-    return {};
-  }
 
   return {
     referrer,
@@ -110,7 +104,6 @@ export function captureLeadAttribution(): LeadAttributionCapture {
   }
 
   const submittedFromPath = resolveSubmittedFromPath();
-  const search = sanitizeValue(window.location.search, 400) || '';
   const params = new URLSearchParams(window.location.search);
   const existing = readStoredAttribution();
   const externalReferrer = resolveExternalReferrer();
@@ -118,9 +111,11 @@ export function captureLeadAttribution(): LeadAttributionCapture {
   const next: LeadAttributionCapture = compactObject({
     landingPage: existing?.landingPage || resolveLegacyLandingPage(submittedFromPath),
     submittedFromPath,
-    submittedFromUrl: sanitizeValue(`${submittedFromPath}${search}`, 400),
+    // Keep the legacy field name, but only the operational path. Explicit
+    // campaign fields below remain separate; arbitrary query data is not stored.
+    submittedFromUrl: submittedFromPath,
     firstSeenAt: existing?.firstSeenAt || new Date().toISOString(),
-    referrer: existing ? existing.referrer : externalReferrer.referrer,
+    referrer: existing ? externalAttributionOrigin(existing.referrer, window.location.origin) : externalReferrer.referrer,
     referrerDomain: existing ? existing.referrerDomain : externalReferrer.referrerDomain,
     utmSource: existing ? existing.utmSource : sanitizeValue(params.get('utm_source'), 120),
     utmMedium: existing ? existing.utmMedium : sanitizeValue(params.get('utm_medium'), 120),

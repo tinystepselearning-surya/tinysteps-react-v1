@@ -1,5 +1,6 @@
 import { trackEvent } from './analytics';
 import { isLeadAttributionPath } from './leadAttributionPathPolicy';
+import { externalAttributionOrigin } from './leadAttributionMinimization';
 
 export type PageCluster =
   | 'authority'
@@ -172,6 +173,14 @@ function readLeadAttribution(): LeadAttribution | null {
         typeof parsed.firstSeenAt !== 'string' || !Number.isFinite(Date.parse(parsed.firstSeenAt))) {
       return null;
     }
+    const referrer = externalAttributionOrigin(parsed.referrer, window.location.origin);
+    if (parsed.referrer !== referrer) {
+      // Narrowly redact old browser snapshots when they are legitimately read.
+      // Preserve the acquisition fields and timestamp; never rewrite CRM history.
+      const minimized = { ...parsed, referrer };
+      writeLeadAttribution(minimized);
+      return minimized;
+    }
     return parsed;
   } catch {
     return null;
@@ -192,15 +201,13 @@ function collectAttributionPatch(pagePath: string): Partial<LeadAttribution> {
   if (typeof window === 'undefined') return {};
 
   const params = new URLSearchParams(window.location.search);
-  const referrerUrl = sanitizeField(document.referrer, 300);
-  const parsedReferrer = referrerUrl ? safeParseUrl(referrerUrl) : null;
-  const externalReferrer =
-    parsedReferrer && parsedReferrer.origin !== window.location.origin ? parsedReferrer : null;
+  const referrer = externalAttributionOrigin(document.referrer, window.location.origin);
+  const externalReferrer = referrer ? safeParseUrl(referrer) : null;
 
   return {
     landingPage: pagePath,
     firstSeenAt: new Date().toISOString(),
-    referrer: externalReferrer?.toString(),
+    referrer,
     referrerDomain: externalReferrer?.hostname,
     utmSource: sanitizeField(params.get('utm_source')),
     utmMedium: sanitizeField(params.get('utm_medium')),

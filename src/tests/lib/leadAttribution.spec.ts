@@ -27,8 +27,8 @@ describe('leadAttribution helper', () => {
     expect(firstCapture).toMatchObject({
       landingPage: '/blog/example-article',
       submittedFromPath: '/blog/example-article',
-      submittedFromUrl: '/blog/example-article?utm_source=google&utm_medium=organic',
-      referrer: 'https://www.google.com/search?q=tiny+steps',
+      submittedFromUrl: '/blog/example-article',
+      referrer: 'https://www.google.com',
       referrerDomain: 'google.com',
       utmSource: 'google',
       utmMedium: 'organic',
@@ -51,8 +51,8 @@ describe('leadAttribution helper', () => {
     expect(secondCapture).toMatchObject({
       landingPage: '/blog/example-article',
       submittedFromPath: '/phonics',
-      submittedFromUrl: '/phonics?fbclid=later-fbclid',
-      referrer: 'https://www.google.com/search?q=tiny+steps',
+      submittedFromUrl: '/phonics',
+      referrer: 'https://www.google.com',
       referrerDomain: 'google.com',
       utmSource: 'google',
       utmMedium: 'organic',
@@ -63,7 +63,7 @@ describe('leadAttribution helper', () => {
       landingPage: '/blog/example-article',
       submittedFromPath: '/book-demo',
       submittedFromUrl: '/book-demo',
-      referrer: 'https://www.google.com/search?q=tiny+steps',
+      referrer: 'https://www.google.com',
       referrerDomain: 'google.com',
       utmSource: 'google',
       utmMedium: 'organic',
@@ -225,5 +225,75 @@ describe('LG-02B session first-party route eligibility', () => {
       '/blog/%2fprivate', '/blog/a#token', '/parents/payments/', '/FREE-SPELLING-GAME-FOR-KIDS/']) {
       expect(isLeadAttributionPath(path), path).toBe(false);
     }
+  });
+});
+
+describe('LG-02B2A session URL minimisation', () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    window.history.replaceState({}, '', '/');
+    Object.defineProperty(document, 'referrer', { configurable: true, value: '' });
+  });
+
+  it('retains AI source and explicit campaign evidence but never raw URL parameters', () => {
+    window.history.replaceState({}, '', '/phonics?utm_source=chatgpt&utm_medium=referral&token=synthetic-secret');
+    Object.defineProperty(document, 'referrer', {
+      configurable: true,
+      value: 'https://chatgpt.com/c/synthetic-private?token=synthetic-secret#fragment',
+    });
+    const first = captureLeadAttribution();
+    expect(first).toMatchObject({
+      landingPage: '/phonics', submittedFromUrl: '/phonics', referrer: 'https://chatgpt.com',
+      referrerDomain: 'chatgpt.com', utmSource: 'chatgpt', utmMedium: 'referral',
+    });
+    window.history.replaceState({}, '', '/book-demo?from=blog&token=synthetic-secret');
+    const attribution = getPublicLeadAttribution();
+    expect(attribution.acquisitionChannel).toBe('chatgpt');
+    expect(buildLeadAttributionEnrichment(attribution)).toMatchObject({
+      landingPage: '/phonics', conversionPage: '/book-demo', submittedFromUrl: '/book-demo',
+      referrer: 'https://chatgpt.com', referrerDomain: 'chatgpt.com',
+    });
+    const stored = window.sessionStorage.getItem('ts_public_lead_attribution_v2');
+    expect(stored).not.toContain('synthetic-secret');
+    expect(stored).not.toContain('synthetic-private');
+  });
+
+  it('redacts an old session URL while retaining valid first-touch fields', () => {
+    window.sessionStorage.setItem('ts_public_lead_attribution_v2', JSON.stringify({
+      landingPage: '/reading-classes-for-kids', firstSeenAt: '2026-11-01T00:00:00.000Z',
+      referrer: 'https://www.google.com/search?q=synthetic-private', referrerDomain: 'google.com',
+      submittedFromUrl: '/reading-classes-for-kids?token=synthetic-secret',
+      utmSource: 'google', utmMedium: 'cpc', gclid: 'first-click',
+    }));
+    window.history.replaceState({}, '', '/book-demo?gclid=later');
+    const a = getPublicLeadAttribution();
+    expect(a).toMatchObject({
+      landingPage: '/reading-classes-for-kids', firstSeenAt: '2026-11-01T00:00:00.000Z',
+      referrer: 'https://www.google.com', submittedFromUrl: '/book-demo',
+      gclid: 'first-click', acquisitionChannel: 'google_ads',
+    });
+    expect(window.sessionStorage.getItem('ts_public_lead_attribution_v2')).not.toContain('synthetic-private');
+    expect(window.sessionStorage.getItem('ts_public_lead_attribution_v2')).not.toContain('synthetic-secret');
+  });
+
+  it.each(['javascript:alert(1)', 'file:///synthetic-private', 'not-a-url'])(
+    'ignores non-web or malformed referrer %s', referrer => {
+      window.history.replaceState({}, '', '/phonics');
+      Object.defineProperty(document, 'referrer', { configurable: true, value: referrer });
+      const a = captureLeadAttribution();
+      expect(a.referrer).toBeUndefined();
+      expect(a.referrerDomain).toBeUndefined();
+    },
+  );
+
+  it('removes referrer credentials, path, query and fragment without losing the source host', () => {
+    window.history.replaceState({}, '', '/phonics');
+    Object.defineProperty(document, 'referrer', {
+      configurable: true,
+      value: 'https://synthetic-user:synthetic-password@www.google.co.in/search?q=private#fragment',
+    });
+    expect(captureLeadAttribution()).toMatchObject({
+      referrer: 'https://www.google.co.in', referrerDomain: 'google.co.in',
+    });
   });
 });
