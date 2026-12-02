@@ -11,6 +11,7 @@ describe('web analytics privacy', () => {
     window.localStorage.setItem('ts.analytics.preference.v1', 'granted');
     gtag.mockClear();
     vi.stubGlobal('gtag', gtag);
+    vi.stubGlobal('dataLayer', []);
     vi.spyOn(document, 'referrer', 'get').mockReturnValue('https://tinystepslearning.com/parent/profile?token=fixture');
   });
 
@@ -228,10 +229,22 @@ describe('web analytics privacy', () => {
     const { trackPageView, syncAnalyticsRoute } = await import('../../lib/analytics');
     trackPageView('/pricing');
     window.dispatchEvent(new Event('click'));
-    vi.stubGlobal('location', new URL('https://tinystepslearning.com/teacher/dashboard'));
+    // The old location may still be visible while the router is navigating.
     syncAnalyticsRoute('/teacher/dashboard');
+    trackPageView('/pricing');
     vi.runAllTimers();
     expect(document.getElementById('ga4-script')).toBeNull();
     expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(1);
+  });
+  it('discards owned pre-load events and config on withdrawal without replay', async () => {
+    vi.stubGlobal('gtag', undefined);
+    const { trackPageView, setAnalyticsPreference } = await import('../../lib/analytics');
+    trackPageView('/pricing');
+    const layer = (window as unknown as { dataLayer: IArguments[] }).dataLayer;
+    expect(layer.some(command => command[0] === 'event')).toBe(true);
+    expect(setAnalyticsPreference('denied')).toBe(true);
+    expect(layer.some(command => command[0] === 'event' || command[0] === 'config')).toBe(false);
+    expect(setAnalyticsPreference('granted')).toBe(true);
+    expect(layer.filter(command => command[0] === 'event')).toHaveLength(1);
   });
 });

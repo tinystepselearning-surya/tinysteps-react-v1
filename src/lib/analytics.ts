@@ -67,6 +67,7 @@ let storageListenerInstalled = false;
 const preferenceListeners = new Set<() => void>();
 let initialized = false;
 let active = false;
+let observedRouterPath: string | undefined;
 let lastTrackedPagePath: string | undefined;
 let cancelLoader: (() => void) | undefined;
 let scriptLoaded = false;
@@ -95,7 +96,7 @@ function installStorageListener() {
     if (event.key !== ANALYTICS_PREFERENCE_KEY && event.key !== null) return;
     if (event.storageArea && event.storageArea !== getStorage()) return;
     preference = readAnalyticsPreference(getStorage());
-    syncAnalyticsRoute(location.pathname);
+    refreshAnalyticsBoundary();
     if (isAnalyticsPermitted(preference)) trackPageView(location.pathname + location.search);
     notifyPreference();
   });
@@ -108,7 +109,9 @@ export function subscribeAnalyticsPreference(listener: () => void) {
 }
 
 function shouldRunAnalytics() {
-  return isAnalyticsPreferenceSurface() && isAnalyticsPermitted(getAnalyticsPreference());
+  return isAnalyticsPreferenceSurface() &&
+    (observedRouterPath === undefined || isAllowedPath(observedRouterPath)) &&
+    isAnalyticsPermitted(getAnalyticsPreference());
 }
 
 function resolveEventPath(params?: Record<string, any>): string {
@@ -154,22 +157,27 @@ function suspendAnalytics() {
 
 // Router-level gate is called even when the marketing tracker is unmounted.
 // The pathname argument protects pending transitions before the next view renders.
-export function syncAnalyticsRoute(path: string) {
+function refreshAnalyticsBoundary() {
   if (!isWebRuntime()) return;
   installStorageListener();
-  if (!isAllowedPath(path) || !shouldRunAnalytics()) suspendAnalytics();
+  if (!shouldRunAnalytics()) suspendAnalytics();
   else window[disabledKey] = false;
 }
 
+export function syncAnalyticsRoute(path: string) {
+  observedRouterPath = path;
+  refreshAnalyticsBoundary();
+}
+
 export function setAnalyticsPreference(choice: AnalyticsChoice): boolean {
-  if (!isAnalyticsPreferenceSurface() || (choice !== 'granted' && choice !== 'denied')) return false;
+  if (!isAnalyticsPreferenceSurface() || (observedRouterPath !== undefined && !isAllowedPath(observedRouterPath)) || (choice !== 'granted' && choice !== 'denied')) return false;
   const storage = getStorage();
   preference = choice;
   const saved = persistAnalyticsChoice(storage, choice);
   if (!saved && choice === 'denied') {
     try { storage?.removeItem(ANALYTICS_PREFERENCE_KEY); } catch { /* in-memory denial remains effective */ }
   }
-  syncAnalyticsRoute(location.pathname);
+  refreshAnalyticsBoundary();
   if (choice === 'granted') trackPageView(location.pathname + location.search);
   notifyPreference();
   return saved;
@@ -237,7 +245,7 @@ function armInteractionLoader() {
 
 export const initAnalytics = () => {
   if (!isWebRuntime()) return;
-  syncAnalyticsRoute(location.pathname);
+  refreshAnalyticsBoundary();
   if (!shouldRunAnalytics()) return;
   if (!initialized) {
     window.dataLayer = window.dataLayer || [];
@@ -273,7 +281,7 @@ const ensureInit = () => {
 
 export const trackPageView = (path: string) => {
   if (!isWebRuntime()) return;
-  syncAnalyticsRoute(location.pathname);
+  refreshAnalyticsBoundary();
   if (!shouldRunAnalytics()) return;
   const pathname = location.pathname;
   if (lastTrackedPagePath === pathname) return;
