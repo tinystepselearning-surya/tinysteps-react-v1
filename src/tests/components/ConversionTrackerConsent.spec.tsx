@@ -140,3 +140,61 @@ describe('LG-02A coherent legacy first-touch attribution', () => {
     },
   );
 });
+
+describe('LG-02B first-party capture boundaries', () => {
+  beforeEach(() => {
+    mocks.preference = 'undecided';
+    mocks.capturePublicAttribution.mockClear();
+    mocks.trackEvent.mockClear();
+    window.localStorage.clear();
+    window.history.replaceState({}, '', '/');
+  });
+  afterEach(() => {
+    cleanup();
+    window.history.replaceState({}, '', '/');
+    window.localStorage.clear();
+  });
+
+  it.each(['/admin/leads', '/parent/dashboard', '/parents/payments', '/messages',
+    '/learning-partner/dashboard', '/login', '/free-letter-tracing-game-for-kids',
+    '/free-spelling-game-for-kids', '/games/english-excellence', '/unreviewed-route'])(
+    'does not capture from excluded router or direct browser surface %s', (path) => {
+      window.history.replaceState({}, '', path + '?gclid=synthetic');
+      render(<MemoryRouter initialEntries={[path]}><ConversionTracker /></MemoryRouter>);
+      expect(mocks.capturePublicAttribution).not.toHaveBeenCalled();
+      expect(captureLeadAttribution('/phonics')).toBeNull();
+      expect(window.localStorage.getItem('ts_lead_attribution_v1')).toBeNull();
+      expect(mocks.trackEvent).not.toHaveBeenCalled();
+    },
+  );
+
+  it('captures eligible public parent guidance even without optional analytics consent', () => {
+    window.history.replaceState({}, '', '/parents/reading-at-home?utm_source=google&utm_medium=organic');
+    render(<MemoryRouter initialEntries={['/parents/reading-at-home']}><ConversionTracker /></MemoryRouter>);
+    expect(mocks.capturePublicAttribution).toHaveBeenCalled();
+    expect(captureLeadAttribution()).toMatchObject({
+      landingPage: '/parents/reading-at-home', utmSource: 'google', utmMedium: 'organic',
+    });
+    expect(mocks.trackEvent).not.toHaveBeenCalled();
+  });
+
+  it('leaves valid legacy evidence unchanged across excluded activity and return to enquiry', () => {
+    window.history.replaceState({}, '', '/phonics?utm_source=google');
+    const first = captureLeadAttribution();
+    const raw = window.localStorage.getItem('ts_lead_attribution_v1');
+    window.history.replaceState({}, '', '/free-letter-tracing-game-for-kids?gclid=later');
+    expect(captureLeadAttribution()).toBeNull();
+    expect(window.localStorage.getItem('ts_lead_attribution_v1')).toBe(raw);
+    window.history.replaceState({}, '', '/book-demo');
+    expect(captureLeadAttribution()).toEqual(first);
+  });
+
+  it('does not reuse a stored first-touch record originating on an excluded surface', () => {
+    window.localStorage.setItem('ts_lead_attribution_v1', JSON.stringify({
+      landingPage: '/free-letter-tracing-game-for-kids', firstSeenAt: new Date().toISOString(), gclid: 'old-game',
+    }));
+    window.history.replaceState({}, '', '/book-demo');
+    expect(captureLeadAttribution()).toMatchObject({ landingPage: '/book-demo' });
+    expect(captureLeadAttribution()?.gclid).toBeUndefined();
+  });
+});

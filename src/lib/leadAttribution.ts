@@ -1,4 +1,6 @@
 import { deriveReferrerDomain } from './leadAcquisition';
+import { isLeadAttributionPath } from './leadAttributionPathPolicy';
+import { isPublicAnalyticsPath } from './publicAnalyticsPathPolicy.js';
 
 const LANDING_PAGE_SESSION_KEY = 'ts_landing_page_v1';
 const ATTRIBUTION_SESSION_KEY = 'ts_public_lead_attribution_v2';
@@ -43,7 +45,10 @@ function readStoredAttribution(): LeadAttributionCapture | null {
     const raw = window.sessionStorage.getItem(ATTRIBUTION_SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as LeadAttributionCapture;
-    return parsed && typeof parsed === 'object' ? parsed : null;
+    return parsed && typeof parsed === 'object' &&
+      isLeadAttributionPath(parsed.landingPage) &&
+      typeof parsed.firstSeenAt === 'string' && Number.isFinite(Date.parse(parsed.firstSeenAt))
+      ? parsed : null;
   } catch {
     return null;
   }
@@ -66,7 +71,8 @@ function resolveLegacyLandingPage(currentPath: string): string {
   if (typeof window === 'undefined') return currentPath;
 
   try {
-    return sanitizeValue(window.sessionStorage.getItem(LANDING_PAGE_SESSION_KEY), 200) || currentPath;
+    const legacyPath = sanitizeValue(window.sessionStorage.getItem(LANDING_PAGE_SESSION_KEY), 200);
+    return legacyPath && isLeadAttributionPath(legacyPath) ? legacyPath : currentPath;
   } catch {
     return currentPath;
   }
@@ -93,6 +99,15 @@ function resolveExternalReferrer(): { referrer?: string; referrerDomain?: string
 
 export function captureLeadAttribution(): LeadAttributionCapture {
   if (typeof window === 'undefined') return {};
+
+  // Guard actual browser location before reading either storage key or query/referrer.
+  // A public play surface may still host a parent-initiated enquiry: retain only
+  // its operational source path, never persist passive acquisition evidence there.
+  if (!isLeadAttributionPath(window.location.pathname)) {
+    return isPublicAnalyticsPath(window.location.pathname)
+      ? { submittedFromPath: resolveSubmittedFromPath() }
+      : {};
+  }
 
   const submittedFromPath = resolveSubmittedFromPath();
   const search = sanitizeValue(window.location.search, 400) || '';

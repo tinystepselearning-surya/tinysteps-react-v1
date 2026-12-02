@@ -2,6 +2,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { captureLeadAttribution } from '../../lib/leadAttribution';
+import { isLeadAttributionPath } from '../../lib/leadAttributionPathPolicy';
 import { buildLeadAttributionEnrichment, buildPublicLeadPayload, getPublicLeadAttribution } from '../../lib/publicLeadForm';
 
 describe('leadAttribution helper', () => {
@@ -154,5 +155,75 @@ describe('leadAttribution helper', () => {
 
     expect(capture.referrer).toBeUndefined();
     expect(capture.referrerDomain).toBeUndefined();
+  });
+});
+
+describe('LG-02B session first-party route eligibility', () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    window.history.replaceState({}, '', '/');
+    Object.defineProperty(document, 'referrer', { configurable: true, value: '' });
+  });
+
+  it.each([
+    '/free-letter-sounds-game-for-kids', '/free-sound-listening-game-for-kids',
+    '/free-word-building-game-for-kids', '/free-spelling-game-for-kids',
+    '/free-sentence-making-game-for-kids', '/free-reading-fluency-game-for-kids',
+    '/free-grammar-practice-game-for-kids', '/free-speaking-practice-game-for-kids',
+    '/free-letter-tracing-game-for-kids', '/letter-tracing-with-sounds-game',
+    '/free-balloon-pop-phonics-game-for-kids', '/free-games/word-meaning-flashcards',
+    '/seasonal/christmas-tree', '/games/english-excellence',
+  ])('does not collect or persist campaign evidence on play surface %s', path => {
+    window.history.replaceState({}, '', path + '?play=1&gclid=synthetic');
+    Object.defineProperty(document, 'referrer', { configurable: true, value: 'https://www.google.com/' });
+    expect(captureLeadAttribution()).toEqual({ submittedFromPath: path });
+    expect(window.sessionStorage.getItem('ts_public_lead_attribution_v2')).toBeNull();
+    expect(window.sessionStorage.getItem('ts_landing_page_v1')).toBeNull();
+  });
+
+  it.each(['/admin/leads', '/parent/dashboard', '/parents/payments', '/messages',
+    '/teacher/dashboard', '/kids/games', '/login', '/unreviewed-route'])(
+    'does not collect private or unreviewed paths %s', path => {
+      window.history.replaceState({}, '', path + '?utm_source=google');
+      expect(captureLeadAttribution()).toEqual({});
+      expect(window.sessionStorage.length).toBe(0);
+    },
+  );
+
+  it('preserves a legitimate parent journey through a play surface without updating storage there', () => {
+    window.history.replaceState({}, '', '/parents/reading-at-home?utm_source=google&utm_medium=organic');
+    const first = captureLeadAttribution();
+    const stored = window.sessionStorage.getItem('ts_public_lead_attribution_v2');
+    window.history.replaceState({}, '', '/free-letter-tracing-game-for-kids?gclid=later');
+    expect(captureLeadAttribution()).toEqual({ submittedFromPath: '/free-letter-tracing-game-for-kids' });
+    expect(window.sessionStorage.getItem('ts_public_lead_attribution_v2')).toBe(stored);
+    window.history.replaceState({}, '', '/book-demo');
+    expect(getPublicLeadAttribution()).toMatchObject({
+      landingPage: '/parents/reading-at-home', sourcePath: '/book-demo',
+      firstSeenAt: first.firstSeenAt, acquisitionChannel: 'google_organic',
+    });
+    expect(getPublicLeadAttribution().gclid).toBeUndefined();
+  });
+
+  it('does not import old game-origin acquisition evidence or its legacy landing key', () => {
+    window.sessionStorage.setItem('ts_public_lead_attribution_v2', JSON.stringify({
+      landingPage: '/free-spelling-game-for-kids', firstSeenAt: new Date().toISOString(), gclid: 'old-game',
+    }));
+    window.sessionStorage.setItem('ts_landing_page_v1', '/free-spelling-game-for-kids');
+    window.history.replaceState({}, '', '/book-demo');
+    const next = captureLeadAttribution();
+    expect(next.landingPage).toBe('/book-demo');
+    expect(next.gclid).toBeUndefined();
+  });
+
+  it('keeps reviewed public information routes eligible and rejects malformed paths', () => {
+    for (const path of ['/', '/phonics', '/speaking', '/parents/reading-at-home',
+      '/resources/phonics', '/blog/example-article', '/courses/advanced-grammar', '/book-demo']) {
+      expect(isLeadAttributionPath(path), path).toBe(true);
+    }
+    for (const path of ['', '//example.invalid', '/phonics?gclid=synthetic',
+      '/blog/%2fprivate', '/blog/a#token', '/parents/payments/', '/FREE-SPELLING-GAME-FOR-KIDS/']) {
+      expect(isLeadAttributionPath(path), path).toBe(false);
+    }
   });
 });

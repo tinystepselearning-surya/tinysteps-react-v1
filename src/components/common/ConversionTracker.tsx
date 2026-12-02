@@ -1,6 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { getAnalyticsPreference, isAnalyticsPreferenceSurface, subscribeAnalyticsPreference } from '../../lib/analytics';
 import { useLocation } from 'react-router-dom';
+import { isLeadAttributionPath } from '../../lib/leadAttributionPathPolicy';
 import {
   buildBaseConversionParams,
   captureLeadAttribution,
@@ -83,7 +84,7 @@ export default function ConversionTracker() {
 
   // Preserve existing first-party lead attribution independently of optional GA.
   useEffect(() => {
-    if (!isMarketingPath(location.pathname)) return;
+    if (!isLeadAttributionPath(location.pathname)) return;
     captureLeadAttribution(location.pathname);
     capturePublicLeadAttribution();
   }, [location.pathname]);

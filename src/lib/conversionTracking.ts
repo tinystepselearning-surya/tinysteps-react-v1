@@ -1,4 +1,5 @@
 import { trackEvent } from './analytics';
+import { isLeadAttributionPath } from './leadAttributionPathPolicy';
 
 export type PageCluster =
   | 'authority'
@@ -167,7 +168,7 @@ function readLeadAttribution(): LeadAttribution | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as LeadAttribution | null;
     if (!parsed || typeof parsed !== 'object' ||
-        typeof parsed.landingPage !== 'string' || !parsed.landingPage.startsWith('/') ||
+        !isLeadAttributionPath(parsed.landingPage) ||
         typeof parsed.firstSeenAt !== 'string' || !Number.isFinite(Date.parse(parsed.firstSeenAt))) {
       return null;
     }
@@ -213,7 +214,9 @@ function collectAttributionPatch(pagePath: string): Partial<LeadAttribution> {
 }
 
 export function captureLeadAttribution(pathname?: string): LeadAttribution | null {
+  if (typeof window === 'undefined' || !isLeadAttributionPath(window.location.pathname)) return null;
   const pagePath = resolvePagePath(pathname);
+  if (!isLeadAttributionPath(pagePath)) return null;
   const existing = readLeadAttribution();
 
   // First touch is one observation, not a field-by-field union of visits.
