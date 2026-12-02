@@ -1,3 +1,4 @@
+import { isAnalyticsMeasurementEligible } from '../../lib/analyticsConsent';
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { canCollectPublicAnalytics, captureAnalyticsInteraction, getAnalyticsPreference, subscribeAnalyticsPreference } from '../../lib/analytics';
 import {
@@ -147,7 +148,7 @@ export default function PublicAssessmentForm({
   }, [autoFocusFirstField]);
 
   useEffect(() => {
-    if (analyticsPreference !== 'granted' || !canCollectPublicAnalytics()) {
+    if (!isAnalyticsMeasurementEligible(analyticsPreference) || !canCollectPublicAnalytics()) {
       hasTrackedFormViewRef.current = false;
       hasTrackedFormStartRef.current = false;
       return;

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { isAnalyticsMeasurementEligible } from '../lib/analyticsConsent';
 import { lazy, Suspense, useEffect, useMemo, useState, useRef, useSyncExternalStore } from 'react';
 import { getAnalyticsPreference, isAnalyticsPreferenceSurface, subscribeAnalyticsPreference } from '../lib/analytics';
 import { applySeo } from '../lib/seo';
@@ -1036,7 +1037,7 @@ function buildMetaDescription(src: any) {
   }, [blogConversionConfig, post, slug]);
 
   useEffect(() => {
-    if (analyticsPreference !== 'granted' || !isAnalyticsPreferenceSurface() || !post || !slug || !blogConversionConfig) {
+    if (!isAnalyticsMeasurementEligible(analyticsPreference) || !isAnalyticsPreferenceSurface() || !post || !slug || !blogConversionConfig) {
       lastMeasuredArticleRef.current = '';
       return;
     }

@@ -1,3 +1,4 @@
+import { isAnalyticsMeasurementEligible } from '../../lib/analyticsConsent';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { getAnalyticsPreference, isAnalyticsPreferenceSurface, subscribeAnalyticsPreference } from '../../lib/analytics';
 import { useLocation } from 'react-router-dom';
@@ -90,7 +91,7 @@ export default function ConversionTracker() {
   }, [location.pathname]);
 
   useEffect(() => {
-    if (preference !== 'granted' || !isAnalyticsPreferenceSurface()) {
+    if (!isAnalyticsMeasurementEligible(preference) || !isAnalyticsPreferenceSurface()) {
       lastTrackedLandingPathRef.current = '';
       lastTrackedCommercialOwnerPathRef.current = '';
       lastTrackedC7KnowledgePathRef.current = '';
