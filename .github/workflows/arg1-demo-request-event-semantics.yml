@@ -17,6 +17,7 @@ on:
       - 'scripts/audit-commercial-c5-conversion-flow.mjs'
       - 'scripts/test/arg1-demo-request-event-semantics.node-test.mjs'
       - 'docs/acquisition/ARG1_DEMO_REQUEST_EVENT_CUTOVER_20261101.md'
+      - 'docs/analytics/GA4_C02_C03_SINGLE_WEB_COLLECTOR_RELEASE_GATE_20261127.md'
       - '.github/workflows/arg1-demo-request-event-semantics.yml'
   workflow_dispatch:
 
