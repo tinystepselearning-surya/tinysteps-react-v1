@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
+import { observePublicScroll } from '../../lib/publicEngagementMeasurement';
 import {
   getAnalyticsPreference, isAnalyticsPreferenceSurface, setAnalyticsPreference,
   subscribeAnalyticsPreference, trackPageView,
@@ -14,6 +15,11 @@ export default function AnalyticsTracker() {
   useEffect(() => {
     trackPageView(pagePath);
   }, [pagePath, preference]);
+
+  useEffect(() => {
+    if (preference !== 'granted' || !isAnalyticsPreferenceSurface()) return;
+    return observePublicScroll(location.pathname);
+  }, [location.pathname, preference]);
 
   if (!isAnalyticsPreferenceSurface()) return null;
 

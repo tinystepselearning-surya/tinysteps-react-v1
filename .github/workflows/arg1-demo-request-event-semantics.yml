@@ -8,6 +8,11 @@ on:
       - 'src/lib/analytics.ts'
       - 'src/lib/analyticsPrivacy.ts'
       - 'src/lib/analyticsConsent.ts'
+      - 'src/lib/publicEngagementMeasurement.ts'
+      - 'src/pages/ClassSamplesPage.tsx'
+      - 'src/pages/BlogPostPage.tsx'
+      - 'src/components/blog/BlogConversionCard.tsx'
+      - 'src/tests/lib/publicEngagementMeasurement.spec.ts'
       - 'src/lib/analyticsClassification.ts'
       - 'src/components/common/ConversionTracker.tsx'
       - 'src/tests/lib/analyticsClassification.spec.ts'
@@ -44,7 +49,7 @@ jobs:
       - name: Install Playwright Chromium for SEO prerender
         run: npx playwright install --with-deps chromium
       - name: Form integration tests
-        run: npx vitest run src/tests/components/PublicAssessmentForm.spec.tsx src/tests/lib/analyticsPrivacy.spec.ts src/tests/lib/analyticsConsent.spec.ts src/tests/lib/analyticsClassification.spec.ts src/tests/components/ConversionTrackerConsent.spec.tsx src/tests/seo/bookAssessmentClickConsolidation.spec.ts
+        run: npx vitest run src/tests/components/PublicAssessmentForm.spec.tsx src/tests/lib/analyticsPrivacy.spec.ts src/tests/lib/analyticsConsent.spec.ts src/tests/lib/analyticsClassification.spec.ts src/tests/lib/publicEngagementMeasurement.spec.ts src/tests/components/ConversionTrackerConsent.spec.tsx src/tests/seo/bookAssessmentClickConsolidation.spec.ts
       - name: Demo request and booking event source contract
         run: node --test scripts/test/arg1-demo-request-event-semantics.node-test.mjs
       - name: TypeScript check

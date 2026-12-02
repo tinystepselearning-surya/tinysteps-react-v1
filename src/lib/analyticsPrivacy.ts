@@ -18,6 +18,8 @@ const FORM_KEYS = ["form_name","form_id","source_context","source","funnel_name"
 const CTA_KEYS = ["cta_label","cta_location","destination_path","location","source_context","funnel_name"];
 const CORE_EVENT_KEYS: Record<string, readonly string[]> = Object.freeze({
   page_view: COMMON_KEYS,
+  public_scroll_milestone: [...COMMON_KEYS, 'step'],
+  class_sample_open: [...COMMON_KEYS, 'category'],
   funnel_landing_page_view: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, 'funnel_name', 'source_context'],
   funnel_cta_click: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...CTA_KEYS],
   program_cta_click: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...CTA_KEYS],
@@ -274,6 +276,14 @@ export function safeAnalyticsParameters(
     const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, '');
     if (LABEL_KEYS.has(key)) {
       if (typeof value === 'string') safe[key] = safeLabel(value);
+      continue;
+    }
+    if (eventName === 'public_scroll_milestone' && key === 'step') {
+      if (value === 50 || value === 90) safe[key] = value;
+      continue;
+    }
+    if (eventName === 'class_sample_open' && key === 'category') {
+      if (typeof value === 'string' && ['phonics', 'reading', 'grammar', 'communication', 'confidence'].includes(value)) safe[key] = value;
       continue;
     }
     if (key === 'funnel_name') {

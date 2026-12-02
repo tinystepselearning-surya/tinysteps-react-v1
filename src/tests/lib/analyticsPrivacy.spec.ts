@@ -283,4 +283,11 @@ describe('web analytics privacy', () => {
     expect(gtag.mock.lastCall![2]).toMatchObject({ booking_type: 'scheduled' });
     expect(gtag.mock.lastCall![2]).not.toHaveProperty('request_type');
   });
+  it('restricts engagement events to coarse milestones and reviewed sample categories', async () => {
+    const { safeAnalyticsParameters } = await import('../../lib/analyticsPrivacy');
+    expect(safeAnalyticsParameters({ step: 50, item_id: 'private-id', url: 'https://example.test' }, 'public_scroll_milestone')).toEqual({ step: 50 });
+    expect(safeAnalyticsParameters({ step: 87 }, 'public_scroll_milestone')).toEqual({});
+    expect(safeAnalyticsParameters({ category: 'phonics', item_id: 'private-id', page_title: 'Private title' }, 'class_sample_open')).toEqual({ category: 'phonics' });
+    expect(safeAnalyticsParameters({ category: 'Synthetic Private Name' }, 'class_sample_open')).toEqual({});
+  });
 });
