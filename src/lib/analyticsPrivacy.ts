@@ -1,4 +1,5 @@
 import { isPublicAnalyticsPath } from './publicAnalyticsPathPolicy.js';
+import { normalizeReviewedAcquisitionSource, reviewedReferrerHost } from './publicAcquisitionMeasurement';
 
 const SENSITIVE_KEYS = new Set([
   'birthdate', 'dateofbirth', 'dob', 'name', 'firstname', 'lastname',
@@ -15,7 +16,7 @@ const APPROVED_KEYS = new Set(["ai_attempted","ai_result","analytics_scope","art
 const COMMON_KEYS = ["analytics_scope","audience_type","visitor_stage","commercial_intent","page_cluster","page_type","program","page_path","page","sourcePath","landing_page"];
 const ATTRIBUTION_KEYS = ["utm_source","utm_medium","utm_campaign","lead_utm_source","lead_utm_medium","lead_utm_campaign","lead_referrer_domain"];
 const FORM_KEYS = ["form_name","form_id","source_context","source","funnel_name","class_format_preference","lead_channel","lead_type","value","currency","error_fields"];
-const CTA_KEYS = ["cta_label","cta_location","destination_path","location","source_context","funnel_name"];
+const CTA_KEYS = ["cta_label","link_label","cta_location","destination_path","location","source_context","funnel_name"];
 const CORE_EVENT_KEYS: Record<string, readonly string[]> = Object.freeze({
   page_view: COMMON_KEYS,
   public_scroll_milestone: [...COMMON_KEYS, 'step'],
@@ -205,14 +206,14 @@ const UNSAFE_URL_KEYS = new Set(['pagelocation', 'pagereferrer', 'linkurl', 'url
 // Untrusted inbound UTM values can look like ordinary names or opaque identifiers.
 // Keep reviewed channel vocabulary; campaign detail remains in first-party attribution
 // until an explicit, owner-reviewed campaign registry is available.
-const APPROVED_SOURCES = new Set(['google', 'bing', 'yahoo', 'duckduckgo', 'facebook', 'instagram', 'youtube', 'linkedin', 'whatsapp', 'chatgpt', 'perplexity', 'gemini', 'copilot', 'referral', 'direct', 'school-fair', 'newsletter', 'email', 'organic']);
 const APPROVED_MEDIA = new Set(['organic', 'cpc', 'ppc', 'paid', 'paid_search', 'paid_social', 'social', 'referral', 'email', 'display', 'affiliate', 'direct', 'none', 'sms', 'qr']);
 const APPROVED_CAMPAIGNS = new Set<string>(); // Populate only with reviewed, non-personal campaign labels.
 
 function campaignLabel(key: string, value: string): string | undefined {
+  if (key.endsWith('source')) return normalizeReviewedAcquisitionSource(value);
   if (!/^[a-z0-9_-]{1,64}$/i.test(value) || CONTACT_VALUE.test(value)) return undefined;
   const normalized = value.toLowerCase();
-  const allowed = key.endsWith('source') ? APPROVED_SOURCES : key.endsWith('medium') ? APPROVED_MEDIA : APPROVED_CAMPAIGNS;
+  const allowed = key.endsWith('medium') ? APPROVED_MEDIA : APPROVED_CAMPAIGNS;
   return allowed.has(normalized) ? normalized : undefined;
 }
 
@@ -253,9 +254,12 @@ export function analyticsPageContext(href: string, referrer: string) {
     try {
       const previous = new URL(referrer);
       if (previous.protocol === 'https:' || previous.protocol === 'http:') {
-        safeReferrer = previous.origin === url.origin
-          ? previous.origin + (publicPath(previous.pathname) || '/')
-          : previous.origin + '/';
+        if (previous.origin === url.origin) {
+          safeReferrer = previous.origin + (publicPath(previous.pathname) || '/');
+        } else {
+          const host = reviewedReferrerHost(previous.hostname);
+          if (host) safeReferrer = 'https://' + host + '/';
+        }
       }
     } catch {
       // Use an explicit empty referrer rather than letting the tag infer it.
@@ -304,6 +308,14 @@ export function safeAnalyticsParameters(
         ? (['assessment-form', 'external:whatsapp', 'external:phone', 'external:email'].includes(value) ? value : publicPath(value))
         : undefined;
       if (path) safe[key] = path;
+      continue;
+    }
+
+    if (key === 'lead_referrer_domain') {
+      if (typeof value === 'string') {
+        const host = reviewedReferrerHost(value);
+        if (host) safe[key] = host;
+      }
       continue;
     }
 

@@ -63,7 +63,7 @@ describe('web analytics privacy', () => {
     trackPageView('/pricing?book=1&token=fixture');
     const expected = {
       page_location: 'https://tinystepslearning.com/pricing?utm_source=school-fair',
-      page_referrer: 'https://example.test/',
+      page_referrer: '',
     };
     expect(gtag).toHaveBeenCalledWith('config', 'G-5RMQVF1HGD', {
       send_page_view: false,
@@ -306,5 +306,22 @@ describe('web analytics privacy', () => {
     syncAnalyticsRoute('/parent/profile');
     syncAnalyticsRoute('/pricing');
     expect(beforeExit()).toBe(false);
+  });
+  it('normalizes AI aliases, strips arbitrary referrers, and prevents caller-supplied acquisition overrides', async () => {
+    vi.stubGlobal('location', new URL('https://tinystepslearning.com/pricing?utm_source=chatgpt.com&token=fixture'));
+    vi.spyOn(document, 'referrer', 'get').mockReturnValue('https://chatgpt.com/c/fixture?email=fixture');
+    const { trackEvent } = await import('../../lib/analytics');
+    trackEvent('generate_lead', { acquisition_source: 'private-name', acquisition_channel: 'paid', lead_referrer_domain: 'private-subdomain.example.test', lead_utm_source: 'chatgpt.com' });
+    const params = gtag.mock.lastCall![2];
+    expect(params).toMatchObject({
+      acquisition_channel: 'organic_ai', acquisition_source: 'chatgpt', acquisition_evidence: 'reviewed_source',
+      page_location: 'https://tinystepslearning.com/pricing?utm_source=chatgpt',
+      page_referrer: 'https://chatgpt.com/', lead_utm_source: 'chatgpt',
+    });
+    expect(params).not.toHaveProperty('lead_referrer_domain');
+    expect(JSON.stringify(params)).not.toMatch(/fixture|private-name|private-subdomain/);
+    vi.stubGlobal('location', new URL('https://tinystepslearning.com/phonics'));
+    trackEvent('page_view');
+    expect(gtag.mock.lastCall![2]).toMatchObject({ acquisition_channel: 'organic_ai', acquisition_source: 'chatgpt' });
   });
 });

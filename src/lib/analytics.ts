@@ -2,6 +2,7 @@
 import { isPublicAnalyticsPath } from './publicAnalyticsPathPolicy.js';
 import { buildMarketingEventContext } from './analyticsClassification';
 import { analyticsPageContext, safeAnalyticsParameters } from './analyticsPrivacy';
+import { classifyPublicAcquisition, type PublicAcquisitionContext } from './publicAcquisitionMeasurement';
 import {
   ANALYTICS_PREFERENCE_KEY, analyticsConsentSignals, isAnalyticsPermitted,
   persistAnalyticsChoice, readAnalyticsPreference,
@@ -67,6 +68,7 @@ let storageListenerInstalled = false;
 const preferenceListeners = new Set<() => void>();
 let initialized = false;
 let active = false;
+let observedAcquisition: PublicAcquisitionContext | undefined;
 let analyticsInteractionGeneration = 0;
 let observedRouterPath: string | undefined;
 let lastTrackedPagePath: string | undefined;
@@ -150,6 +152,7 @@ function clearPendingCommands() {
 
 function suspendAnalytics() {
   window[disabledKey] = true;
+  observedAcquisition = undefined;
   lastTrackedPagePath = undefined;
   cancelLoader?.();
   cancelLoader = undefined;
@@ -303,9 +306,12 @@ export function trackEvent(name: string, params?: Record<string, any>) {
   try {
     if (typeof window === 'undefined') return;
     if (!ensureInit() || !window.gtag) return;
+    // Hold a coarse observation for the current eligible consent window, not a cross-session identity.
+    observedAcquisition ??= classifyPublicAcquisition(window.location.href, document.referrer);
     window.gtag('event', name, {
       ...safeAnalyticsParameters(withMarketingContext(params), name),
       ...analyticsPageContext(window.location.href, document.referrer),
+      ...observedAcquisition,
       send_to: PRODUCTION_GA_MEASUREMENT_ID,
     });
   } catch (err) {
