@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { trackClassSampleOpen } from '../lib/publicEngagementMeasurement';
 import Meta from '../components/common/Meta';
 import {
   CLASS_SAMPLE_CATEGORIES,
@@ -172,7 +173,10 @@ function VideoSurface({ video, priority = false }: { video: ClassSampleItem; pri
       ) : canEmbed ? (
         <button
           type="button"
-          onClick={() => setIsActivated(true)}
+          onClick={() => {
+            setIsActivated(true);
+            trackClassSampleOpen(video.category);
+          }}
           className="group relative h-full w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
           aria-label={`Play class sample: ${video.title}`}
         >

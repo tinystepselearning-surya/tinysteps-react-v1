@@ -8,14 +8,19 @@ describe('web analytics privacy', () => {
     vi.useFakeTimers();
     vi.stubEnv('PROD', true);
     vi.stubGlobal('location', new URL('https://tinystepslearning.com/pricing?utm_source=school-fair&utm_campaign=family%40example.test&kidId=fixture-child#auth-fixture'));
+    window.localStorage.setItem('ts.analytics.preference.v1', 'granted');
     gtag.mockClear();
     vi.stubGlobal('gtag', gtag);
+    vi.stubGlobal('dataLayer', []);
     vi.spyOn(document, 'referrer', 'get').mockReturnValue('https://tinystepslearning.com/parent/profile?token=fixture');
   });
 
-  afterEach(() => {
-    // Let the interaction timer remove its listeners without loading real tags.
-    window.dispatchEvent(new Event('scroll'));
+  afterEach(async () => {
+    window.localStorage.removeItem('ts.analytics.preference.v1');
+    // Cancel the pending interaction/idle work using the actual route gate.
+    vi.stubGlobal('location', new URL('https://tinystepslearning.com/parent/profile'));
+    const { syncAnalyticsRoute } = await import('../../lib/analytics');
+    syncAnalyticsRoute('/parent/profile');
     vi.clearAllTimers();
     vi.useRealTimers();
     vi.unstubAllEnvs();
@@ -58,13 +63,16 @@ describe('web analytics privacy', () => {
     trackPageView('/pricing?book=1&token=fixture');
     const expected = {
       page_location: 'https://tinystepslearning.com/pricing?utm_source=school-fair',
-      page_referrer: 'https://example.test/',
+      page_referrer: '',
     };
-    expect(gtag).toHaveBeenCalledWith('config', expect.any(String), {
-      send_page_view: false, ...expected,
+    expect(gtag).toHaveBeenCalledWith('config', 'G-5RMQVF1HGD', {
+      send_page_view: false,
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false,
+      ...expected,
     });
     expect(gtag).toHaveBeenLastCalledWith('event', 'page_view', expect.objectContaining({
-      ...expected, page_path: '/pricing',
+      ...expected, page_path: '/pricing', send_to: 'G-5RMQVF1HGD',
     }));
   });
 
@@ -79,7 +87,8 @@ describe('web analytics privacy', () => {
     });
     const [, , params] = gtag.mock.lastCall!;
     expect(params).toMatchObject({ form_name: 'public_assessment_form', value: 1 });
-    for (const key of ['unexpected_field', 'send_to', 'user_id', 'item_id', 'event_callback']) {
+    expect(params.send_to).toBe('G-5RMQVF1HGD');
+    for (const key of ['unexpected_field', 'user_id', 'item_id', 'event_callback']) {
       expect(params).not.toHaveProperty(key);
     }
     expect(JSON.stringify(params)).not.toMatch(/Synthetic Private Name|G-UNAPPROVED|invalid\.test/);
@@ -140,5 +149,201 @@ describe('web analytics privacy', () => {
       form_name: 'public_assessment_form',
       value: 1,
     });
+  });
+
+  it('routes all approved web events to B even if a stale build variable specifies A', async () => {
+    vi.stubEnv('VITE_GA_MEASUREMENT_ID', 'G-J3TTBH8CN9');
+    const { trackPageView, trackEvent } = await import('../../lib/analytics');
+    trackPageView('/pricing');
+    trackEvent('book_assessment_click', { location: 'header', send_to: 'G-J3TTBH8CN9' });
+    const configs = gtag.mock.calls.filter(([command]) => command === 'config');
+    const events = gtag.mock.calls.filter(([command]) => command === 'event');
+    expect(configs).toHaveLength(1);
+    expect(configs[0][1]).toBe('G-5RMQVF1HGD');
+    expect(events).toHaveLength(2);
+    expect(events.every(([, , params]) => params.send_to === 'G-5RMQVF1HGD')).toBe(true);
+    expect(JSON.stringify(gtag.mock.calls)).not.toContain('G-J3TTBH8CN9');
+  });
+
+  it('deduplicates query-only route updates and suppresses explicit collection on portal and play surfaces', async () => {
+    const { trackPageView, trackEvent } = await import('../../lib/analytics');
+    trackPageView('/pricing');
+    vi.stubGlobal('location', new URL('https://tinystepslearning.com/pricing?book=1'));
+    trackPageView('/pricing?book=1');
+    vi.stubGlobal('location', new URL('https://tinystepslearning.com/parent/profile'));
+    trackPageView('/parent/profile');
+    trackEvent('generate_lead', { value: 1 });
+    expect((window as unknown as Record<string, unknown>)['ga-disable-G-5RMQVF1HGD']).toBe(true);
+    vi.stubGlobal('location', new URL('https://tinystepslearning.com/free-letter-tracing-game-for-kids'));
+    trackPageView('/free-letter-tracing-game-for-kids');
+    trackEvent('letter_tracing_item_complete', { item_id: 'a' });
+    expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(1);
+    vi.stubGlobal('location', new URL('https://tinystepslearning.com/pricing'));
+    trackPageView('/pricing');
+    expect((window as unknown as Record<string, unknown>)['ga-disable-G-5RMQVF1HGD']).toBe(false);
+    expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(2);
+  });
+
+  it('does not start the web collector inside a native Capacitor runtime', async () => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    const { trackPageView, trackEvent } = await import('../../lib/analytics');
+    trackPageView('/pricing');
+    trackEvent('generate_lead', { value: 1 });
+    expect(gtag).not.toHaveBeenCalled();
+  });
+  it('defaults off and never configures or loads Google or Clarity before opt-in', async () => {
+    window.localStorage.removeItem('ts.analytics.preference.v1');
+    const { initAnalytics, trackPageView, trackEvent, setAnalyticsPreference } = await import('../../lib/analytics');
+    initAnalytics();
+    trackPageView('/pricing');
+    trackEvent('generate_lead', { value: 1 });
+    window.dispatchEvent(new Event('click'));
+    vi.runAllTimers();
+    expect(gtag).not.toHaveBeenCalled();
+    expect(document.getElementById('ga4-script')).toBeNull();
+    expect(document.getElementById('clarity-script')).toBeNull();
+    expect(setAnalyticsPreference('denied')).toBe(true);
+    expect(gtag).not.toHaveBeenCalled();
+  });
+
+  it('grants analytics explicitly, sends one current view and cancels delayed load on withdrawal', async () => {
+    window.localStorage.removeItem('ts.analytics.preference.v1');
+    const { setAnalyticsPreference, trackPageView, trackEvent } = await import('../../lib/analytics');
+    expect(setAnalyticsPreference('granted')).toBe(true);
+    trackPageView('/pricing');
+    expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(1);
+    expect(gtag).toHaveBeenCalledWith('consent', 'default', {
+      analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
+    });
+    window.dispatchEvent(new Event('click'));
+    expect(setAnalyticsPreference('denied')).toBe(true);
+    trackEvent('generate_lead', { value: 1 });
+    vi.runAllTimers();
+    expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(1);
+    expect(document.getElementById('ga4-script')).toBeNull();
+    expect(document.getElementById('clarity-script')).toBeNull();
+    expect((window as unknown as Record<string, unknown>)['ga-disable-G-5RMQVF1HGD']).toBe(true);
+  });
+
+  it('cancels delayed work when the router enters a private path without a marketing tracker', async () => {
+    const { trackPageView, syncAnalyticsRoute } = await import('../../lib/analytics');
+    trackPageView('/pricing');
+    window.dispatchEvent(new Event('click'));
+    // The old location may still be visible while the router is navigating.
+    syncAnalyticsRoute('/teacher/dashboard');
+    trackPageView('/pricing');
+    vi.runAllTimers();
+    expect(document.getElementById('ga4-script')).toBeNull();
+    expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(1);
+  });
+  it('discards owned pre-load events and config on withdrawal without replay', async () => {
+    vi.stubGlobal('gtag', undefined);
+    const { trackPageView, setAnalyticsPreference } = await import('../../lib/analytics');
+    trackPageView('/pricing');
+    const layer = (window as unknown as { dataLayer: IArguments[] }).dataLayer;
+    expect(layer.some(command => command[0] === 'event')).toBe(true);
+    expect(setAnalyticsPreference('denied')).toBe(true);
+    expect(layer.some(command => command[0] === 'event' || command[0] === 'config')).toBe(false);
+    expect(setAnalyticsPreference('granted')).toBe(true);
+    expect(layer.filter(command => command[0] === 'event')).toHaveLength(1);
+  });
+  it('keeps registered route dimensions canonical and a reviewed programme selection', async () => {
+    const { trackEvent } = await import('../../lib/analytics');
+    trackEvent('funnel_cta_click', {
+      page_path: '/pricing', page_cluster: 'other', analytics_scope: 'product_app',
+      audience_type: 'synthetic-person', visitor_stage: 'unknown',
+      commercial_intent: 'none', program: 'reading', funnel_name: 'website_lead_funnel',
+      cta_label: 'View pricing', cta_location: 'card', diagnostic_id: 'synthetic-private-id',
+    });
+    expect(gtag).toHaveBeenLastCalledWith('event', 'funnel_cta_click', expect.objectContaining({
+      analytics_scope: 'marketing_public', audience_type: 'commercial_visitor',
+      visitor_stage: 'decision', commercial_intent: 'high', page_cluster: 'money',
+      program: 'reading', funnel_name: 'website_lead_funnel',
+      cta_label: 'pricing', cta_location: 'card', send_to: 'G-5RMQVF1HGD',
+    }));
+    expect(gtag.mock.lastCall![2]).not.toHaveProperty('diagnostic_id');
+  });
+
+  it('rejects arbitrary programme and funnel labels', async () => {
+    vi.stubGlobal('location', new URL('https://tinystepslearning.com/reading-fluency-program'));
+    const { trackEvent } = await import('../../lib/analytics');
+    trackEvent('funnel_landing_page_view', {
+      program: 'Synthetic Private Name', funnel_name: 'Synthetic Family Name',
+    });
+    expect(gtag.mock.lastCall![2]).toMatchObject({ program: 'reading', page_cluster: 'program' });
+    expect(gtag.mock.lastCall![2]).not.toHaveProperty('funnel_name');
+  });
+
+  it('keeps request and confirmed booking schemas distinct', async () => {
+    const { trackEvent } = await import('../../lib/analytics');
+    trackEvent('demo_request_received', { request_type: 'whatsapp_assessment_request', booking_type: 'scheduled', funnel_name: 'website_lead_funnel' });
+    expect(gtag.mock.lastCall![2]).toMatchObject({ request_type: 'whatsapp_assessment_request' });
+    expect(gtag.mock.lastCall![2]).not.toHaveProperty('booking_type');
+    trackEvent('funnel_demo_booking_complete', { booking_type: 'scheduled', request_type: 'whatsapp_assessment_request', funnel_name: 'website_lead_funnel' });
+    expect(gtag.mock.lastCall![2]).toMatchObject({ booking_type: 'scheduled' });
+    expect(gtag.mock.lastCall![2]).not.toHaveProperty('request_type');
+  });
+  it('restricts engagement events to coarse milestones and reviewed sample categories', async () => {
+    const { safeAnalyticsParameters } = await import('../../lib/analyticsPrivacy');
+    expect(safeAnalyticsParameters({ step: 50, item_id: 'private-id', url: 'https://example.test' }, 'public_scroll_milestone')).toEqual({ step: 50 });
+    expect(safeAnalyticsParameters({ step: 87 }, 'public_scroll_milestone')).toEqual({});
+    expect(safeAnalyticsParameters({ category: 'phonics', item_id: 'private-id', page_title: 'Private title' }, 'class_sample_open')).toEqual({ category: 'phonics' });
+    expect(safeAnalyticsParameters({ category: 'Synthetic Private Name' }, 'class_sample_open')).toEqual({});
+  });
+  it('does not replay async outcomes from before consent or across a withdrawal/regrant', async () => {
+    const { captureAnalyticsInteraction, setAnalyticsPreference, syncAnalyticsRoute } = await import('../../lib/analytics');
+    setAnalyticsPreference('denied');
+    const denied = captureAnalyticsInteraction();
+    setAnalyticsPreference('granted');
+    expect(denied()).toBe(false);
+    const allowed = captureAnalyticsInteraction();
+    expect(allowed()).toBe(true);
+    setAnalyticsPreference('denied');
+    setAnalyticsPreference('granted');
+    expect(allowed()).toBe(false);
+    syncAnalyticsRoute('/pricing');
+    const beforeExit = captureAnalyticsInteraction();
+    syncAnalyticsRoute('/parent/profile');
+    syncAnalyticsRoute('/pricing');
+    expect(beforeExit()).toBe(false);
+  });
+  it('normalizes AI aliases, strips arbitrary referrers, and prevents caller-supplied acquisition overrides', async () => {
+    vi.stubGlobal('location', new URL('https://tinystepslearning.com/pricing?utm_source=chatgpt.com&token=fixture'));
+    vi.spyOn(document, 'referrer', 'get').mockReturnValue('https://chatgpt.com/c/fixture?email=fixture');
+    const { trackEvent } = await import('../../lib/analytics');
+    trackEvent('generate_lead', { acquisition_source: 'private-name', acquisition_channel: 'paid', lead_referrer_domain: 'private-subdomain.example.test', lead_utm_source: 'chatgpt.com' });
+    const params = gtag.mock.lastCall![2];
+    expect(params).toMatchObject({
+      acquisition_channel: 'organic_ai', acquisition_source: 'chatgpt', acquisition_evidence: 'reviewed_source',
+      page_location: 'https://tinystepslearning.com/pricing?utm_source=chatgpt',
+      page_referrer: 'https://chatgpt.com/', lead_utm_source: 'chatgpt',
+    });
+    expect(params).not.toHaveProperty('lead_referrer_domain');
+    expect(JSON.stringify(params)).not.toMatch(/fixture|private-name|private-subdomain/);
+    vi.stubGlobal('location', new URL('https://tinystepslearning.com/phonics'));
+    trackEvent('page_view');
+    expect(gtag.mock.lastCall![2]).toMatchObject({ acquisition_channel: 'organic_ai', acquisition_source: 'chatgpt' });
+  });
+  it('fails closed when a stored grant is withdrawn in another tab before the storage event arrives', async () => {
+    const { trackEvent, captureAnalyticsInteraction } = await import('../../lib/analytics');
+    trackEvent('page_view');
+    const pending = captureAnalyticsInteraction();
+    expect(pending()).toBe(true);
+    window.localStorage.setItem('ts.analytics.preference.v1', 'denied');
+    trackEvent('generate_lead');
+    expect(pending()).toBe(false);
+    expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(1);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'ts.analytics.preference.v1', newValue: 'denied', storageArea: window.localStorage }));
+    expect((window as unknown as Record<string, unknown>)['ga-disable-G-5RMQVF1HGD']).toBe(true);
+  });
+
+  it('does not grant collection if the browser cannot persist permission', async () => {
+    window.localStorage.removeItem('ts.analytics.preference.v1');
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    const { setAnalyticsPreference, getAnalyticsPreference, trackEvent } = await import('../../lib/analytics');
+    expect(setAnalyticsPreference('granted')).toBe(false);
+    expect(getAnalyticsPreference()).toBe('undecided');
+    trackEvent('generate_lead');
+    expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(0);
   });
 });

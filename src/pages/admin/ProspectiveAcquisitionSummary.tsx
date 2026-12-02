@@ -3,7 +3,7 @@ import { httpsCallable } from 'firebase/functions';
 import { Card } from '@components/ui/card';
 import { functions } from '../../lib/firebaseConfig';
 import { addDaysToDateKey, todayIstDateKey } from './leadFunnelAnalytics';
-import { PROSPECTIVE_CUTOVER, reconcileProspectiveReport, type ProspectiveReport } from '../../lib/acquisitionReportingContract';
+import { PROSPECTIVE_CUTOVER, reconcileProspectiveReport, buildProspectiveBaselineExport, type ProspectiveReport } from '../../lib/acquisitionReportingContract';
 
 const CUTOVER_DATE_KEY = PROSPECTIVE_CUTOVER;
 
@@ -23,7 +23,7 @@ export default function ProspectiveAcquisitionSummary({
   const endKey = endDateKey || todayIstDateKey();
   const beginning = startDateKey || addDaysToDateKey(endKey, -(rangeDays - 1));
   const effectiveStart = beginning < CUTOVER_DATE_KEY ? CUTOVER_DATE_KEY : beginning;
-  const [result, setResult] = useState<ProspectiveReport | null>(null);
+  const [result, setResult] = useState<{ report: ProspectiveReport; observedAt: string; refreshKey: number } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const beforeCutover = endKey < CUTOVER_DATE_KEY;
@@ -48,7 +48,7 @@ export default function ProspectiveAcquisitionSummary({
         if (!active) return;
         const verified = reconcileProspectiveReport(data, effectiveStart, endKey);
         if (!verified) throw new Error('Unrecognized or unreconciled acquisition report');
-        setResult(verified);
+        setResult({ report: verified, observedAt: new Date().toISOString(), refreshKey });
       })
       .catch(() => {
         if (active) setError('The verified acquisition summary is unavailable. Existing lead reporting is unaffected.');
@@ -59,7 +59,25 @@ export default function ProspectiveAcquisitionSummary({
     return () => { active = false; };
   }, [beforeCutover, effectiveStart, endKey, refreshKey]);
 
-  const currentResult = result?.summary.startDateKey === effectiveStart && result?.summary.endDateKey === endKey ? result : null;
+  const currentResult = result?.report.summary.startDateKey === effectiveStart &&
+    result?.report.summary.endDateKey === endKey && result.refreshKey === refreshKey ? result.report : null;
+  const baseline = currentResult && result && !loading && !error
+    ? buildProspectiveBaselineExport(currentResult.summary, effectiveStart, endKey, result.observedAt)
+    : null;
+
+  function downloadBaseline() {
+    if (!baseline) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(baseline, null, 2) + '\n'], { type: 'application/json' }));
+    try {
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'tinysteps-acquisition-' + baseline.startDateKey + '-to-' + baseline.endDateKey + '.json';
+      document.body.appendChild(link);
+      try { link.click(); } finally { link.remove(); }
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
   const channelRows = useMemo(
     () => Object.entries(currentResult?.summary.channels || {})
       .sort((a, b) => b[1] - a[1]),
@@ -98,6 +116,15 @@ export default function ProspectiveAcquisitionSummary({
               <p>
                 {effectiveStart} to {endKey}. Each parent enquiring for two children counts as two opportunities; repeat enquiries for the same child do not increase this total.
               </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <button type="button" onClick={downloadBaseline} disabled={!baseline}
+                  className="rounded-md border border-slate-300 px-3 py-2 font-medium text-slate-800 disabled:opacity-50">
+                  Download aggregate baseline (JSON)
+                </button>
+                <span className="text-xs text-muted-foreground">
+                  {baseline ? 'Counts only; no parent or child records.' : 'Select a completed IST date range to export.'}
+                </span>
+              </div>
               {currentResult.groups.length ? (
                 <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200">
                   <table className="w-full text-left text-xs">
@@ -125,7 +152,7 @@ export default function ProspectiveAcquisitionSummary({
       <p className="mt-3 text-[11px] leading-5 text-muted-foreground">
         Unresolved records may still be processing or have an identity conflict; they are not included in the new-enquiry total. A newly received enquiry may appear after Firebase canonicalization completes.
         Repeat submission totals need dated inquiry history and are not inferred from lifetime counts.
-        The existing lead-reporting cards below remain operational document counts. Google Analytics events measure consenting public-site activity and are not these canonical enquiry counts. Social source alone does not establish paid acquisition.
+        The existing lead-reporting cards below remain operational document counts. Google Analytics activity is diagnostic and does not establish these canonical enquiry counts. Social source alone does not establish paid acquisition.
       </p>
     </Card>
   );

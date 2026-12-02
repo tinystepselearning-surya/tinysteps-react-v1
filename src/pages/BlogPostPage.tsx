@@ -1,5 +1,6 @@
 // @ts-nocheck
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, useRef, useSyncExternalStore } from 'react';
+import { getAnalyticsPreference, isAnalyticsPreferenceSurface, subscribeAnalyticsPreference } from '../lib/analytics';
 import { applySeo } from '../lib/seo';
 import { shouldNoindexBlogSlug } from '../lib/blogIndexingPolicy.js';
 import { formatBlogDate, isoDateFromYMD } from '../lib/date';
@@ -787,6 +788,8 @@ function deriveEyebrowSecondaryLabel(title: string, category: string, isWeekRoad
 
 const BlogPostPage: FC = () => {
   const { slug } = useParams();
+  const analyticsPreference = useSyncExternalStore(subscribeAnalyticsPreference, getAnalyticsPreference, () => 'undecided' as const);
+  const lastMeasuredArticleRef = useRef('');
   const post = useMemo(() => blogPosts.find((p) => p.slug === slug), [slug]);
   const isStoryUnderstandingPillar = slug === 'why-child-reads-words-but-does-not-understand-story';
   const isSatpinGuide = slug === 'satpin-phonics-guide';
@@ -1030,6 +1033,15 @@ function buildMetaDescription(src: any) {
       intentCluster: blogConversionConfig.intentCluster,
       path: `/blog/${slug}`,
     });
+  }, [blogConversionConfig, post, slug]);
+
+  useEffect(() => {
+    if (analyticsPreference !== 'granted' || !isAnalyticsPreferenceSurface() || !post || !slug || !blogConversionConfig) {
+      lastMeasuredArticleRef.current = '';
+      return;
+    }
+    if (lastMeasuredArticleRef.current === slug) return;
+    lastMeasuredArticleRef.current = slug;
     trackBlogArticleView({
       article_slug: slug,
       conversion_family: blogConversionConfig.family,
@@ -1037,7 +1049,7 @@ function buildMetaDescription(src: any) {
       authority_cluster: blogConversionConfig.authorityCluster,
       program: blogConversionConfig.program,
     });
-  }, [blogConversionConfig, post, slug]);
+  }, [blogConversionConfig, post, slug, analyticsPreference]);
 
   const categoryConfig = CATEGORY_ARTICLE_CONFIG[metaSource.category] || CATEGORY_ARTICLE_CONFIG['Parent Tips'];
   const postCtaOverride = slug ? POST_CTA_OVERRIDES[slug] : undefined;

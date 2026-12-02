@@ -62,3 +62,14 @@ export function reconcileProspectiveReport(input: unknown, start: string, end: s
     })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
   };
 }
+
+// The export is a convenience for the already-authorized aggregate response.
+// Revalidate the projection at export time and never serialize the raw response.
+// Observation time is the browser receipt time, not a server-signed timestamp.
+export function buildProspectiveBaselineExport(input: unknown, start: string, end: string, observedAt: string): (ProspectiveSummary & { observedAt: string }) | null {
+  const report = reconcileProspectiveReport(input, start, end);
+  const ms = Date.parse(observedAt);
+  if (!report || !Number.isFinite(ms) || new Date(ms).toISOString() !== observedAt ||
+      ms < Date.parse(end + 'T00:00:00+05:30') + 86400000 || ms > Date.now()) return null;
+  return { ...report.summary, observedAt };
+}

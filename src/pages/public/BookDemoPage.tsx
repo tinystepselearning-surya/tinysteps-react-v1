@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { applySeo, getRouteConfig } from '../../lib/seo';
 import {
@@ -288,7 +288,6 @@ export default function BookDemoPage() {
     : groupTrack === 'grammar'
       ? 'Grammar while speaking or writing'
       : 'Confidence for speaking / presentations';
-  const demoStartTrackedRef = useRef(false);
   const assessmentSource = useMemo(
     () => resolveBlogLeadSourceDetail(location.search) || 'book_demo_page',
     [location.search],
@@ -324,20 +323,6 @@ export default function BookDemoPage() {
     });
   }, []);
 
-  useEffect(() => {
-    if (!blogDemoContext) return;
-    const assessmentForm = document.getElementById('assessment-form');
-    if (!assessmentForm) return;
-
-    const handleStart = () => {
-      if (demoStartTrackedRef.current) return;
-      demoStartTrackedRef.current = true;
-      trackBlogDemoStart(blogDemoContext);
-    };
-
-    assessmentForm.addEventListener('focusin', handleStart);
-    return () => assessmentForm.removeEventListener('focusin', handleStart);
-  }, [blogDemoContext]);
 
   if (groupTrack) {
     return (
@@ -437,7 +422,8 @@ export default function BookDemoPage() {
               appearance="embedded"
               helperText="No enrolment commitment"
               secondaryHelperText={null}
-              onSuccess={blogDemoContext ? () => trackBlogDemoSubmit(blogDemoContext) : undefined}
+              onMeasuredStart={blogDemoContext ? () => trackBlogDemoStart(blogDemoContext) : undefined}
+              onMeasuredSuccess={blogDemoContext ? () => trackBlogDemoSubmit(blogDemoContext) : undefined}
             />
           </div>
         </div>
