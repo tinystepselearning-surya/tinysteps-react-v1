@@ -154,7 +154,7 @@ describe('LG-02C1 persisted first-party source classification parity', () => {
   });
 });
 
-async function createMergePair(earlierDuplicate: boolean) {
+async function createMergePair(earlierDuplicate: boolean, enrichOriginal = true) {
   const canonicalId = db.collection('leads').doc().id;
   const duplicateId = db.collection('leads').doc().id;
   const phone = '0000000000';
@@ -183,7 +183,7 @@ async function createMergePair(earlierDuplicate: boolean) {
       data: { before: { exists: false, data: () => undefined }, after },
     } as never);
   };
-  await enrich(canonicalId, '/reading-classes-for-kids');
+  if (enrichOriginal) await enrich(canonicalId, '/reading-classes-for-kids');
   await initialize(canonical);
   return {
     canonical, duplicate, duplicateId,
@@ -333,5 +333,84 @@ describe('LG-02C2B distinct-time enquiry boundaries', () => {
     });
     expect((await pair.canonical.collection('inquiries').doc(pair.duplicateId).get()).data())
       .toMatchObject({ landingPage: '/grammar' });
+  });
+});
+
+describe('LG-02C2C original enquiry enrichment ownership', () => {
+  it('enriches an original receipt despite a later merged enquiry marker on the canonical root', async () => {
+    const pair = await createMergePair(false, false);
+    await enrich(pair.duplicateId, '/grammar');
+    const later = await pair.merge();
+    const original = pair.canonical.collection('inquiries').doc(pair.canonical.id);
+    expect((await pair.canonical.get()).data()?.attributionEnrichedAt)
+      .toBeInstanceOf(admin.firestore.Timestamp);
+    expect((await original.get()).data()?.attributionEnrichedAt).toBeUndefined();
+    const beforeLater = (await later.get()).data();
+    expect(await enrich(pair.canonical.id, '/reading-classes-for-kids'))
+      .toMatchObject({ ok: true, alreadyEnriched: false });
+    expect((await pair.canonical.get()).data()).toMatchObject({
+      landingPage: '/reading-classes-for-kids', lastInquiryLandingPage: '/grammar', inquiryCount: 2,
+    });
+    expect((await original.get()).data()).toMatchObject({
+      sourceLeadId: pair.canonical.id, landingPage: '/reading-classes-for-kids',
+    });
+    expect((await later.get()).data()).toEqual(beforeLater);
+    const before = (await pair.canonical.get()).data();
+    expect(await enrich(pair.canonical.id, '/speaking')).toMatchObject({ alreadyEnriched: true });
+    expect((await pair.canonical.get()).data()).toEqual(before);
+  });
+
+  it('enriches a later original receipt without replacing an earlier promoted acquisition', async () => {
+    const pair = await createMergePair(true, false);
+    await pair.merge();
+    await enrich(pair.duplicateId, '/grammar');
+    expect(await enrich(pair.canonical.id, '/reading-classes-for-kids'))
+      .toMatchObject({ ok: true, alreadyEnriched: false });
+    expect((await pair.canonical.get()).data()).toMatchObject({
+      landingPage: '/grammar', lastInquiryLandingPage: '/reading-classes-for-kids', inquiryCount: 2,
+    });
+    expect((await pair.canonical.collection('inquiries').doc(pair.canonical.id).get()).data())
+      .toMatchObject({ sourceLeadId: pair.canonical.id, landingPage: '/reading-classes-for-kids' });
+  });
+
+  it('does not project a middle original receipt onto either chronological boundary', async () => {
+    const pair = await createMergePair(true, false);
+    await pair.merge();
+    await enrich(pair.duplicateId, '/grammar');
+    const latest = await pair.append(-500, 'Speaking');
+    await enrich(latest.id, '/speaking');
+    const before = (await pair.canonical.get()).data();
+    await enrich(pair.canonical.id, '/reading-classes-for-kids');
+    const after = (await pair.canonical.get()).data();
+    expect(after).toMatchObject({
+      landingPage: '/grammar', lastInquiryLandingPage: '/speaking', inquiryCount: 3,
+    });
+    expect(after?.firstInquiryAt.toMillis()).toBe(before?.firstInquiryAt.toMillis());
+    expect(after?.lastInquiryAt.toMillis()).toBe(before?.lastInquiryAt.toMillis());
+    expect((await pair.canonical.collection('inquiries').doc(pair.canonical.id).get()).data())
+      .toMatchObject({ landingPage: '/reading-classes-for-kids' });
+  });
+
+  it('does not recreate a missing original receipt on an aggregated lead', async () => {
+    const pair = await createMergePair(false, false);
+    await pair.merge();
+    const original = pair.canonical.collection('inquiries').doc(pair.canonical.id);
+    await original.delete();
+    const before = (await pair.canonical.get()).data();
+    await expect(enrich(pair.canonical.id, '/reading-classes-for-kids'))
+      .rejects.toThrow('Original lead inquiry is unavailable');
+    expect((await pair.canonical.get()).data()).toEqual(before);
+    expect((await original.get()).exists).toBe(false);
+  });
+
+  it('preserves the legacy no-op for an enriched unmerged root without a receipt', async () => {
+    const id = db.collection('leads').doc().id;
+    const ref = await seedWebsiteEnquiry(id, 'Reading');
+    await enrich(id, '/reading-classes-for-kids');
+    await ref.collection('inquiries').doc(id).delete();
+    const before = (await ref.get()).data();
+    expect(await enrich(id, '/grammar')).toMatchObject({ alreadyEnriched: true });
+    expect((await ref.get()).data()).toEqual(before);
+    expect((await ref.collection('inquiries').doc(id).get()).exists).toBe(false);
   });
 });

@@ -282,37 +282,59 @@ export const enrichPublicLeadAttribution = onCall<EnrichmentRequest>(
       }
 
       if (!redirected) {
-        if (lead.attributionEnrichedAt) {
+        const originalInquiryRef = targetRef.collection('inquiries').doc(leadId);
+        const originalInquirySnap = await tx.get(originalInquiryRef);
+        const originalInquiry = originalInquirySnap.data();
+        const hasMergedHistory = (typeof lead.inquiryCount === 'number' && lead.inquiryCount > 1) ||
+          (Array.isArray(lead.mergedLeadIds) && lead.mergedLeadIds.length > 0);
+        if (originalInquirySnap.exists && originalInquiry?.sourceLeadId !== leadId) {
+          throw new HttpsError('failed-precondition', 'Original lead inquiry is inconsistent');
+        }
+        if (originalInquiry?.attributionEnrichedAt ||
+            (!hasMergedHistory && lead.attributionEnrichedAt)) {
           return { alreadyEnriched: true, canonicalLeadId };
+        }
+        if (hasMergedHistory && !originalInquirySnap.exists) {
+          // Do not recreate an ambiguous historical submission from the
+          // canonical summary, which may describe a different enquiry.
+          throw new HttpsError('failed-precondition', 'Original lead inquiry is unavailable');
         }
         assertRecent(lead.createdAt, 'Lead creation timestamp is unavailable');
 
-        tx.set(
-          targetRef,
-          {
-            acquisitionChannel: acquisition.channel,
-            acquisitionSource: acquisition.source,
-            landingPage: attribution.landingPage,
-            conversionPage: attribution.conversionPage,
-            attribution,
-            attributionEnrichedAt: admin.firestore.FieldValue.serverTimestamp(),
-            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-          },
-          { merge: true },
-        );
-        tx.set(
-          targetRef.collection('inquiries').doc(leadId),
-          {
-            sourceLeadId: leadId,
-            landingPage: attribution.landingPage,
-            conversionPage: attribution.conversionPage,
-            acquisitionChannel: acquisition.channel,
-            acquisitionSource: acquisition.source,
-            attribution,
-            attributionEnrichedAt: admin.firestore.FieldValue.serverTimestamp(),
-          },
-          { merge: true },
-        );
+        const timestampMillis = (value: unknown): number =>
+          value instanceof admin.firestore.Timestamp ? value.toMillis() : 0;
+        const inquiryMs = timestampMillis(originalInquiry?.receivedAt) ||
+          timestampMillis(originalInquiry?.requestedAt) ||
+          timestampMillis(originalInquiry?.originalCreatedAt) ||
+          (!hasMergedHistory ? (timestampMillis(lead.receivedAt) ||
+            timestampMillis(lead.requestedAt) || timestampMillis(lead.createdAt)) : 0);
+        const ownsFirst = !hasMergedHistory ||
+          (inquiryMs > 0 && inquiryMs === timestampMillis(lead.firstInquiryAt));
+        const ownsLatest = hasMergedHistory && inquiryMs > 0 &&
+          inquiryMs === timestampMillis(lead.lastInquiryAt);
+        const fields = {
+          acquisitionChannel: acquisition.channel,
+          acquisitionSource: acquisition.source,
+          landingPage: attribution.landingPage,
+          conversionPage: attribution.conversionPage,
+          attribution,
+          attributionEnrichedAt: admin.firestore.FieldValue.serverTimestamp(),
+        };
+        const canonicalPatch: Record<string, unknown> = {
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        };
+        if (ownsFirst) Object.assign(canonicalPatch, fields);
+        if (ownsLatest) {
+          canonicalPatch.lastInquiryLandingPage = attribution.landingPage;
+          canonicalPatch.lastInquiryConversionPage = attribution.conversionPage;
+          canonicalPatch.lastInquiryAcquisitionChannel = acquisition.channel;
+          canonicalPatch.lastInquiryAcquisitionSource = acquisition.source;
+        }
+        // Replace the attribution map as a whole when projecting this
+        // observation, rather than retaining nested keys from another one.
+        tx.update(targetRef, canonicalPatch);
+        tx.set(originalInquiryRef, { sourceLeadId: leadId, ...fields },
+          { mergeFields: ['sourceLeadId', ...Object.keys(fields)] });
 
         return {
           alreadyEnriched: false,
