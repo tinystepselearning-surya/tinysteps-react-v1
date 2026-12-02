@@ -88,6 +88,10 @@ jobs:
               src/pages/admin/FutureDemoMilestonesCard.tsx|\
               src/pages/admin/LeadAdminToolsMenu.tsx|\
               src/pages/admin/LeadSourceAnalysis.tsx|\
+              docs/seo/lead-growth/LG03_AGGREGATE_BASELINE_EXPORT.md|\
+              src/pages/admin/ProspectiveAcquisitionSummary.tsx|\
+              src/lib/acquisitionReportingContract.ts|\
+              src/tests/lib/acquisitionReportingContract.spec.ts|\
               src/pages/admin/sourcePaymentEvidence.ts|\
               src/pages/admin/sourcePaymentEvidence.spec.ts|\
               src/pages/admin/LeadsInquiriesWorkspaceV2.tsx|\
@@ -139,6 +143,7 @@ jobs:
           src/pages/admin/futureDemoMilestones.spec.ts
           src/tests/pages/admin/leadFunnelEnrollmentDate.spec.ts
           src/tests/lib/publicLeadForm.spec.ts
+          src/tests/lib/acquisitionReportingContract.spec.ts
           src/tests/seo/groupClassesCommercialPages.spec.ts
       - name: Install locked Cloud Functions dependencies
         run: npm ci --prefix functions --no-audit --no-fund

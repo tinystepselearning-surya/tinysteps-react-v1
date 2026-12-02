@@ -18,3 +18,7 @@ Future demo evidence already exists on main (ADM-02), disabled until actual rele
 ## Acceptance
 
 Reuse existing ARG-2 gate, existing acquisitionReportingContract tests and isolated UI review. Three additional tests cover minimized export, closed IST dates, invalid/future timestamps and count conservation. Actual tests and browser acceptance pending; no merge or deploy. No actual live snapshot or baseline numbers. PR #972 retains separate attribution review/release gates. Next independent commercial pilot can proceed based on #853 and #926 after checking their current evidence, without waiting for a new CRM.
+
+## Exact scope gate correction
+
+CI run 46985872371 on d9c4b7e failed at the pre-test scope check (first rejected file: this document); no runtime failure was established. The existing admissions release allowlist did not include the four reviewed report/export files. Add exactly those four paths, retain all other restrictions and steps, and include the existing validator/export test file in the integrated regression command. No new workflow, broad wildcard or bypass. Fresh CI required; do not treat this as a passed result.
