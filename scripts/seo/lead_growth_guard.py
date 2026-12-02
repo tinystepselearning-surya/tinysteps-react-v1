@@ -7,6 +7,7 @@ import argparse
 import csv
 import io
 import json
+import math
 from datetime import date, timedelta
 from zipfile import ZipFile
 
@@ -16,6 +17,11 @@ PROTECTED = ('/', '/free-letter-tracing-game-for-kids', '/phonics', '/speaking',
              '/spoken-english-classes-for-kids-online', '/online-english-classes-for-kids',
              '/pricing', '/best-online-phonics-classes-for-kids-in-india', '/phonics-fees-india')
 DAYS = 28
+# Existing C4 observation set, not a new keyword ownership registry.
+C4_OWNERS = ('/phonics', '/best-online-phonics-classes-for-kids-in-india',
+             '/online-english-classes-hyderabad', '/pricing', '/speaking', '/grammar')
+C4_MIN_IMPRESSIONS = 200
+C4_CTR_REFERENCE = 0.04  # Existing internal triage heuristic, not a forecast.
 
 
 def _rows(z, name, required):
@@ -63,7 +69,8 @@ def read_export(path, kind):
     if len(d) != len(daily):
         raise ValueError('Duplicate normalised chart dates')
     p = _index(pages, 'Top pages', _counts)
-    return {'filters': f, 'daily': d, 'pages': p}
+    return {'filters': f, 'daily': d, 'pages': p,
+            'page_positions': {row['Top pages']: row.get('Position') for row in pages}}
 
 
 def _window(export, start):
@@ -115,6 +122,71 @@ def evaluate(baseline, candidate, baseline_start, candidate_start, *, kind, prop
                             'No observed decline does not establish ranking, technical, privacy, performance or CRM safety.']}
 
 
+def _page_metrics(export, path):
+    url = ORIGIN + path
+    counts = export['pages'].get(url)
+    if counts is None:
+        return None
+    clicks, impressions = counts
+    raw_position = export.get('page_positions', {}).get(url)
+    position = None
+    if impressions and raw_position not in (None, '', '-'):
+        position = float(raw_position)
+        if not math.isfinite(position) or position < 1:
+            raise ValueError('Invalid commercial page average position')
+    return {'clicks': clicks, 'impressions': impressions,
+            'ctr': clicks / impressions if impressions else None,
+            'average_position': position}
+
+
+def commercial_opportunities(baseline, candidate, baseline_start, candidate_start, *, kind, property_scope):
+    # Reuse preservation validation; never slice an unsliceable Pages.csv.
+    guard = evaluate(baseline, candidate, baseline_start, candidate_start,
+                     kind=kind, property_scope=property_scope)
+    if kind != 'web':
+        raise ValueError('Commercial triage requires Web search, not generative AI')
+    rows = []
+    for path in C4_OWNERS:
+        before = _page_metrics(baseline, path) if guard['page_windows_exact'] else None
+        after = _page_metrics(candidate, path) if guard['page_windows_exact'] else None
+        signals = []
+        gap = None
+        if before is None or after is None:
+            signals.append('UNOBSERVED')
+        else:
+            if after['clicks'] < before['clicks'] or after['impressions'] < before['impressions']:
+                signals.append('VISIBILITY_DECLINE_REVIEW')
+            if after['impressions'] < C4_MIN_IMPRESSIONS:
+                signals.append('INSUFFICIENT_PAGE_IMPRESSIONS')
+            elif after['average_position'] is None:
+                signals.append('POSITION_UNAVAILABLE')
+            else:
+                if after['ctr'] < C4_CTR_REFERENCE and after['average_position'] <= 10:
+                    signals.append('CTR_REVIEW')
+                    gap = after['impressions'] * C4_CTR_REFERENCE - after['clicks']
+                if 10 < after['average_position'] <= 20:
+                    signals.append('STRIKING_DISTANCE_PAGE_REVIEW')
+            if before['average_position'] is not None and after['average_position'] is not None:
+                if after['average_position'] > before['average_position']:
+                    signals.append('POSITION_DETERIORATION_REVIEW')
+        rows.append({'path': path, 'baseline': before, 'candidate': after,
+                     'signals': signals, 'heuristic_click_gap': gap})
+    rows.sort(key=lambda row: (row['heuristic_click_gap'] is None,
+                               -(row['heuristic_click_gap'] or 0), row['path']))
+    return {'status': 'DESCRIPTIVE_PAGE_TRIAGE_ONLY', 'preservation_guard': guard,
+            'commercial_pages': rows, 'ctr_reference': C4_CTR_REFERENCE,
+            'minimum_page_impressions': C4_MIN_IMPRESSIONS,
+            'keyword_opportunities': None, 'commercial_engagement': None,
+            'qualified_lead_outcomes': None, 'release_approval': False,
+            'limitations': [
+                'The 4% reference is the existing C4 triage heuristic, not an expected CTR or incremental click forecast.',
+                'Average page position is not a keyword rank; confirm query families against C2 ownership.',
+                'Review signals do not establish C4 READY, causality, or a reason to change metadata.',
+                'Require fresh post-release evidence, query-family coverage, SERP review and qualified lead evidence under C4.',
+                'Search Console clicks do not establish commercial engagement or enquiries.',
+            ]}
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--baseline', required=True)
@@ -123,11 +195,14 @@ def main():
     p.add_argument('--candidate-start', type=date.fromisoformat, required=True)
     p.add_argument('--kind', choices=('web', 'generative-ai'), required=True)
     p.add_argument('--scope', choices=('domain-property', 'main-host-filtered'), required=True)
+    p.add_argument('--commercial-opportunities', action='store_true')
     args = p.parse_args()
-    report = evaluate(read_export(args.baseline, args.kind), read_export(args.candidate, args.kind),
+    evaluator = commercial_opportunities if args.commercial_opportunities else evaluate
+    report = evaluator(read_export(args.baseline, args.kind), read_export(args.candidate, args.kind),
                       args.baseline_start, args.candidate_start, kind=args.kind, property_scope=args.scope)
     print(json.dumps(report, indent=2))
-    return 0 if report['status'] == 'NO_OBSERVED_DECLINE' else 2
+    status = report['preservation_guard']['status'] if args.commercial_opportunities else report['status']
+    return 0 if status == 'NO_OBSERVED_DECLINE' else 2
 
 
 if __name__ == '__main__':
