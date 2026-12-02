@@ -2,6 +2,7 @@
 import * as admin from 'firebase-admin';
 import { afterEach, describe, expect, it } from 'vitest';
 import { enrichPublicLeadAttribution } from '../src/enrichPublicLeadAttribution';
+import { buildWebsiteLeadIdentityKey, onWebsiteLeadIdentityWrite } from '../src/websiteLeadDeduplication';
 import { classifyLeadAcquisition, type AcquisitionInput } from '../../src/lib/leadAcquisition';
 import { FIRST_PARTY_ACQUISITION_PRECEDENCE_CASES } from '../../src/tests/fixtures/firstPartyAcquisitionPrecedence';
 
@@ -12,6 +13,8 @@ if (!process.env.FIRESTORE_EMULATOR_HOST || !project.startsWith('demo-')) {
 
 const db = admin.firestore();
 const leadIds = new Set<string>();
+const redirectIds = new Set<string>();
+const identityKeys = new Set<string>();
 
 async function seedWebsiteEnquiry(id: string, programInterest: string) {
   const ref = db.collection('leads').doc(id);
@@ -51,6 +54,10 @@ afterEach(async () => {
     await db.recursiveDelete(db.collection('leads').doc(leadId));
   }
   leadIds.clear();
+  for (const id of redirectIds) await db.collection('leadMergeRedirects').doc(id).delete();
+  redirectIds.clear();
+  for (const key of identityKeys) await db.collection('leadIdentityIndex').doc(key).delete();
+  identityKeys.clear();
 });
 
 describe('Reading/Grammar search-to-enquiry server enrichment (demo Firestore emulator)', () => {
@@ -144,5 +151,111 @@ describe('LG-02C1 persisted first-party source classification parity', () => {
     expect((await ref.collection('inquiries').doc(id).get()).data()).toMatchObject({
       acquisitionChannel: client.channel, acquisitionSource: client.source,
     });
+  });
+});
+
+async function createMergePair(earlierDuplicate: boolean) {
+  const canonicalId = db.collection('leads').doc().id;
+  const duplicateId = db.collection('leads').doc().id;
+  const phone = '0000000000';
+  const childName = 'Synthetic ' + canonicalId;
+  const identityKey = buildWebsiteLeadIdentityKey(phone, childName);
+  if (!identityKey) throw new Error('Synthetic identity invalid');
+  identityKeys.add(identityKey);
+  redirectIds.add(duplicateId);
+  const now = Date.now();
+  const canonical = await seedWebsiteEnquiry(canonicalId, 'Reading');
+  const duplicate = await seedWebsiteEnquiry(duplicateId, 'Reading');
+  for (const [ref, offset] of [
+    [canonical, earlierDuplicate ? -1000 : -2000],
+    [duplicate, earlierDuplicate ? -2000 : -1000],
+  ] as const) {
+    const timestamp = admin.firestore.Timestamp.fromMillis(now + offset);
+    await ref.update({
+      childName, phoneNormalized: phone, primaryPhone: phone,
+      createdAt: timestamp, receivedAt: timestamp, requestedAt: timestamp, status: 'new',
+    });
+  }
+  const initialize = async (ref: FirebaseFirestore.DocumentReference) => {
+    const after = await ref.get();
+    await onWebsiteLeadIdentityWrite.run({
+      params: { leadId: ref.id },
+      data: { before: { exists: false, data: () => undefined }, after },
+    } as never);
+  };
+  await enrich(canonicalId, '/reading-classes-for-kids');
+  await initialize(canonical);
+  return {
+    canonical, duplicate, duplicateId,
+    merge: async () => {
+      await initialize(duplicate);
+      expect((await duplicate.get()).exists).toBe(false);
+      expect((await db.collection('leadMergeRedirects').doc(duplicateId).get()).data())
+        .toMatchObject({ canonicalLeadId: canonicalId, promoteFirstTouch: earlierDuplicate });
+      return canonical.collection('inquiries').doc(duplicateId);
+    },
+  };
+}
+
+describe('LG-02C2A merged inquiry enrichment replay protection', () => {
+  it.each([false, true])('preserves accepted redirected evidence on retry (first-touch promotion: %s)', async earlier => {
+    const pair = await createMergePair(earlier);
+    const inquiry = await pair.merge();
+    expect(await enrich(pair.duplicateId, '/grammar')).toMatchObject({
+      ok: true, redirected: true, alreadyEnriched: false,
+    });
+    const beforeLead = await pair.canonical.get();
+    const beforeInquiry = await inquiry.get();
+    expect(beforeInquiry.data()).toMatchObject({
+      sourceLeadId: pair.duplicateId, landingPage: '/grammar',
+    });
+    expect(beforeInquiry.data()?.attributionEnrichedAt).toBeInstanceOf(admin.firestore.Timestamp);
+    expect(beforeLead.data()?.landingPage).toBe(earlier ? '/grammar' : '/reading-classes-for-kids');
+
+    expect(await enrich(pair.duplicateId, '/speaking')).toMatchObject({
+      ok: true, redirected: true, alreadyEnriched: true,
+    });
+    expect((await pair.canonical.get()).data()).toEqual(beforeLead.data());
+    expect((await inquiry.get()).data()).toEqual(beforeInquiry.data());
+  });
+
+  it('recognizes a direct enrichment receipt migrated by real deduplication', async () => {
+    const pair = await createMergePair(false);
+    await enrich(pair.duplicateId, '/grammar');
+    const inquiry = await pair.merge();
+    const beforeLead = (await pair.canonical.get()).data();
+    const beforeInquiry = (await inquiry.get()).data();
+    expect(beforeInquiry?.attributionEnrichedAt).toBeInstanceOf(admin.firestore.Timestamp);
+    expect(beforeInquiry?.landingPage).toBe('/grammar');
+    expect(await enrich(pair.duplicateId, '/speaking')).toMatchObject({
+      ok: true, redirected: true, alreadyEnriched: true,
+    });
+    expect((await pair.canonical.get()).data()).toEqual(beforeLead);
+    expect((await inquiry.get()).data()).toEqual(beforeInquiry);
+  });
+
+  it('serializes concurrent enrichment attempts for one merged inquiry', async () => {
+    const pair = await createMergePair(false);
+    const inquiry = await pair.merge();
+    const results = await Promise.all([
+      enrich(pair.duplicateId, '/grammar'),
+      enrich(pair.duplicateId, '/speaking'),
+    ]);
+    expect(results.filter(result => result.alreadyEnriched === false)).toHaveLength(1);
+    expect(results.filter(result => result.alreadyEnriched === true)).toHaveLength(1);
+    const saved = (await inquiry.get()).data();
+    expect(saved?.landingPage).toBe(results[0].alreadyEnriched ? '/speaking' : '/grammar');
+    expect((await pair.canonical.get()).data()?.lastInquiryLandingPage).toBe(saved?.landingPage);
+    expect((await pair.canonical.get()).data()?.landingPage).toBe('/reading-classes-for-kids');
+  });
+
+  it('fails closed if redirect exists but its inquiry receipt is missing', async () => {
+    const pair = await createMergePair(false);
+    const inquiry = await pair.merge();
+    await inquiry.delete();
+    const before = (await pair.canonical.get()).data();
+    await expect(enrich(pair.duplicateId, '/grammar')).rejects.toThrow('Merged lead inquiry is unavailable');
+    expect((await pair.canonical.get()).data()).toEqual(before);
+    expect((await inquiry.get()).exists).toBe(false);
   });
 });

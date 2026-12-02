@@ -322,6 +322,18 @@ export const enrichPublicLeadAttribution = onCall<EnrichmentRequest>(
       }
 
       const interactionRef = targetRef.collection('inquiries').doc(leadId);
+      // The inquiry is the durable receipt for this particular submission.
+      // A canonical lead's enrichment marker may belong to a different inquiry.
+      // Read the receipt inside the transaction so concurrent retries and a
+      // receipt migrated by deduplication cannot overwrite accepted evidence.
+      const interactionSnap = await tx.get(interactionRef);
+      const interaction = interactionSnap.data();
+      if (!interactionSnap.exists || interaction?.sourceLeadId !== leadId) {
+        throw new HttpsError('failed-precondition', 'Merged lead inquiry is unavailable');
+      }
+      if (interaction.attributionEnrichedAt) {
+        return { alreadyEnriched: true, redirected: true, canonicalLeadId };
+      }
       tx.set(
         interactionRef,
         {
