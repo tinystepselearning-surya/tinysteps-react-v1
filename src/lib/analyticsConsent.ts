@@ -25,8 +25,8 @@ export function readAnalyticsPreference(
 }
 
 /**
- * Explicit choice only. The web collector requires a persisted grant before
- * collecting; a failed write must never imply permission.
+ * Explicit choices only. A failed write must never imply an affirmative grant.
+ * Automatic measurement is represented separately below.
  */
 export function persistAnalyticsChoice(
   storage: PreferenceStorage | null | undefined,
@@ -53,4 +53,26 @@ export function analyticsConsentSignals(preference: AnalyticsPreference) {
     ad_user_data: 'denied',
     ad_personalization: 'denied',
   } as const;
+}
+
+// Automatic measurement is not an affirmative user choice. Keep it distinct
+// from a stored grant; Google Consent Mode handles measurement without storage.
+export type AnalyticsMeasurementPreference = AnalyticsPreference | 'automatic';
+
+export function readAnalyticsMeasurementPreference(
+  storage?: Pick<Storage, 'getItem'> | null,
+  globalPrivacyControl = false,
+): AnalyticsMeasurementPreference {
+  if (globalPrivacyControl) return 'denied';
+  if (!storage) return 'undecided';
+  try {
+    const value = storage.getItem(ANALYTICS_PREFERENCE_KEY);
+    return value === null ? 'automatic' : decodeAnalyticsPreference(value);
+  } catch {
+    return 'undecided';
+  }
+}
+
+export function isAnalyticsMeasurementEligible(preference: AnalyticsMeasurementPreference): boolean {
+  return preference === 'automatic' || preference === 'granted';
 }

@@ -73,7 +73,7 @@ describe('Microsoft Clarity route policy', () => {
     expect(analyticsSource).not.toMatch(/clarity\.ms\/tag\//);
     expect(analyticsSource).not.toMatch(/\bloadClarity\s*\(/);
     expect(analyticsSource).toContain("script.async = true");
-    expect(analyticsSource).toContain('requestIdleCallback');
+    expect(analyticsSource).toContain('loadScript();');
     expect(analyticsSource).toContain('isPublicAnalyticsPath');
     expect(analyticsSource).not.toContain('clarity("set"');
   });

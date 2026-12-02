@@ -21,6 +21,7 @@ describe('web analytics privacy', () => {
     vi.stubGlobal('location', new URL('https://tinystepslearning.com/parent/profile'));
     const { syncAnalyticsRoute } = await import('../../lib/analytics');
     syncAnalyticsRoute('/parent/profile');
+    document.getElementById('ga4-script')?.remove();
     vi.clearAllTimers();
     vi.useRealTimers();
     vi.unstubAllEnvs();
@@ -191,51 +192,73 @@ describe('web analytics privacy', () => {
     trackEvent('generate_lead', { value: 1 });
     expect(gtag).not.toHaveBeenCalled();
   });
-  it('defaults off and never configures or loads Google or Clarity before opt-in', async () => {
+  it('starts immediately without a stored choice using standard Consent Mode, never an implicit grant', async () => {
     window.localStorage.removeItem('ts.analytics.preference.v1');
-    const { initAnalytics, trackPageView, trackEvent, setAnalyticsPreference } = await import('../../lib/analytics');
-    initAnalytics();
+    const { trackPageView } = await import('../../lib/analytics');
     trackPageView('/pricing');
-    trackEvent('generate_lead', { value: 1 });
-    window.dispatchEvent(new Event('click'));
-    vi.runAllTimers();
-    expect(gtag).not.toHaveBeenCalled();
-    expect(document.getElementById('ga4-script')).toBeNull();
-    expect(document.getElementById('clarity-script')).toBeNull();
-    expect(setAnalyticsPreference('denied')).toBe(true);
-    expect(gtag).not.toHaveBeenCalled();
-  });
-
-  it('grants analytics explicitly, sends one current view and cancels delayed load on withdrawal', async () => {
-    window.localStorage.removeItem('ts.analytics.preference.v1');
-    const { setAnalyticsPreference, trackPageView, trackEvent } = await import('../../lib/analytics');
-    expect(setAnalyticsPreference('granted')).toBe(true);
-    trackPageView('/pricing');
-    expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(1);
     expect(gtag).toHaveBeenCalledWith('consent', 'default', {
       analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
     });
-    window.dispatchEvent(new Event('click'));
+    expect(gtag.mock.calls.filter(([command, type]) => command === 'consent' && type === 'default')).toHaveLength(1);
+    expect(gtag.mock.calls.some(([command, type]) => command === 'consent' && type === 'update')).toBe(false);
+    expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(1);
+    expect(document.getElementById('ga4-script')).not.toBeNull();
+    expect(document.getElementById('clarity-script')).toBeNull();
+    expect(window.localStorage.getItem('ts.analytics.preference.v1')).toBeNull();
+  });
+
+  it('honours a previously declined choice before loading any tag', async () => {
+    window.localStorage.setItem('ts.analytics.preference.v1', 'denied');
+    const { trackPageView, trackEvent } = await import('../../lib/analytics');
+    trackPageView('/pricing');
+    trackEvent('generate_lead', { value: 1 });
+    expect(gtag).not.toHaveBeenCalled();
+    expect(document.getElementById('ga4-script')).toBeNull();
+  });
+
+  it('honours Global Privacy Control even when a stored grant exists', async () => {
+    Object.defineProperty(navigator, 'globalPrivacyControl', { value: true, configurable: true });
+    try {
+      const { trackPageView, setAnalyticsPreference } = await import('../../lib/analytics');
+      trackPageView('/pricing');
+      expect(setAnalyticsPreference('granted')).toBe(false);
+      expect(gtag).not.toHaveBeenCalled();
+      expect(document.getElementById('ga4-script')).toBeNull();
+    } finally {
+      delete (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl;
+    }
+  });
+
+  it('stops collection on withdrawal and preserves the explicit choice', async () => {
+    const { setAnalyticsPreference, trackPageView, trackEvent } = await import('../../lib/analytics');
+    trackPageView('/pricing');
     expect(setAnalyticsPreference('denied')).toBe(true);
     trackEvent('generate_lead', { value: 1 });
-    vi.runAllTimers();
     expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(1);
-    expect(document.getElementById('ga4-script')).toBeNull();
-    expect(document.getElementById('clarity-script')).toBeNull();
+    expect(window.localStorage.getItem('ts.analytics.preference.v1')).toBe('denied');
     expect((window as unknown as Record<string, unknown>)['ga-disable-G-5RMQVF1HGD']).toBe(true);
   });
 
-  it('cancels delayed work when the router enters a private path without a marketing tracker', async () => {
+  it('disables collection when the router enters a private path without a marketing tracker', async () => {
     const { trackPageView, syncAnalyticsRoute } = await import('../../lib/analytics');
     trackPageView('/pricing');
-    window.dispatchEvent(new Event('click'));
-    // The old location may still be visible while the router is navigating.
     syncAnalyticsRoute('/teacher/dashboard');
     trackPageView('/pricing');
-    vi.runAllTimers();
-    expect(document.getElementById('ga4-script')).toBeNull();
+    expect((window as unknown as Record<string, unknown>)['ga-disable-G-5RMQVF1HGD']).toBe(true);
     expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(1);
   });
+
+  it('retains the consent default across a private route excursion', async () => {
+    window.localStorage.removeItem('ts.analytics.preference.v1');
+    const { trackPageView, syncAnalyticsRoute } = await import('../../lib/analytics');
+    trackPageView('/pricing');
+    syncAnalyticsRoute('/teacher/dashboard');
+    syncAnalyticsRoute('/pricing');
+    trackPageView('/pricing');
+    expect(gtag.mock.calls.some(([command, type]) => command === 'consent' && type === 'update')).toBe(false);
+    expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(2);
+  });
+
   it('discards owned pre-load events and config on withdrawal without replay', async () => {
     vi.stubGlobal('gtag', undefined);
     const { trackPageView, setAnalyticsPreference } = await import('../../lib/analytics');
