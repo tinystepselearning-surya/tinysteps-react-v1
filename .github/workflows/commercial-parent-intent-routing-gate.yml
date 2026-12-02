@@ -5,6 +5,9 @@ on:
     paths:
       - 'src/content/blog/shared/conversionFamilies.ts'
       - 'src/pages/PricingPage.tsx'
+      - 'src/lib/commercialC4CtrOptimization.ts'
+      - 'src/tests/seo/commercialC4CtrOptimization.spec.ts'
+      - 'docs/seo/commercial-growth/C4_CTR_OPTIMISATION_2026-09-11.md'
       - 'src/pages/parents/choosing-course.tsx'
       - 'src/pages/parents/speech-confidence.tsx'
       - 'src/tests/seo/commercialPricingReadingIntentPilot.spec.ts'
@@ -35,6 +38,8 @@ jobs:
           npx vitest run
           src/tests/seo/blogB11LeadAttribution.spec.ts
           src/tests/seo/commercialPricingReadingIntentPilot.spec.ts
+          src/tests/seo/commercialC4CtrOptimization.spec.ts
+          src/tests/seo/speakingNov2026ApprovedSnippet.spec.ts
           src/tests/seo/readingAuthorityConsolidation.spec.ts
           src/tests/seo/speakingEcosystemNavigation.spec.ts
           src/tests/seo/commercialC3OwnerPageAudit.spec.ts
