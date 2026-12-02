@@ -348,13 +348,29 @@ export const enrichPublicLeadAttribution = onCall<EnrichmentRequest>(
         { merge: true },
       );
 
+      // Merge-time promotion is a historical hint. New merges may have
+      // changed either chronological boundary since this redirect was created.
+      const timestampMillis = (value: unknown): number =>
+        value instanceof admin.firestore.Timestamp ? value.toMillis() : 0;
+      const inquiryMs = timestampMillis(interaction.receivedAt) ||
+        timestampMillis(interaction.requestedAt) || timestampMillis(interaction.originalCreatedAt);
+      const rootMs = timestampMillis(lead.receivedAt) ||
+        timestampMillis(lead.requestedAt) || timestampMillis(lead.createdAt);
+      const firstMs = timestampMillis(lead.firstInquiryAt) || rootMs;
+      const lastMs = timestampMillis(lead.lastInquiryAt) || rootMs;
+      const isCurrentLatest = inquiryMs > 0 && inquiryMs === lastMs;
+      promoteFirstTouch = promoteFirstTouch && inquiryMs > 0 && inquiryMs === firstMs;
+
       const canonicalPatch: Record<string, unknown> = {
-        lastInquiryLandingPage: attribution.landingPage,
-        lastInquiryConversionPage: attribution.conversionPage,
-        lastInquiryAcquisitionChannel: acquisition.channel,
-        lastInquiryAcquisitionSource: acquisition.source,
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       };
+
+      if (isCurrentLatest) {
+        canonicalPatch.lastInquiryLandingPage = attribution.landingPage;
+        canonicalPatch.lastInquiryConversionPage = attribution.conversionPage;
+        canonicalPatch.lastInquiryAcquisitionChannel = acquisition.channel;
+        canonicalPatch.lastInquiryAcquisitionSource = acquisition.source;
+      }
 
       if (promoteFirstTouch) {
         canonicalPatch.acquisitionChannel = acquisition.channel;

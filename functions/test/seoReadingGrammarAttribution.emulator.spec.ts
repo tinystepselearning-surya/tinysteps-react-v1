@@ -187,6 +187,20 @@ async function createMergePair(earlierDuplicate: boolean) {
   await initialize(canonical);
   return {
     canonical, duplicate, duplicateId,
+    append: async (offset: number, programInterest: string) => {
+      const id = db.collection('leads').doc().id;
+      redirectIds.add(id);
+      const ref = await seedWebsiteEnquiry(id, programInterest);
+      const timestamp = admin.firestore.Timestamp.fromMillis(now + offset);
+      await ref.update({
+        childName, phoneNormalized: phone, primaryPhone: phone,
+        createdAt: timestamp, receivedAt: timestamp, requestedAt: timestamp,
+        status: 'new', contactPreference: 'phone', contactPermission: true,
+      });
+      await initialize(ref);
+      expect((await ref.get()).exists).toBe(false);
+      return { id, timestamp, inquiry: canonical.collection('inquiries').doc(id) };
+    },
     merge: async () => {
       await initialize(duplicate);
       expect((await duplicate.get()).exists).toBe(false);
@@ -257,5 +271,67 @@ describe('LG-02C2A merged inquiry enrichment replay protection', () => {
     await expect(enrich(pair.duplicateId, '/grammar')).rejects.toThrow('Merged lead inquiry is unavailable');
     expect((await pair.canonical.get()).data()).toEqual(before);
     expect((await inquiry.get()).exists).toBe(false);
+  });
+});
+
+describe('LG-02C2B distinct-time enquiry boundaries', () => {
+  it('does not let a middle enquiry regress latest date, programme or contact request', async () => {
+    const pair = await createMergePair(false);
+    const rootBefore = (await pair.canonical.get()).data();
+    await pair.duplicate.update({
+      programInterest: 'Phonics', contactPreference: 'whatsapp', contactPermission: true,
+    });
+    await pair.merge();
+    await enrich(pair.duplicateId, '/phonics');
+    const latest = (await pair.canonical.get()).data();
+    const middle = await pair.append(-1500, 'Grammar');
+    await enrich(middle.id, '/grammar');
+    const after = (await pair.canonical.get()).data();
+    expect(after?.firstInquiryAt.toMillis()).toBe(rootBefore?.firstInquiryAt.toMillis());
+    expect(after?.lastInquiryAt.toMillis()).toBe(latest?.lastInquiryAt.toMillis());
+    expect(after?.receivedAt.toMillis()).toBe(rootBefore?.receivedAt.toMillis());
+    expect(after).toMatchObject({
+      inquiryCount: 3, programInterest: 'Phonics', contactPreference: 'whatsapp',
+      contactPermission: true, lastInquiryLandingPage: '/phonics',
+      landingPage: '/reading-classes-for-kids',
+    });
+    expect(after?.programInterests).toEqual(expect.arrayContaining(['Reading', 'Phonics', 'Grammar']));
+    expect((await middle.inquiry.get()).data()).toMatchObject({
+      sourceLeadId: middle.id, landingPage: '/grammar', programInterest: 'Grammar',
+    });
+  });
+
+  it('rejects stale first-touch promotion after a still-earlier enquiry merges', async () => {
+    const pair = await createMergePair(true);
+    await pair.merge(); // Earlier than canonical at merge time.
+    const earliest = await pair.append(-3000, 'Grammar');
+    await enrich(earliest.id, '/grammar');
+    const before = (await pair.canonical.get()).data();
+    expect(before?.landingPage).toBe('/grammar');
+    const delayed = await enrich(pair.duplicateId, '/phonics');
+    expect(delayed).toMatchObject({ ok: true, redirected: true, promoteFirstTouch: false });
+    const after = (await pair.canonical.get()).data();
+    expect(after?.firstInquiryAt.toMillis()).toBe(earliest.timestamp.toMillis());
+    expect(after?.lastInquiryAt.toMillis()).toBe(before?.lastInquiryAt.toMillis());
+    expect(after?.landingPage).toBe('/grammar');
+    expect(after?.lastInquiryLandingPage).toBe(before?.lastInquiryLandingPage);
+    expect((await pair.canonical.collection('inquiries').doc(pair.duplicateId).get()).data())
+      .toMatchObject({ landingPage: '/phonics' });
+  });
+
+  it('keeps an enriched latest enquiry when an older distinct redirect finishes afterward', async () => {
+    const pair = await createMergePair(false);
+    await pair.merge();
+    const newest = await pair.append(-500, 'Speaking');
+    await enrich(newest.id, '/speaking');
+    await enrich(pair.duplicateId, '/grammar');
+    const after = (await pair.canonical.get()).data();
+    expect(after?.lastInquiryAt.toMillis()).toBe(newest.timestamp.toMillis());
+    expect(after).toMatchObject({
+      inquiryCount: 3, programInterest: 'Speaking',
+      lastInquiryLandingPage: '/speaking', landingPage: '/reading-classes-for-kids',
+    });
+    expect((await pair.canonical.collection('inquiries').doc(pair.duplicateId).get()).data())
+      .toMatchObject({ landingPage: '/grammar' });
   });
 });
