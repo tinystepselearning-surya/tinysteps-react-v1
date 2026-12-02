@@ -19,6 +19,7 @@ export type FunnelProgram = 'phonics' | 'grammar' | 'speaking' | 'summer_camp' |
 type LeadAttribution = {
   landingPage: string;
   firstSeenAt: string;
+  sourceEvidence?: 'expired';
   referrer?: string;
   referrerDomain?: string;
   utmSource?: string;
@@ -170,7 +171,7 @@ function readLeadAttribution(): LeadAttribution | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as LeadAttribution | null;
     if (parsed && isExpiredFirstSeenAt(parsed.firstSeenAt)) {
-      const reset = { landingPage: window.location.pathname, firstSeenAt: new Date().toISOString() };
+      const reset: LeadAttribution = { landingPage: window.location.pathname, firstSeenAt: new Date().toISOString(), sourceEvidence: 'expired' };
       writeLeadAttribution(reset);
       return reset;
     }

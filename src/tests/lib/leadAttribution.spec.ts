@@ -366,6 +366,10 @@ describe('L1-04 bounded session acquisition evidence', () => {
     expect(next.landingPage).toBe('/book-demo');
     expect(next.gclid).toBeUndefined();
     expect(next.referrer).toBeUndefined();
+    expect(next.sourceEvidence).toBe('expired');
+    const form = getPublicLeadAttribution();
+    expect(form.acquisitionChannel).toBe('unknown');
+    expect(buildLeadAttributionEnrichment(form).sourceEvidence).toBe('expired');
     expect(window.sessionStorage.getItem('ts_public_lead_attribution_v2')).not.toContain('expired');
     window.sessionStorage.clear();
     window.history.replaceState({}, '', '/');

@@ -47,6 +47,7 @@ export type PublicLeadAttribution = {
   submittedFromPath?: string;
   submittedFromUrl?: string;
   firstSeenAt?: string;
+  sourceEvidence?: 'expired';
   referrer?: string;
   referrerDomain?: string;
   utm_source?: string;
@@ -67,6 +68,7 @@ export type PublicLeadAttributionEnrichment = {
   conversionPage: string;
   submittedFromUrl?: string;
   firstSeenAt?: string;
+  sourceEvidence?: 'expired';
   referrer?: string;
   referrerDomain?: string;
   utm_source?: string;
@@ -109,6 +111,7 @@ function deriveInterestFromConcern(mainConcern: MainConcernOption | ''): Interes
 export function getPublicLeadAttribution(): PublicLeadAttribution {
   const attribution = captureLeadAttribution();
   const acquisition = classifyLeadAcquisition({
+    sourceEvidence: attribution.sourceEvidence,
     referrer: attribution.referrer,
     referrerDomain: attribution.referrerDomain,
     utmSource: attribution.utmSource,
@@ -125,6 +128,7 @@ export function getPublicLeadAttribution(): PublicLeadAttribution {
     submittedFromPath: attribution.submittedFromPath,
     submittedFromUrl: attribution.submittedFromUrl,
     firstSeenAt: attribution.firstSeenAt,
+    ...(attribution.sourceEvidence === 'expired' ? { sourceEvidence: 'expired' as const } : {}),
     referrer: attribution.referrer,
     referrerDomain: attribution.referrerDomain,
     utm_source: attribution.utmSource,
@@ -149,6 +153,7 @@ export function buildLeadAttributionEnrichment(
     conversionPage: attribution.submittedFromPath || attribution.sourcePath || '/',
     submittedFromUrl: attribution.submittedFromUrl,
     firstSeenAt: attribution.firstSeenAt,
+    ...(attribution.sourceEvidence === 'expired' ? { sourceEvidence: 'expired' as const } : {}),
     referrer: attribution.referrer,
     referrerDomain: attribution.referrerDomain,
     utm_source: attribution.utm_source,

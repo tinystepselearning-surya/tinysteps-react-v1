@@ -12,6 +12,7 @@ export type LeadAttributionCapture = {
   submittedFromPath?: string;
   submittedFromUrl?: string;
   firstSeenAt?: string;
+  sourceEvidence?: 'expired';
   referrer?: string;
   referrerDomain?: string;
   utmSource?: string;
@@ -50,7 +51,7 @@ function readStoredAttribution(): LeadAttributionCapture | null {
     if (parsed && isExpiredFirstSeenAt(parsed.firstSeenAt)) {
       // Discard old campaign/referrer evidence. A long-lived SPA's document
       // referrer or current query may still be the original expired visit.
-      return { landingPage: resolveSubmittedFromPath(), firstSeenAt: new Date().toISOString() };
+      return { landingPage: resolveSubmittedFromPath(), firstSeenAt: new Date().toISOString(), sourceEvidence: 'expired' };
     }
     return parsed && typeof parsed === 'object' &&
       isLeadAttributionPath(parsed.landingPage) &&
@@ -112,6 +113,7 @@ export function captureLeadAttribution(): LeadAttributionCapture {
     // campaign fields below remain separate; arbitrary query data is not stored.
     submittedFromUrl: submittedFromPath,
     firstSeenAt: existing?.firstSeenAt || new Date().toISOString(),
+    sourceEvidence: existing?.sourceEvidence === 'expired' ? 'expired' : undefined,
     referrer: existing ? externalAttributionOrigin(existing.referrer, window.location.origin) : externalReferrer.referrer,
     referrerDomain: existing ? existing.referrerDomain : externalReferrer.referrerDomain,
     utmSource: existing ? existing.utmSource : sanitizeValue(params.get('utm_source'), 120),

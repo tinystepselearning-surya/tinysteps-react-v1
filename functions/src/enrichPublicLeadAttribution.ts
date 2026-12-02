@@ -13,6 +13,7 @@ type AttributionPayload = {
   conversionPage?: unknown;
   submittedFromUrl?: unknown;
   firstSeenAt?: unknown;
+  sourceEvidence?: unknown;
   referrer?: unknown;
   referrerDomain?: unknown;
   utm_source?: unknown;
@@ -46,6 +47,7 @@ type AcquisitionChannel =
   | 'youtube'
   | 'referral'
   | 'direct'
+  | 'unknown'
   | 'other';
 
 function sanitize(value: unknown, maxLength: number): string | undefined {
@@ -237,8 +239,9 @@ function classify(input: {
 }
 
 function sanitizeAttribution(raw: AttributionPayload | undefined) {
-  const referrer = safeReferrer(raw?.referrer);
-  const referrerDomain = referrer
+  const expired = raw?.sourceEvidence === 'expired';
+  const referrer = expired ? undefined : safeReferrer(raw?.referrer);
+  const referrerDomain = expired ? undefined : referrer
     ? safeReferrerDomain(deriveReferrerDomain(referrer))
     : raw?.referrer ? undefined : safeReferrerDomain(raw?.referrerDomain);
   const landingPage = sanitizePath(raw?.landingPage) || '/';
@@ -249,19 +252,20 @@ function sanitizeAttribution(raw: AttributionPayload | undefined) {
     conversionPage,
     submittedFromUrl: safeSubmittedPath(raw?.submittedFromUrl) || null,
     firstSeenAt: safeFirstSeen(raw?.firstSeenAt) || null,
+    ...(expired ? { sourceEvidence: 'expired' } : {}),
     referrer: referrer || null,
     referrerDomain: referrerDomain || null,
-    utm_source: safeCampaign(raw?.utm_source, 120) || null,
-    utm_medium: safeCampaign(raw?.utm_medium, 120) || null,
-    utm_campaign: safeCampaign(raw?.utm_campaign, 160) || null,
-    utm_content: safeCampaign(raw?.utm_content, 160) || null,
-    utm_term: safeCampaign(raw?.utm_term, 160) || null,
-    gclid: safeClickId(raw?.gclid) || null,
-    fbclid: safeClickId(raw?.fbclid) || null,
-    msclkid: safeClickId(raw?.msclkid) || null,
+    utm_source: expired ? null : safeCampaign(raw?.utm_source, 120) || null,
+    utm_medium: expired ? null : safeCampaign(raw?.utm_medium, 120) || null,
+    utm_campaign: expired ? null : safeCampaign(raw?.utm_campaign, 160) || null,
+    utm_content: expired ? null : safeCampaign(raw?.utm_content, 160) || null,
+    utm_term: expired ? null : safeCampaign(raw?.utm_term, 160) || null,
+    gclid: expired ? null : safeClickId(raw?.gclid) || null,
+    fbclid: expired ? null : safeClickId(raw?.fbclid) || null,
+    msclkid: expired ? null : safeClickId(raw?.msclkid) || null,
   };
 
-  const acquisition = classify({
+  const acquisition = expired ? { channel: 'unknown' as const, source: 'unknown' } : classify({
     referrerDomain: referrerDomain || undefined,
     utmSource: attribution.utm_source || undefined,
     utmMedium: attribution.utm_medium || undefined,

@@ -511,3 +511,16 @@ describe('L1-05 explicit chronological receipt ownership', () => {
     expect((await first.inquiry.get()).data()).toMatchObject({ landingPage: '/speaking' });
   });
 });
+
+it('CR-02 expired observations are unknown even if a stale campaign is supplied', async () => {
+  const id = db.collection('leads').doc().id;
+  const ref = await seedWebsiteEnquiry(id, 'Reading');
+  await enrichPublicLeadAttribution.run({data:{leadId:id, attribution:{
+    landingPage:'/book-demo', conversionPage:'/book-demo', sourceEvidence:'expired', gclid:'stale',
+    referrer:'https://google.com', utm_source:'google',
+  }}} as never);
+  expect((await ref.get()).data()).toMatchObject({
+    acquisitionChannel:'unknown', acquisitionSource:'unknown',
+    attribution:{sourceEvidence:'expired',gclid:null,referrer:null,utm_source:null},
+  });
+});

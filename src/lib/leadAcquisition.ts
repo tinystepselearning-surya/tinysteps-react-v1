@@ -14,9 +14,11 @@ export type AcquisitionChannel =
   | 'youtube'
   | 'referral'
   | 'direct'
+  | 'unknown'
   | 'other';
 
 export type AcquisitionInput = {
+  sourceEvidence?: 'expired';
   referrer?: string;
   referrerDomain?: string;
   utmSource?: string;
@@ -58,6 +60,7 @@ export function deriveReferrerDomain(referrer?: string): string | undefined {
 }
 
 export function classifyLeadAcquisition(input: AcquisitionInput): AcquisitionClassification {
+  if (input.sourceEvidence === 'expired') return { channel: 'unknown', source: 'unknown', label: 'Source unavailable' };
   const utmSource = normalize(input.utmSource);
   const utmMedium = normalize(input.utmMedium);
   const referrerDomain = normalize(input.referrerDomain || deriveReferrerDomain(input.referrer));
@@ -196,6 +199,7 @@ const ACQUISITION_CHANNELS = new Set<AcquisitionChannel>([
   'youtube',
   'referral',
   'direct',
+  'unknown',
   'other',
 ]);
 
@@ -266,6 +270,8 @@ export function acquisitionChannelLabel(channel: string | null | undefined): str
       return 'YouTube';
     case 'referral':
       return 'Referral';
+    case 'unknown':
+      return 'Source unavailable';
     case 'direct':
       return 'Direct / unknown';
     case 'other':
