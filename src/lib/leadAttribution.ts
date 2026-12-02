@@ -1,6 +1,7 @@
 import { deriveReferrerDomain } from './leadAcquisition';
 import { isLeadAttributionPath } from './leadAttributionPathPolicy';
 import { externalAttributionOrigin } from './leadAttributionMinimization';
+import { isUsableFirstSeenAt } from './leadAttributionLifetime';
 import { isPublicAnalyticsPath } from './publicAnalyticsPathPolicy.js';
 
 const LANDING_PAGE_SESSION_KEY = 'ts_landing_page_v1';
@@ -48,7 +49,7 @@ function readStoredAttribution(): LeadAttributionCapture | null {
     const parsed = JSON.parse(raw) as LeadAttributionCapture;
     return parsed && typeof parsed === 'object' &&
       isLeadAttributionPath(parsed.landingPage) &&
-      typeof parsed.firstSeenAt === 'string' && Number.isFinite(Date.parse(parsed.firstSeenAt))
+      isUsableFirstSeenAt(parsed.firstSeenAt)
       ? parsed : null;
   } catch {
     return null;
@@ -65,17 +66,6 @@ function writeStoredAttribution(value: LeadAttributionCapture) {
     }
   } catch {
     // Browsers can disable storage. Attribution must never block lead submission.
-  }
-}
-
-function resolveLegacyLandingPage(currentPath: string): string {
-  if (typeof window === 'undefined') return currentPath;
-
-  try {
-    const legacyPath = sanitizeValue(window.sessionStorage.getItem(LANDING_PAGE_SESSION_KEY), 200);
-    return legacyPath && isLeadAttributionPath(legacyPath) ? legacyPath : currentPath;
-  } catch {
-    return currentPath;
   }
 }
 
@@ -109,7 +99,9 @@ export function captureLeadAttribution(): LeadAttributionCapture {
   const externalReferrer = resolveExternalReferrer();
 
   const next: LeadAttributionCapture = compactObject({
-    landingPage: existing?.landingPage || resolveLegacyLandingPage(submittedFromPath),
+    // A path-only compatibility mirror is not a timestamped acquisition
+    // observation. Never combine it with the current visit's campaign evidence.
+    landingPage: existing?.landingPage || submittedFromPath,
     submittedFromPath,
     // Keep the legacy field name, but only the operational path. Explicit
     // campaign fields below remain separate; arbitrary query data is not stored.

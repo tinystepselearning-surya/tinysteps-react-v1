@@ -1,6 +1,7 @@
 import { trackEvent } from './analytics';
 import { isLeadAttributionPath } from './leadAttributionPathPolicy';
 import { externalAttributionOrigin } from './leadAttributionMinimization';
+import { isUsableFirstSeenAt } from './leadAttributionLifetime';
 
 export type PageCluster =
   | 'authority'
@@ -170,7 +171,7 @@ function readLeadAttribution(): LeadAttribution | null {
     const parsed = JSON.parse(raw) as LeadAttribution | null;
     if (!parsed || typeof parsed !== 'object' ||
         !isLeadAttributionPath(parsed.landingPage) ||
-        typeof parsed.firstSeenAt !== 'string' || !Number.isFinite(Date.parse(parsed.firstSeenAt))) {
+        !isUsableFirstSeenAt(parsed.firstSeenAt)) {
       return null;
     }
     const referrer = externalAttributionOrigin(parsed.referrer, window.location.origin);

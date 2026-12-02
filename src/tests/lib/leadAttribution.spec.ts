@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { captureLeadAttribution } from '../../lib/leadAttribution';
 import { isLeadAttributionPath } from '../../lib/leadAttributionPathPolicy';
+import { isUsableFirstSeenAt } from '../../lib/leadAttributionLifetime';
 import { buildLeadAttributionEnrichment, buildPublicLeadPayload, getPublicLeadAttribution } from '../../lib/publicLeadForm';
 
 describe('leadAttribution helper', () => {
@@ -295,5 +296,59 @@ describe('LG-02B2A session URL minimisation', () => {
     expect(captureLeadAttribution()).toMatchObject({
       referrer: 'https://www.google.co.in', referrerDomain: 'google.co.in',
     });
+  });
+});
+
+describe('LG-02B2B coherent session lifetime and compatibility mirror', () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    window.history.replaceState({}, '', '/grammar?utm_source=bing&utm_medium=organic');
+    Object.defineProperty(document, 'referrer', { configurable: true, value: '' });
+  });
+
+  it('never treats an orphaned legacy landing key as a full first-touch observation', () => {
+    window.sessionStorage.setItem('ts_landing_page_v1', '/phonics');
+    const next = captureLeadAttribution();
+    expect(next).toMatchObject({
+      landingPage: '/grammar', utmSource: 'bing', utmMedium: 'organic',
+    });
+    expect(window.sessionStorage.getItem('ts_landing_page_v1')).toBe('/grammar');
+  });
+
+  it.each(['2099-01-01T00:00:00.000Z', '2026-11-01', '1', 'invalid'])(
+    'rejects invalid observation and does not reconstruct it from the mirror: %s', firstSeenAt => {
+      window.sessionStorage.setItem('ts_landing_page_v1', '/phonics');
+      window.sessionStorage.setItem('ts_public_lead_attribution_v2', JSON.stringify({
+        landingPage: '/phonics', firstSeenAt, gclid: 'invalid-observation',
+      }));
+      const next = captureLeadAttribution();
+      expect(next).toMatchObject({
+        landingPage: '/grammar', utmSource: 'bing', utmMedium: 'organic',
+      });
+      expect(next.gclid).toBeUndefined();
+      expect(next.firstSeenAt).not.toBe(firstSeenAt);
+    },
+  );
+
+  it('prefers a complete valid observation over an inconsistent legacy mirror', () => {
+    const firstSeenAt = '2026-11-01T00:00:00.000Z';
+    window.sessionStorage.setItem('ts_landing_page_v1', '/speaking');
+    window.sessionStorage.setItem('ts_public_lead_attribution_v2', JSON.stringify({
+      landingPage: '/phonics', firstSeenAt, utmSource: 'google',
+    }));
+    expect(captureLeadAttribution()).toMatchObject({
+      landingPage: '/phonics', firstSeenAt, utmSource: 'google',
+    });
+    expect(window.sessionStorage.getItem('ts_landing_page_v1')).toBe('/phonics');
+  });
+
+  it('validates exact generated UTC timestamp and rejects future time relative to an explicit clock', () => {
+    const now = Date.parse('2026-12-03T00:00:00.000Z');
+    expect(isUsableFirstSeenAt('2026-12-03T00:00:00.000Z', now)).toBe(true);
+    expect(isUsableFirstSeenAt('2026-12-02T23:59:59.999Z', now)).toBe(true);
+    expect(isUsableFirstSeenAt('2026-12-03T00:00:00.001Z', now)).toBe(false);
+    expect(isUsableFirstSeenAt('2026-12-03', now)).toBe(false);
+    expect(isUsableFirstSeenAt(null, now)).toBe(false);
+    expect(isUsableFirstSeenAt('2026-12-03T00:00:00.000Z', NaN)).toBe(false);
   });
 });

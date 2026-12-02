@@ -240,3 +240,39 @@ describe('LG-02B2A legacy URL minimisation', () => {
     expect(captureLeadAttribution()?.gclid).toBeUndefined();
   });
 });
+
+describe('LG-02B2B legacy observation lifetime integrity', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.history.replaceState({}, '', '/grammar?utm_source=bing&utm_medium=organic');
+    Object.defineProperty(document, 'referrer', { configurable: true, value: '' });
+  });
+  afterEach(() => {
+    window.localStorage.clear();
+    window.history.replaceState({}, '', '/');
+  });
+
+  it.each(['2099-01-01T00:00:00.000Z', '2026-11-01', '1', 'invalid'])(
+    'does not reuse a noncanonical or future first-touch timestamp: %s', firstSeenAt => {
+      window.localStorage.setItem('ts_lead_attribution_v1', JSON.stringify({
+        landingPage: '/phonics', firstSeenAt, gclid: 'invalid-observation',
+      }));
+      const next = captureLeadAttribution();
+      expect(next).toMatchObject({
+        landingPage: '/grammar', utmSource: 'bing', utmMedium: 'organic',
+      });
+      expect(next?.gclid).toBeUndefined();
+      expect(next?.firstSeenAt).not.toBe(firstSeenAt);
+    },
+  );
+
+  it('does not renew a valid first-touch timestamp on a subsequent visit', () => {
+    const original = '2026-11-01T00:00:00.000Z';
+    window.localStorage.setItem('ts_lead_attribution_v1', JSON.stringify({
+      landingPage: '/phonics', firstSeenAt: original, utmSource: 'google',
+    }));
+    expect(captureLeadAttribution()).toMatchObject({
+      landingPage: '/phonics', firstSeenAt: original, utmSource: 'google',
+    });
+  });
+});
