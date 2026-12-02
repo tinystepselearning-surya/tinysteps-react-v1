@@ -260,8 +260,9 @@ describe('LG-02B2A session URL minimisation', () => {
   });
 
   it('redacts an old session URL while retaining valid first-touch fields', () => {
+    const recent = new Date(Date.now() - 86400000).toISOString();
     window.sessionStorage.setItem('ts_public_lead_attribution_v2', JSON.stringify({
-      landingPage: '/reading-classes-for-kids', firstSeenAt: '2026-11-01T00:00:00.000Z',
+      landingPage: '/reading-classes-for-kids', firstSeenAt: recent,
       referrer: 'https://www.google.com/search?q=synthetic-private', referrerDomain: 'google.com',
       submittedFromUrl: '/reading-classes-for-kids?token=synthetic-secret',
       utmSource: 'google', utmMedium: 'cpc', gclid: 'first-click',
@@ -269,7 +270,7 @@ describe('LG-02B2A session URL minimisation', () => {
     window.history.replaceState({}, '', '/book-demo?gclid=later');
     const a = getPublicLeadAttribution();
     expect(a).toMatchObject({
-      landingPage: '/reading-classes-for-kids', firstSeenAt: '2026-11-01T00:00:00.000Z',
+      landingPage: '/reading-classes-for-kids', firstSeenAt: recent,
       referrer: 'https://www.google.com', submittedFromUrl: '/book-demo',
       gclid: 'first-click', acquisitionChannel: 'google_ads',
     });
@@ -331,7 +332,7 @@ describe('LG-02B2B coherent session lifetime and compatibility mirror', () => {
   );
 
   it('prefers a complete valid observation over an inconsistent legacy mirror', () => {
-    const firstSeenAt = '2026-11-01T00:00:00.000Z';
+    const firstSeenAt = new Date(Date.now() - 86400000).toISOString();
     window.sessionStorage.setItem('ts_landing_page_v1', '/speaking');
     window.sessionStorage.setItem('ts_public_lead_attribution_v2', JSON.stringify({
       landingPage: '/phonics', firstSeenAt, utmSource: 'google',
@@ -350,5 +351,24 @@ describe('LG-02B2B coherent session lifetime and compatibility mirror', () => {
     expect(isUsableFirstSeenAt('2026-12-03', now)).toBe(false);
     expect(isUsableFirstSeenAt(null, now)).toBe(false);
     expect(isUsableFirstSeenAt('2026-12-03T00:00:00.000Z', NaN)).toBe(false);
+  });
+});
+
+describe('L1-04 bounded session acquisition evidence', () => {
+  it('drops expired campaign and document referrer without replaying them as a fresh visit', () => {
+    window.sessionStorage.clear();
+    window.history.replaceState({}, '', '/book-demo?gclid=stale-document');
+    Object.defineProperty(document, 'referrer', { configurable: true, value: 'https://google.com/search?q=old' });
+    window.sessionStorage.setItem('ts_public_lead_attribution_v2', JSON.stringify({
+      landingPage: '/phonics', firstSeenAt: new Date(Date.now() - 29 * 86400000).toISOString(), gclid: 'expired',
+    }));
+    const next = captureLeadAttribution();
+    expect(next.landingPage).toBe('/book-demo');
+    expect(next.gclid).toBeUndefined();
+    expect(next.referrer).toBeUndefined();
+    expect(window.sessionStorage.getItem('ts_public_lead_attribution_v2')).not.toContain('expired');
+    window.sessionStorage.clear();
+    window.history.replaceState({}, '', '/');
+    Object.defineProperty(document, 'referrer', { configurable: true, value: '' });
   });
 });

@@ -1,7 +1,7 @@
 import { trackEvent } from './analytics';
 import { isLeadAttributionPath } from './leadAttributionPathPolicy';
 import { externalAttributionOrigin } from './leadAttributionMinimization';
-import { isUsableFirstSeenAt } from './leadAttributionLifetime';
+import { isUsableFirstSeenAt, isExpiredFirstSeenAt } from './leadAttributionLifetime';
 
 export type PageCluster =
   | 'authority'
@@ -169,6 +169,11 @@ function readLeadAttribution(): LeadAttribution | null {
     const raw = window.localStorage.getItem(LEAD_ATTRIBUTION_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as LeadAttribution | null;
+    if (parsed && isExpiredFirstSeenAt(parsed.firstSeenAt)) {
+      const reset = { landingPage: window.location.pathname, firstSeenAt: new Date().toISOString() };
+      writeLeadAttribution(reset);
+      return reset;
+    }
     if (!parsed || typeof parsed !== 'object' ||
         !isLeadAttributionPath(parsed.landingPage) ||
         !isUsableFirstSeenAt(parsed.firstSeenAt)) {

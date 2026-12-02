@@ -233,7 +233,7 @@ describe('LG-02B2A legacy URL minimisation', () => {
 
   it('redacts a legacy browser referrer without changing first-touch campaign or timestamp', () => {
     const existing = {
-      landingPage: '/phonics', firstSeenAt: '2026-11-01T00:00:00.000Z',
+      landingPage: '/phonics', firstSeenAt: new Date(Date.now() - 86400000).toISOString(),
       referrer: 'https://chatgpt.com/c/synthetic-private?token=synthetic#fragment',
       referrerDomain: 'chatgpt.com', utmSource: 'chatgpt',
     };
@@ -274,12 +274,31 @@ describe('LG-02B2B legacy observation lifetime integrity', () => {
   );
 
   it('does not renew a valid first-touch timestamp on a subsequent visit', () => {
-    const original = '2026-11-01T00:00:00.000Z';
+    const original = new Date(Date.now() - 86400000).toISOString();
     window.localStorage.setItem('ts_lead_attribution_v1', JSON.stringify({
       landingPage: '/phonics', firstSeenAt: original, utmSource: 'google',
     }));
     expect(captureLeadAttribution()).toMatchObject({
       landingPage: '/phonics', firstSeenAt: original, utmSource: 'google',
     });
+  });
+});
+
+describe('L1-04 bounded persistent acquisition evidence', () => {
+  it('replaces expired evidence with path-only observation without replaying campaign or referrer', () => {
+    window.localStorage.clear();
+    window.history.replaceState({}, '', '/book-demo?gclid=stale-document');
+    Object.defineProperty(document, 'referrer', { configurable: true, value: 'https://google.com/search?q=old' });
+    window.localStorage.setItem('ts_lead_attribution_v1', JSON.stringify({
+      landingPage: '/phonics', firstSeenAt: new Date(Date.now() - 29 * 86400000).toISOString(), gclid: 'expired',
+    }));
+    const next = captureLeadAttribution();
+    expect(next?.landingPage).toBe('/book-demo');
+    expect(next?.gclid).toBeUndefined();
+    expect(next?.referrer).toBeUndefined();
+    expect(window.localStorage.getItem('ts_lead_attribution_v1')).not.toContain('expired');
+    window.localStorage.clear();
+    window.history.replaceState({}, '', '/');
+    Object.defineProperty(document, 'referrer', { configurable: true, value: '' });
   });
 });

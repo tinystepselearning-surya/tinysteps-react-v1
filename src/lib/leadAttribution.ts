@@ -1,7 +1,7 @@
 import { deriveReferrerDomain } from './leadAcquisition';
 import { isLeadAttributionPath } from './leadAttributionPathPolicy';
 import { externalAttributionOrigin } from './leadAttributionMinimization';
-import { isUsableFirstSeenAt } from './leadAttributionLifetime';
+import { isUsableFirstSeenAt, isExpiredFirstSeenAt } from './leadAttributionLifetime';
 import { isPublicAnalyticsPath } from './publicAnalyticsPathPolicy.js';
 
 const LANDING_PAGE_SESSION_KEY = 'ts_landing_page_v1';
@@ -47,6 +47,11 @@ function readStoredAttribution(): LeadAttributionCapture | null {
     const raw = window.sessionStorage.getItem(ATTRIBUTION_SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as LeadAttributionCapture;
+    if (parsed && isExpiredFirstSeenAt(parsed.firstSeenAt)) {
+      // Discard old campaign/referrer evidence. A long-lived SPA's document
+      // referrer or current query may still be the original expired visit.
+      return { landingPage: resolveSubmittedFromPath(), firstSeenAt: new Date().toISOString() };
+    }
     return parsed && typeof parsed === 'object' &&
       isLeadAttributionPath(parsed.landingPage) &&
       isUsableFirstSeenAt(parsed.firstSeenAt)
