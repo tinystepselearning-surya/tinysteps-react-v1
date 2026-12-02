@@ -542,6 +542,10 @@ export const onWebsiteLeadIdentityWrite = onDocumentWritten(
       const currentIsLatest = duplicateLastMs > 0 &&
         (canonicalLastMs === 0 || duplicateLastMs >= canonicalLastMs);
       const latestAt = currentIsLatest ? duplicateLast : canonicalLast;
+      // Preserve the actual merge-selected receipt owner, including ties.
+      // A legacy aggregated boundary without a known owner is not inferred.
+      const boundaryOwner = (record: Record<string, unknown>, id: string, key: string) =>
+        cleanText(record[key], 120) || (inquiryCount(record) <= 1 && !stringArray(record.mergedLeadIds).length ? id : null);
 
       const mergedPatch: Record<string, unknown> = {
         dedupeIdentityKey: identityKey,
@@ -550,6 +554,9 @@ export const onWebsiteLeadIdentityWrite = onDocumentWritten(
         inquiryCount: inquiryCount(canonical) + inquiryCount(current),
         firstInquiryAt: earliestAt,
         lastInquiryAt: latestAt || admin.firestore.FieldValue.serverTimestamp(),
+        firstInquirySourceLeadId: boundaryOwner(earliest, promoteFirstTouch ? leadId : indexedCanonicalId, 'firstInquirySourceLeadId'),
+        lastInquirySourceLeadId: boundaryOwner(currentIsLatest ? current : canonical,
+          currentIsLatest ? leadId : indexedCanonicalId, 'lastInquirySourceLeadId'),
         programInterests: stringArray(
           canonical.programInterests,
           canonical.programInterest,

@@ -55,9 +55,54 @@ function sanitize(value: unknown, maxLength: number): string | undefined {
 }
 
 function sanitizePath(value: unknown): string | undefined {
-  const path = sanitize(value, 200);
-  if (!path || !path.startsWith('/')) return undefined;
-  return path;
+  if (typeof value !== 'string' || value.length > 200 ||
+      !/^(?:\/[A-Za-z0-9_-]+)*\/?$/.test(value) || !value.startsWith('/')) return undefined;
+  return value;
+}
+
+function safeReferrer(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > 2048) return undefined;
+  try {
+    const url = new URL(value);
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password ||
+        /(^|\.)tinystepslearning\.com$/i.test(url.hostname) || url.origin.length > 300) return undefined;
+    return url.origin;
+  } catch { return undefined; }
+}
+
+function safeReferrerDomain(value: unknown): string | undefined {
+  const domain = typeof value === 'string' ? value.trim().toLowerCase().replace(/^www\./, '') : '';
+  if (!domain || domain.length > 160 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain) ||
+      /(^|\.)tinystepslearning\.com$/.test(domain)) return undefined;
+  return domain;
+}
+
+function safeFirstSeen(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) && ms <= Date.now() && new Date(ms).toISOString() === value ? value : undefined;
+}
+
+function safeCampaign(value: unknown, maxLength: number): string | undefined {
+  if (typeof value !== 'string' || /[\x00-\x1f\x7f@]/.test(value) ||
+      /(?:https?:\/\/|\b\d{10,}\b)/i.test(value)) return undefined;
+  return sanitize(value, maxLength);
+}
+
+function safeClickId(value: unknown): string | undefined {
+  return typeof value === 'string' && /^[A-Za-z0-9._~-]{1,200}$/.test(value) ? value : undefined;
+}
+
+function safeSubmittedPath(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const path = sanitizePath(value);
+  if (path) return path;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || !['tinystepslearning.com', 'www.tinystepslearning.com'].includes(url.hostname) ||
+        url.username || url.password) return undefined;
+    return sanitizePath(url.pathname);
+  } catch { return undefined; }
 }
 
 function deriveReferrerDomain(referrer?: string): string | undefined {
@@ -192,26 +237,28 @@ function classify(input: {
 }
 
 function sanitizeAttribution(raw: AttributionPayload | undefined) {
-  const referrer = sanitize(raw?.referrer, 300);
-  const referrerDomain = deriveReferrerDomain(referrer) || sanitize(raw?.referrerDomain, 160);
+  const referrer = safeReferrer(raw?.referrer);
+  const referrerDomain = referrer
+    ? safeReferrerDomain(deriveReferrerDomain(referrer))
+    : raw?.referrer ? undefined : safeReferrerDomain(raw?.referrerDomain);
   const landingPage = sanitizePath(raw?.landingPage) || '/';
   const conversionPage = sanitizePath(raw?.conversionPage) || landingPage;
 
   const attribution = {
     landingPage,
     conversionPage,
-    submittedFromUrl: sanitize(raw?.submittedFromUrl, 400) || null,
-    firstSeenAt: sanitize(raw?.firstSeenAt, 80) || null,
+    submittedFromUrl: safeSubmittedPath(raw?.submittedFromUrl) || null,
+    firstSeenAt: safeFirstSeen(raw?.firstSeenAt) || null,
     referrer: referrer || null,
     referrerDomain: referrerDomain || null,
-    utm_source: sanitize(raw?.utm_source, 120) || null,
-    utm_medium: sanitize(raw?.utm_medium, 120) || null,
-    utm_campaign: sanitize(raw?.utm_campaign, 160) || null,
-    utm_content: sanitize(raw?.utm_content, 160) || null,
-    utm_term: sanitize(raw?.utm_term, 160) || null,
-    gclid: sanitize(raw?.gclid, 200) || null,
-    fbclid: sanitize(raw?.fbclid, 200) || null,
-    msclkid: sanitize(raw?.msclkid, 200) || null,
+    utm_source: safeCampaign(raw?.utm_source, 120) || null,
+    utm_medium: safeCampaign(raw?.utm_medium, 120) || null,
+    utm_campaign: safeCampaign(raw?.utm_campaign, 160) || null,
+    utm_content: safeCampaign(raw?.utm_content, 160) || null,
+    utm_term: safeCampaign(raw?.utm_term, 160) || null,
+    gclid: safeClickId(raw?.gclid) || null,
+    fbclid: safeClickId(raw?.fbclid) || null,
+    msclkid: safeClickId(raw?.msclkid) || null,
   };
 
   const acquisition = classify({
@@ -230,7 +277,8 @@ function assertRecent(timestamp: unknown, unavailableMessage: string): void {
   if (!(timestamp instanceof admin.firestore.Timestamp)) {
     throw new HttpsError('failed-precondition', unavailableMessage);
   }
-  if (Date.now() - timestamp.toMillis() > MAX_LEAD_AGE_MS) {
+  const age = Date.now() - timestamp.toMillis();
+  if (age < 0 || age > MAX_LEAD_AGE_MS) {
     throw new HttpsError('failed-precondition', 'Lead attribution enrichment window expired');
   }
 }
@@ -308,9 +356,12 @@ export const enrichPublicLeadAttribution = onCall<EnrichmentRequest>(
           timestampMillis(originalInquiry?.originalCreatedAt) ||
           (!hasMergedHistory ? (timestampMillis(lead.receivedAt) ||
             timestampMillis(lead.requestedAt) || timestampMillis(lead.createdAt)) : 0);
+        // Timestamp equality alone cannot distinguish separate receipts.
+        // Legacy aggregates without explicit owners retain their summaries.
         const ownsFirst = !hasMergedHistory ||
-          (inquiryMs > 0 && inquiryMs === timestampMillis(lead.firstInquiryAt));
-        const ownsLatest = hasMergedHistory && inquiryMs > 0 &&
+          (lead.firstInquirySourceLeadId === leadId && inquiryMs > 0 &&
+            inquiryMs === timestampMillis(lead.firstInquiryAt));
+        const ownsLatest = hasMergedHistory && lead.lastInquirySourceLeadId === leadId && inquiryMs > 0 &&
           inquiryMs === timestampMillis(lead.lastInquiryAt);
         const fields = {
           acquisitionChannel: acquisition.channel,
@@ -376,8 +427,8 @@ export const enrichPublicLeadAttribution = onCall<EnrichmentRequest>(
         timestampMillis(lead.requestedAt) || timestampMillis(lead.createdAt);
       const firstMs = timestampMillis(lead.firstInquiryAt) || rootMs;
       const lastMs = timestampMillis(lead.lastInquiryAt) || rootMs;
-      const isCurrentLatest = inquiryMs > 0 && inquiryMs === lastMs;
-      promoteFirstTouch = promoteFirstTouch && inquiryMs > 0 && inquiryMs === firstMs;
+      const isCurrentLatest = lead.lastInquirySourceLeadId === leadId && inquiryMs > 0 && inquiryMs === lastMs;
+      promoteFirstTouch = lead.firstInquirySourceLeadId === leadId && inquiryMs > 0 && inquiryMs === firstMs;
 
       const canonicalPatch: Record<string, unknown> = {
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),

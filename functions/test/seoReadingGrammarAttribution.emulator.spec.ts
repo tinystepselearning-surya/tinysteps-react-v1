@@ -474,3 +474,40 @@ describe('LG-02C2D coherent first-touch merge projection', () => {
     expect(result?.attribution?.landingPage).toBe('/grammar');
   });
 });
+
+describe('L1-02 server attribution minimisation', () => {
+  it('stores origin and path only and rejects malformed optional evidence without losing the lead', async () => {
+    const id = db.collection('leads').doc().id;
+    const ref = await seedWebsiteEnquiry(id, 'Reading');
+    await enrichPublicLeadAttribution.run({ data: { leadId: id, attribution: {
+      landingPage: '/reading-classes-for-kids', conversionPage: '/book-demo',
+      referrer: 'https://www.google.co.in/search?q=PRIVATE',
+      referrerDomain: 'unrelated.example', submittedFromUrl: 'https://tinystepslearning.com/book-demo?private=PRIVATE',
+      firstSeenAt: '2099-01-01T00:00:00.000Z', utm_term: 'private@example.org', gclid: 'bad id',
+    } } } as never);
+    const saved = (await ref.get()).data();
+    expect(saved?.attribution).toMatchObject({
+      referrer: 'https://www.google.co.in', referrerDomain: 'google.co.in', submittedFromUrl: '/book-demo',
+      firstSeenAt: null, utm_term: null, gclid: null,
+    });
+    expect(saved?.acquisitionChannel).toBe('google_organic');
+    expect(JSON.stringify(saved?.attribution)).not.toContain('PRIVATE');
+  });
+});
+
+describe('L1-05 explicit chronological receipt ownership', () => {
+  it('keeps the merge-selected latest receipt when another equal-time enrichment arrives later', async () => {
+    const pair = await createMergePair(false);
+    await pair.merge();
+    const first = await pair.append(-500, 'Speaking');
+    const second = await pair.append(-500, 'Grammar');
+    await enrich(second.id, '/grammar');
+    await enrich(first.id, '/speaking');
+    const saved = (await pair.canonical.get()).data();
+    expect(saved).toMatchObject({
+      lastInquirySourceLeadId: second.id, lastInquiryLandingPage: '/grammar',
+      landingPage: '/reading-classes-for-kids',
+    });
+    expect((await first.inquiry.get()).data()).toMatchObject({ landingPage: '/speaking' });
+  });
+});
