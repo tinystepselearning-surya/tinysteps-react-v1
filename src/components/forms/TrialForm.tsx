@@ -1,9 +1,10 @@
 // @ts-nocheck
-import React, { useRef } from 'react';
+import React from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { trackEvent } from '../../lib/analytics';
+import { trackEvent, captureAnalyticsInteraction } from '../../lib/analytics';
+import { useMeasuredFormStart } from '../../lib/useMeasuredFormStart';
 import { buildLeadAttributionPayload, trackGenerateLead, trackLeadFormStart, trackLeadFormSubmit } from '../../lib/conversionTracking';
 import { useAuthStore } from '../../store/useAuthStore';
 
@@ -25,18 +26,15 @@ export default function TrialForm({ compact = false, context = 'trial_form' }: {
     reset,
   } = useForm<FormData>({ resolver: zodResolver(schema) });
   const { user } = useAuthStore();
-  const hasTrackedFormStartRef = useRef(false);
 
-  const trackFormStartOnce = () => {
-    if (hasTrackedFormStartRef.current) return;
-    hasTrackedFormStartRef.current = true;
+  const trackFormStartOnce = useMeasuredFormStart(() => {
     trackLeadFormStart({
       form_name: 'trial_form',
       source_context: context,
     });
-  };
+  });
 
-  const onSubmit = async (data: FormData) => {
+  const onSubmit = async (data: FormData, mayMeasure: () => boolean) => {
     try {
       // store a simple Firestore record via callable (reuse newsletter if needed or extend later)
       const { getFunctions, httpsCallable } = await import('firebase/functions');
@@ -51,12 +49,12 @@ export default function TrialForm({ compact = false, context = 'trial_form' }: {
         source: 'trial',
         ...buildLeadAttributionPayload(),
       });
-      trackEvent('trial_form_submit', { context });
-      trackLeadFormSubmit({
+      if (mayMeasure()) trackEvent('trial_form_submit', { context });
+      if (mayMeasure()) trackLeadFormSubmit({
         form_name: 'trial_form',
         source_context: context,
       });
-      trackGenerateLead({
+      if (mayMeasure()) trackGenerateLead({
         form_name: 'trial_form',
         source_context: context,
         lead_channel: 'trial_form',
@@ -69,7 +67,11 @@ export default function TrialForm({ compact = false, context = 'trial_form' }: {
   };
 
   return (
-    <form data-clarity-mask="true" onSubmit={handleSubmit(onSubmit)} onFocusCapture={trackFormStartOnce} className="space-y-3">
+    <form data-clarity-mask="true" onSubmit={event => {
+      const mayMeasure = captureAnalyticsInteraction();
+      trackFormStartOnce();
+      void handleSubmit(data => onSubmit(data, mayMeasure))(event);
+    }} onChangeCapture={trackFormStartOnce} className="space-y-3">
       <div>
         <input className="interactive-input" placeholder="Parent name" {...register('parentName')} />
         {errors.parentName && <p className="mt-1 text-xs text-red-600">{errors.parentName.message as any}</p>}

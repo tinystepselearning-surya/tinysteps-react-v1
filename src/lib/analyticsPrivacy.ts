@@ -1,4 +1,5 @@
 import { isPublicAnalyticsPath } from './publicAnalyticsPathPolicy.js';
+import { normalizeReviewedAcquisitionSource, reviewedReferrerHost } from './publicAcquisitionMeasurement';
 
 const SENSITIVE_KEYS = new Set([
   'birthdate', 'dateofbirth', 'dob', 'name', 'firstname', 'lastname',
@@ -15,9 +16,20 @@ const APPROVED_KEYS = new Set(["ai_attempted","ai_result","analytics_scope","art
 const COMMON_KEYS = ["analytics_scope","audience_type","visitor_stage","commercial_intent","page_cluster","page_type","program","page_path","page","sourcePath","landing_page"];
 const ATTRIBUTION_KEYS = ["utm_source","utm_medium","utm_campaign","lead_utm_source","lead_utm_medium","lead_utm_campaign","lead_referrer_domain"];
 const FORM_KEYS = ["form_name","form_id","source_context","source","funnel_name","class_format_preference","lead_channel","lead_type","value","currency","error_fields"];
-const CTA_KEYS = ["cta_label","cta_location","destination_path","location","source_context","funnel_name"];
+const CTA_KEYS = ["cta_label","link_label","cta_location","destination_path","location","source_context","funnel_name"];
 const CORE_EVENT_KEYS: Record<string, readonly string[]> = Object.freeze({
   page_view: COMMON_KEYS,
+  public_scroll_milestone: [...COMMON_KEYS, 'step'],
+  class_sample_open: [...COMMON_KEYS, 'category'],
+  funnel_landing_page_view: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, 'funnel_name', 'source_context'],
+  funnel_cta_click: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...CTA_KEYS],
+  program_cta_click: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...CTA_KEYS],
+  pricing_cta_click: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...CTA_KEYS],
+  course_page_cta_click: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...CTA_KEYS],
+  parent_course_interest: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...CTA_KEYS],
+  high_intent_page_cta_click: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...CTA_KEYS],
+  free_resource_to_trial_click: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...CTA_KEYS],
+  funnel_demo_booking_complete: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, 'booking_type', 'funnel_name', 'source_context'],
   generate_lead: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...FORM_KEYS],
   demo_request_received: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, 'request_type', 'funnel_name', 'source_context'],
   lead_form_view: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...FORM_KEYS],
@@ -194,19 +206,19 @@ const UNSAFE_URL_KEYS = new Set(['pagelocation', 'pagereferrer', 'linkurl', 'url
 // Untrusted inbound UTM values can look like ordinary names or opaque identifiers.
 // Keep reviewed channel vocabulary; campaign detail remains in first-party attribution
 // until an explicit, owner-reviewed campaign registry is available.
-const APPROVED_SOURCES = new Set(['google', 'bing', 'yahoo', 'duckduckgo', 'facebook', 'instagram', 'youtube', 'linkedin', 'whatsapp', 'chatgpt', 'perplexity', 'gemini', 'copilot', 'referral', 'direct', 'school-fair', 'newsletter', 'email', 'organic']);
 const APPROVED_MEDIA = new Set(['organic', 'cpc', 'ppc', 'paid', 'paid_search', 'paid_social', 'social', 'referral', 'email', 'display', 'affiliate', 'direct', 'none', 'sms', 'qr']);
 const APPROVED_CAMPAIGNS = new Set<string>(); // Populate only with reviewed, non-personal campaign labels.
 
 function campaignLabel(key: string, value: string): string | undefined {
+  if (key.endsWith('source')) return normalizeReviewedAcquisitionSource(value);
   if (!/^[a-z0-9_-]{1,64}$/i.test(value) || CONTACT_VALUE.test(value)) return undefined;
   const normalized = value.toLowerCase();
-  const allowed = key.endsWith('source') ? APPROVED_SOURCES : key.endsWith('medium') ? APPROVED_MEDIA : APPROVED_CAMPAIGNS;
+  const allowed = key.endsWith('medium') ? APPROVED_MEDIA : APPROVED_CAMPAIGNS;
   return allowed.has(normalized) ? normalized : undefined;
 }
 
 const SOURCE_CONTEXT_KEYS = new Set(['source', 'source_context', 'location', 'context', 'cta_location', 'cta_position', 'placement']);
-const APPROVED_CONTEXTS = new Set(['unknown', 'public_assessment_form', 'advisor_contact_form', 'trial_form', 'program_lead_form', 'book_demo_page', 'conversion_tracker', 'route_tracker', 'commercial_c5', 'commercial_c7', 'program_page', 'pricing_page', 'public_free_game', 'post_game_cta', 'hero_cta', 'floating_button', 'floating_assistant', 'floating_assistant_dock', 'event_timing_rum', 'header', 'footer', 'form', 'body', 'main', 'page', 'hero', 'sidebar', 'diagnostic', 'bottom_cta', 'inline', 'modal', 'group_phonics_page', 'group_grammar_page', 'group_speaking_page', 'contact', 'homepage', 'home', 'phonics', 'grammar', 'speaking', 'reading', 'general', 'resources', 'blog', 'pricing', 'course', 'courses', 'assessment', 'whatsapp', 'phone', 'email', 'navigation', 'desktop', 'mobile']);
+const APPROVED_CONTEXTS = new Set(['unknown', 'public_assessment_form', 'advisor_contact_form', 'trial_form', 'program_lead_form', 'book_demo_page', 'conversion_tracker', 'route_tracker', 'commercial_c5', 'commercial_c7', 'program_page', 'pricing_page', 'public_free_game', 'post_game_cta', 'hero_cta', 'floating_button', 'floating_assistant', 'floating_assistant_dock', 'event_timing_rum', 'header', 'footer', 'form', 'body', 'main', 'page', 'hero', 'sidebar', 'diagnostic', 'bottom_cta', 'inline', 'modal', 'group_phonics_page', 'group_grammar_page', 'group_speaking_page', 'contact', 'homepage', 'home', 'phonics', 'grammar', 'speaking', 'reading', 'general', 'resources', 'blog', 'pricing', 'course', 'courses', 'assessment', 'whatsapp', 'phone', 'email', 'navigation', 'desktop', 'mobile', 'card', 'sticky']);
 function safeSourceContext(value: string): string {
   if (APPROVED_CONTEXTS.has(value)) return value;
   // The assessment form can receive blog attribution constructed from the query.
@@ -242,9 +254,12 @@ export function analyticsPageContext(href: string, referrer: string) {
     try {
       const previous = new URL(referrer);
       if (previous.protocol === 'https:' || previous.protocol === 'http:') {
-        safeReferrer = previous.origin === url.origin
-          ? previous.origin + (publicPath(previous.pathname) || '/')
-          : previous.origin + '/';
+        if (previous.origin === url.origin) {
+          safeReferrer = previous.origin + (publicPath(previous.pathname) || '/');
+        } else {
+          const host = reviewedReferrerHost(previous.hostname);
+          if (host) safeReferrer = 'https://' + host + '/';
+        }
       }
     } catch {
       // Use an explicit empty referrer rather than letting the tag infer it.
@@ -267,6 +282,18 @@ export function safeAnalyticsParameters(
       if (typeof value === 'string') safe[key] = safeLabel(value);
       continue;
     }
+    if (eventName === 'public_scroll_milestone' && key === 'step') {
+      if (value === 50 || value === 90) safe[key] = value;
+      continue;
+    }
+    if (eventName === 'class_sample_open' && key === 'category') {
+      if (typeof value === 'string' && ['phonics', 'reading', 'grammar', 'communication', 'confidence'].includes(value)) safe[key] = value;
+      continue;
+    }
+    if (key === 'funnel_name') {
+      if (value === 'website_lead_funnel') safe[key] = value;
+      continue;
+    }
     if (key === 'article_slug') {
       if (typeof value === 'string' && KNOWN_DYNAMIC_PATHS.has('/blog/' + value)) safe[key] = value;
       continue;
@@ -281,6 +308,14 @@ export function safeAnalyticsParameters(
         ? (['assessment-form', 'external:whatsapp', 'external:phone', 'external:email'].includes(value) ? value : publicPath(value))
         : undefined;
       if (path) safe[key] = path;
+      continue;
+    }
+
+    if (key === 'lead_referrer_domain') {
+      if (typeof value === 'string') {
+        const host = reviewedReferrerHost(value);
+        if (host) safe[key] = host;
+      }
       continue;
     }
 

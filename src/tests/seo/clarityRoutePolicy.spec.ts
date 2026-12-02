@@ -67,10 +67,11 @@ describe('Microsoft Clarity route policy', () => {
     }
   });
 
-  it('removes the eager HTML loader and keeps one deferred central loader', () => {
+  it('keeps Clarity paused until a separately verified replay isolation boundary exists', () => {
     expect(indexHtml).not.toContain('www.clarity.ms/tag/');
     expect(indexHtml).not.toContain('Microsoft Clarity: public routes only');
-    expect(analyticsSource.match(/www\.clarity\.ms\/tag\//g)).toHaveLength(1);
+    expect(analyticsSource).not.toMatch(/clarity\.ms\/tag\//);
+    expect(analyticsSource).not.toMatch(/\bloadClarity\s*\(/);
     expect(analyticsSource).toContain("script.async = true");
     expect(analyticsSource).toContain('requestIdleCallback');
     expect(analyticsSource).toContain('isPublicAnalyticsPath');
