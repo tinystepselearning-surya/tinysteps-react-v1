@@ -67,6 +67,7 @@ let storageListenerInstalled = false;
 const preferenceListeners = new Set<() => void>();
 let initialized = false;
 let active = false;
+let analyticsInteractionGeneration = 0;
 let observedRouterPath: string | undefined;
 let lastTrackedPagePath: string | undefined;
 let cancelLoader: (() => void) | undefined;
@@ -95,7 +96,9 @@ function installStorageListener() {
   window.addEventListener('storage', (event) => {
     if (event.key !== ANALYTICS_PREFERENCE_KEY && event.key !== null) return;
     if (event.storageArea && event.storageArea !== getStorage()) return;
-    preference = readAnalyticsPreference(getStorage());
+    const next = readAnalyticsPreference(getStorage());
+    if (next !== getAnalyticsPreference()) analyticsInteractionGeneration += 1;
+    preference = next;
     refreshAnalyticsBoundary();
     if (isAnalyticsPermitted(preference)) trackPageView(location.pathname + location.search);
     notifyPreference();
@@ -112,6 +115,22 @@ function shouldRunAnalytics() {
   return isAnalyticsPreferenceSurface() &&
     (observedRouterPath === undefined || isAllowedPath(observedRouterPath)) &&
     isAnalyticsPermitted(getAnalyticsPreference());
+}
+
+// Optional analytics eligibility is separate from enquiry permission.
+export function canCollectPublicAnalytics(): boolean {
+  return shouldRunAnalytics();
+}
+
+// An asynchronous outcome may only be measured if the initiating action
+// was eligible, the permission/navigation window remained unchanged, and
+// the same route is still eligible. Never replay a pre-consent submission.
+export function captureAnalyticsInteraction(): () => boolean {
+  const allowed = shouldRunAnalytics();
+  const generation = analyticsInteractionGeneration;
+  const path = allowed ? location.pathname : '';
+  return () => allowed && generation === analyticsInteractionGeneration &&
+    shouldRunAnalytics() && location.pathname === path;
 }
 
 // Current allowed route owns the reporting classification; an explicit
@@ -154,6 +173,7 @@ function refreshAnalyticsBoundary() {
 }
 
 export function syncAnalyticsRoute(path: string) {
+  if (observedRouterPath !== undefined && observedRouterPath !== path) analyticsInteractionGeneration += 1;
   observedRouterPath = path;
   refreshAnalyticsBoundary();
 }
@@ -161,6 +181,7 @@ export function syncAnalyticsRoute(path: string) {
 export function setAnalyticsPreference(choice: AnalyticsChoice): boolean {
   if (!isAnalyticsPreferenceSurface() || (observedRouterPath !== undefined && !isAllowedPath(observedRouterPath)) || (choice !== 'granted' && choice !== 'denied')) return false;
   const storage = getStorage();
+  if (choice !== getAnalyticsPreference()) analyticsInteractionGeneration += 1;
   preference = choice;
   const saved = persistAnalyticsChoice(storage, choice);
   if (!saved && choice === 'denied') {

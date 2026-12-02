@@ -290,4 +290,21 @@ describe('web analytics privacy', () => {
     expect(safeAnalyticsParameters({ category: 'phonics', item_id: 'private-id', page_title: 'Private title' }, 'class_sample_open')).toEqual({ category: 'phonics' });
     expect(safeAnalyticsParameters({ category: 'Synthetic Private Name' }, 'class_sample_open')).toEqual({});
   });
+  it('does not replay async outcomes from before consent or across a withdrawal/regrant', async () => {
+    const { captureAnalyticsInteraction, setAnalyticsPreference, syncAnalyticsRoute } = await import('../../lib/analytics');
+    setAnalyticsPreference('denied');
+    const denied = captureAnalyticsInteraction();
+    setAnalyticsPreference('granted');
+    expect(denied()).toBe(false);
+    const allowed = captureAnalyticsInteraction();
+    expect(allowed()).toBe(true);
+    setAnalyticsPreference('denied');
+    setAnalyticsPreference('granted');
+    expect(allowed()).toBe(false);
+    syncAnalyticsRoute('/pricing');
+    const beforeExit = captureAnalyticsInteraction();
+    syncAnalyticsRoute('/parent/profile');
+    syncAnalyticsRoute('/pricing');
+    expect(beforeExit()).toBe(false);
+  });
 });

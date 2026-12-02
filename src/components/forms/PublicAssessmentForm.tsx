@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { canCollectPublicAnalytics, captureAnalyticsInteraction, getAnalyticsPreference, subscribeAnalyticsPreference } from '../../lib/analytics';
 import {
   trackDemoRequestReceived,
   trackLeadFormView,
@@ -96,6 +97,8 @@ export default function PublicAssessmentForm({
   const [errors, setErrors] = useState<{ parentName?: string; childName?: string; whatsapp?: string; childAge?: string; mainConcern?: string; contactPreference?: string }>({});
   const firstFieldRef = useRef<HTMLInputElement | null>(null);
   const hasTrackedFormStartRef = useRef(false);
+  const hasTrackedFormViewRef = useRef(false);
+  const analyticsPreference = useSyncExternalStore(subscribeAnalyticsPreference, getAnalyticsPreference, () => 'undecided' as const);
   const submitLockRef = useRef(false);
   const pendingLeadIdRef = useRef<string | null>(readPendingLeadId());
 
@@ -140,6 +143,13 @@ export default function PublicAssessmentForm({
   }, [autoFocusFirstField]);
 
   useEffect(() => {
+    if (analyticsPreference !== 'granted' || !canCollectPublicAnalytics()) {
+      hasTrackedFormViewRef.current = false;
+      hasTrackedFormStartRef.current = false;
+      return;
+    }
+    if (submitted || isSubmitting || hasTrackedFormViewRef.current) return;
+    hasTrackedFormViewRef.current = true;
     const attribution = getPublicLeadAttribution();
     trackLeadFormView({
       form_name: 'public_assessment_form',
@@ -151,12 +161,10 @@ export default function PublicAssessmentForm({
       utm_content: attribution.utm_content,
       utm_term: attribution.utm_term,
     });
-    // mount-only event
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [analyticsPreference, source, submitted, isSubmitting]);
 
   const trackFormStartOnce = () => {
-    if (hasTrackedFormStartRef.current) return;
+    if (!canCollectPublicAnalytics() || hasTrackedFormStartRef.current) return;
     hasTrackedFormStartRef.current = true;
     const attribution = getPublicLeadAttribution();
     trackLeadFormStart({
@@ -263,6 +271,8 @@ export default function PublicAssessmentForm({
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (submitLockRef.current || isSubmitting) return;
+    const mayMeasureSubmission = captureAnalyticsInteraction();
+    trackFormStartOnce();
 
     setSubmitted(false);
     setWhatsappHandoffAttempted(false);
@@ -271,7 +281,7 @@ export default function PublicAssessmentForm({
     const { isValid, nextErrors } = validate();
     if (!isValid) {
       const errorFields = Object.keys(nextErrors).filter(Boolean);
-      trackLeadFormError({
+      if (mayMeasureSubmission()) trackLeadFormError({
         form_name: 'public_assessment_form',
         source_context: source || 'public_assessment_form',
         error_fields: errorFields,
@@ -300,7 +310,7 @@ export default function PublicAssessmentForm({
       class_format_preference: submittedForm.classFormatPreference,
     };
 
-    trackLeadFormSubmit({
+    if (mayMeasureSubmission()) trackLeadFormSubmit({
       ...trackingPayload,
     });
 
@@ -363,7 +373,7 @@ export default function PublicAssessmentForm({
       }
 
       // Keep conversion events tied to a successfully saved public lead.
-      trackGenerateLead({
+      if (mayMeasureSubmission()) trackGenerateLead({
         ...trackingPayload,
         page_path: window.location.pathname,
         lead_channel: 'assessment_form',
@@ -372,7 +382,7 @@ export default function PublicAssessmentForm({
         source: source || 'public_assessment_form',
         value: 1,
       });
-      if (submittedForm.classFormatPreference !== 'small_group' && submittedForm.classFormatPreference !== 'unsure') {
+      if (mayMeasureSubmission() && submittedForm.classFormatPreference !== 'small_group' && submittedForm.classFormatPreference !== 'unsure') {
         trackDemoRequestReceived({
           request_type: submittedForm.contactPreference === 'phone' ? 'callback_assessment_request' : 'whatsapp_assessment_request',
           source_context: source || 'public_assessment_form',
@@ -381,7 +391,7 @@ export default function PublicAssessmentForm({
       const handoffAttempted = submittedForm.contactPreference !== 'phone'
         && navigateToWhatsapp(whatsappWindow, whatsappUrl);
       setWhatsappHandoffAttempted(handoffAttempted);
-      if (handoffAttempted) {
+      if (handoffAttempted && mayMeasureSubmission()) {
         trackWhatsappClick(source || 'public_assessment_form', trackingPayload);
       }
       setLastOpenedWaLink(whatsappUrl);
@@ -389,14 +399,14 @@ export default function PublicAssessmentForm({
       onSuccess?.();
     } catch (error) {
       console.error('[PublicAssessmentForm] lead save failed', error);
-      trackLeadFormError({
+      if (mayMeasureSubmission()) trackLeadFormError({
         ...trackingPayload,
         error_fields: ['save'],
         error_message: 'lead_save_failed',
       });
       const handoffAttempted = navigateToWhatsapp(whatsappWindow, whatsappUrl);
       setWhatsappHandoffAttempted(handoffAttempted);
-      if (handoffAttempted) {
+      if (handoffAttempted && mayMeasureSubmission()) {
         trackWhatsappClick(source || 'public_assessment_form', trackingPayload);
       }
       setLastOpenedWaLink(whatsappUrl);
@@ -473,7 +483,7 @@ export default function PublicAssessmentForm({
         <p className={`mt-1.5 max-w-xl text-sm leading-5 sm:mt-2 sm:leading-5 ${NAVY_TEXT}`}>{displayedDescription}</p>
       </div>
 
-      <form data-clarity-mask="true" onSubmit={handleSubmit} onFocusCapture={trackFormStartOnce} className={formClassName}>
+      <form data-clarity-mask="true" onSubmit={handleSubmit} onChangeCapture={trackFormStartOnce} className={formClassName}>
         <div className={fieldGridClassName}>
           <div className="group space-y-1">
             <label htmlFor="assessment-parent-name" className="block text-xs font-semibold text-[#142449]">

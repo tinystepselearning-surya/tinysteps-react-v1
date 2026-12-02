@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import PublicAssessmentForm from '../../components/forms/PublicAssessmentForm';
 import { PUBLIC_MAIN_CONCERN_OPTIONS } from '../../lib/publicLeadForm';
@@ -15,6 +15,31 @@ const trackingMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../lib/conversionTracking', () => trackingMocks);
+const consentMocks = vi.hoisted(() => ({
+  preference: 'granted' as 'granted' | 'denied' | 'undecided',
+  generation: 0,
+  listeners: new Set<() => void>(),
+}));
+vi.mock('../../lib/analytics', () => ({
+  getAnalyticsPreference: () => consentMocks.preference,
+  canCollectPublicAnalytics: () => consentMocks.preference === 'granted',
+  subscribeAnalyticsPreference: (listener: () => void) => {
+    consentMocks.listeners.add(listener);
+    return () => { consentMocks.listeners.delete(listener); };
+  },
+  captureAnalyticsInteraction: () => {
+    const allowed = consentMocks.preference === 'granted';
+    const generation = consentMocks.generation;
+    return () => allowed && consentMocks.generation === generation && consentMocks.preference === 'granted';
+  },
+}));
+function chooseAnalytics(preference: typeof consentMocks.preference) {
+  act(() => {
+    if (consentMocks.preference !== preference) consentMocks.generation += 1;
+    consentMocks.preference = preference;
+    for (const listener of consentMocks.listeners) listener();
+  });
+}
 const firestoreMocks = vi.hoisted(() => ({
   collection: vi.fn(() => 'leads-collection'),
   doc: vi.fn(() => ({ id: 'lead-123' })),
@@ -65,6 +90,8 @@ describe('PublicAssessmentForm analytics', () => {
   const locationAssignMock = vi.fn();
 
   beforeEach(() => {
+    consentMocks.preference = 'granted';
+    consentMocks.generation += 1;
     Object.values(trackingMocks).forEach((mock) => mock.mockReset());
     Object.values(firestoreMocks).forEach((mock) => mock.mockReset());
     Object.values(functionsMocks).forEach((mock) => mock.mockReset());
@@ -86,6 +113,49 @@ describe('PublicAssessmentForm analytics', () => {
     functionsMocks.httpsCallable.mockReturnValue(functionsMocks.enrichPublicLeadAttribution);
     popupWindow.closed = false;
     popupWindow.opener = window;
+  });
+
+  it('measures the current form on grant and only actual interactions as starts', () => {
+    consentMocks.preference = 'undecided';
+    render(<PublicAssessmentForm />);
+    const field = screen.getByLabelText(/parent name/i);
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: 'Synthetic' } });
+    expect(trackingMocks.trackLeadFormView).not.toHaveBeenCalled();
+    expect(trackingMocks.trackLeadFormStart).not.toHaveBeenCalled();
+    chooseAnalytics('granted');
+    expect(trackingMocks.trackLeadFormView).toHaveBeenCalledTimes(1);
+    expect(trackingMocks.trackLeadFormStart).not.toHaveBeenCalled();
+    fireEvent.focus(field);
+    expect(trackingMocks.trackLeadFormStart).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: 'Synthetic Parent' } });
+    fireEvent.change(field, { target: { value: 'Synthetic Parent Again' } });
+    expect(trackingMocks.trackLeadFormStart).toHaveBeenCalledTimes(1);
+    chooseAnalytics('denied');
+    fireEvent.change(field, { target: { value: 'Synthetic Other' } });
+    expect(trackingMocks.trackLeadFormStart).toHaveBeenCalledTimes(1);
+    chooseAnalytics('granted');
+    expect(trackingMocks.trackLeadFormView).toHaveBeenCalledTimes(2);
+    expect(trackingMocks.trackLeadFormStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('persists a callback enquiry without analytics and does not backfill its async outcome after grant', async () => {
+    consentMocks.preference = 'denied';
+    let finishSave!: () => void;
+    firestoreMocks.setDoc.mockImplementation(() => new Promise<void>(resolve => { finishSave = resolve; }));
+    render(<PublicAssessmentForm />);
+    fillValidForm();
+    fireEvent.click(screen.getByRole('button', { name: 'Call me' }));
+    fireEvent.submit(screen.getByRole('button', { name: 'Request a Phone Callback' }));
+    await waitFor(() => expect(firestoreMocks.setDoc).toHaveBeenCalledTimes(1));
+    chooseAnalytics('granted');
+    await act(async () => { finishSave(); });
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/phone callback/i));
+    expect(trackingMocks.trackLeadFormSubmit).not.toHaveBeenCalled();
+    expect(trackingMocks.trackGenerateLead).not.toHaveBeenCalled();
+    expect(trackingMocks.trackDemoRequestReceived).not.toHaveBeenCalled();
+    expect(trackingMocks.trackWhatsappClick).not.toHaveBeenCalled();
+    expect(globalThis.open).not.toHaveBeenCalled();
   });
 
   it('tracks a single form_error event when validation fails', () => {
