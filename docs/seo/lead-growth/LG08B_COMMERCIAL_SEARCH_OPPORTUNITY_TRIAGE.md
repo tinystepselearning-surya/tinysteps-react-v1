@@ -7,3 +7,7 @@ Use two finalized Web-search exports with identical filters and exact 28-day cha
 
 Run existing command: python3 -m unittest discover -s scripts/seo -p test_lead_growth_guard.py
 Use original LG-01 arguments plus --commercial-opportunities for the optional report. Four synthetic regression tests authored; exact execution pending. No current GSC export or live performance evidence reviewed. No production, metadata, tracking, schema or workflow changes.
+
+
+## CR-05 / CR-06 — Wider commercial coverage and review ordering
+Retain six C4 pages, add four existing C2 canonical owners (Reading, Spoken English, broader Online English, Phonics Fees) to diagnostic review only. Keep protected baseline unchanged. Prioritize declines, observed own-page CTR decline with approximately stable average position (within one position point; both samples >=200 impressions), or top-three low CTR, then other page-one CTR screens, then discovery. Order each tier by observed impressions rather than hypothetical 4% gap; retain legacy gap for continuity but never as an uplift forecast. Query intent is explicitly unverified. No metadata, SEO routes, tracking or production changes; do not infer traffic from missing rows. Exact tests pending.

@@ -6,7 +6,7 @@ import unittest
 from datetime import date, timedelta
 from pathlib import Path
 from zipfile import ZipFile
-from lead_growth_guard import DAYS, ORIGIN, PROTECTED, C4_OWNERS, commercial_opportunities, evaluate, read_export, build_growth_review
+from lead_growth_guard import DAYS, ORIGIN, PROTECTED, C4_OWNERS, COMMERCIAL_REVIEW_OWNERS, commercial_opportunities, evaluate, read_export, build_growth_review
 
 START = date(2026, 9, 1)
 NEXT = START + timedelta(days=DAYS)
@@ -112,7 +112,7 @@ class CommercialOpportunityTest(unittest.TestCase):
         self.assertEqual(row['heuristic_click_gap'], 9)
         self.assertIn('CTR_REVIEW', row['signals'])
         self.assertIn('VISIBILITY_DECLINE_REVIEW', row['signals'])
-        self.assertEqual(set(row['path'] for row in r['commercial_pages']), set(C4_OWNERS))
+        self.assertEqual(set(row['path'] for row in r['commercial_pages']), set(COMMERCIAL_REVIEW_OWNERS))
         self.assertIsNone(r['keyword_opportunities'])
         self.assertFalse(r['release_approval'])
 
@@ -149,6 +149,24 @@ class CommercialOpportunityTest(unittest.TestCase):
             after['page_positions'][url] = bad
             with self.assertRaises(ValueError):
                 commercial_opportunities(before, after, START, NEXT, kind='web', property_scope='domain-property')
+
+
+    def test_commercial_priority_distinguishes_reach_and_position_without_keyword_claim(self):
+        fixture(self.a, START, clicks=5, impressions=500)
+        fixture(self.b, NEXT, clicks=5, impressions=500)
+        before, after = read_export(self.a, 'web'), read_export(self.b, 'web')
+        for export in (before, after):
+            export['pages'][ORIGIN + '/pricing'] = (10, 1000)
+            export['page_positions'][ORIGIN + '/pricing'] = '2.3'
+            export['pages'][ORIGIN + '/reading-classes-for-kids'] = (5, 500)
+            export['page_positions'][ORIGIN + '/reading-classes-for-kids'] = '19.1'
+        r = commercial_opportunities(before, after, START, NEXT, kind='web', property_scope='domain-property')
+        rows = {row['path']: row for row in r['commercial_pages']}
+        self.assertEqual(rows['/pricing']['position_band'], 'top_3')
+        self.assertLess(rows['/pricing']['review_priority'], rows['/reading-classes-for-kids']['review_priority'])
+        self.assertFalse(rows['/pricing']['query_intent_verified'])
+        self.assertIn('STRIKING_DISTANCE_PAGE_REVIEW', rows['/reading-classes-for-kids']['signals'])
+        self.assertTrue(set(C4_OWNERS) < set(COMMERCIAL_REVIEW_OWNERS))
 
 
 class GrowthReviewTest(unittest.TestCase):

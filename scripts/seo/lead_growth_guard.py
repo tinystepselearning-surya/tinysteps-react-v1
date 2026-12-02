@@ -22,6 +22,10 @@ DAYS = 28
 # Existing C4 observation set, not a new keyword ownership registry.
 C4_OWNERS = ('/phonics', '/best-online-phonics-classes-for-kids-in-india',
              '/online-english-classes-hyderabad', '/pricing', '/speaking', '/grammar')
+# Additional reviewed C2 canonical owners; no new keyword ownership.
+COMMERCIAL_REVIEW_OWNERS = C4_OWNERS + (
+    '/reading-classes-for-kids', '/spoken-english-classes-for-kids-online',
+    '/online-english-classes-for-kids', '/phonics-fees-india')
 C4_MIN_IMPRESSIONS = 200
 C4_CTR_REFERENCE = 0.04  # Existing internal triage heuristic, not a forecast.
 
@@ -148,11 +152,12 @@ def commercial_opportunities(baseline, candidate, baseline_start, candidate_star
     if kind != 'web':
         raise ValueError('Commercial triage requires Web search, not generative AI')
     rows = []
-    for path in C4_OWNERS:
+    for path in COMMERCIAL_REVIEW_OWNERS:
         before = _page_metrics(baseline, path) if guard['page_windows_exact'] else None
         after = _page_metrics(candidate, path) if guard['page_windows_exact'] else None
         signals = []
         gap = None
+        position_band = None
         if before is None or after is None:
             signals.append('UNOBSERVED')
         else:
@@ -163,25 +168,48 @@ def commercial_opportunities(baseline, candidate, baseline_start, candidate_star
             elif after['average_position'] is None:
                 signals.append('POSITION_UNAVAILABLE')
             else:
-                if after['ctr'] < C4_CTR_REFERENCE and after['average_position'] <= 10:
+                position = after['average_position']
+                position_band = ('top_3' if position <= 3 else '4_to_10' if position <= 10
+                                 else '11_to_20' if position <= 20 else 'beyond_20')
+                if after['ctr'] < C4_CTR_REFERENCE and position <= 10:
                     signals.append('CTR_REVIEW')
                     gap = after['impressions'] * C4_CTR_REFERENCE - after['clicks']
-                if 10 < after['average_position'] <= 20:
+                if 10 < position <= 20:
                     signals.append('STRIKING_DISTANCE_PAGE_REVIEW')
+                if position > 20:
+                    signals.append('DISCOVERY_REVIEW')
+                if (position <= 10 and before['impressions'] >= C4_MIN_IMPRESSIONS and
+                        before['average_position'] is not None and abs(before['average_position'] - position) <= 1 and
+                        before['ctr'] is not None and after['ctr'] < before['ctr']):
+                    signals.append('OWN_CTR_DECLINE_REVIEW')
             if before['average_position'] is not None and after['average_position'] is not None:
                 if after['average_position'] > before['average_position']:
                     signals.append('POSITION_DETERIORATION_REVIEW')
+        if any(flag in signals for flag in ('VISIBILITY_DECLINE_REVIEW', 'POSITION_DETERIORATION_REVIEW')):
+            priority = 0
+        elif 'OWN_CTR_DECLINE_REVIEW' in signals or ('CTR_REVIEW' in signals and position_band == 'top_3'):
+            priority = 1
+        elif 'CTR_REVIEW' in signals:
+            priority = 2
+        elif any(flag in signals for flag in ('STRIKING_DISTANCE_PAGE_REVIEW', 'DISCOVERY_REVIEW')):
+            priority = 3
+        else:
+            priority = 4
         rows.append({'path': path, 'baseline': before, 'candidate': after,
-                     'signals': signals, 'heuristic_click_gap': gap})
-    rows.sort(key=lambda row: (row['heuristic_click_gap'] is None,
-                               -(row['heuristic_click_gap'] or 0), row['path']))
+                     'signals': signals, 'heuristic_click_gap': gap,
+                     'position_band': position_band, 'review_priority': priority,
+                     'query_intent_verified': False})
+    rows.sort(key=lambda row: (row['review_priority'],
+                               -(row['candidate']['impressions'] if row['candidate'] else 0), row['path']))
     return {'status': 'DESCRIPTIVE_PAGE_TRIAGE_ONLY', 'preservation_guard': guard,
             'commercial_pages': rows, 'ctr_reference': C4_CTR_REFERENCE,
             'minimum_page_impressions': C4_MIN_IMPRESSIONS,
             'keyword_opportunities': None, 'commercial_engagement': None,
             'qualified_lead_outcomes': None, 'release_approval': False,
             'limitations': [
-                'The 4% reference is the existing C4 triage heuristic, not an expected CTR or incremental click forecast.',
+                'The 4% reference is retained only as a legacy screen, not a position-specific benchmark or incremental click forecast.',
+                'Priority is preservation first, then observed own-page CTR decline or top-three low CTR, then other page-one CTR, then discovery; observed impressions order each tier.',
+                'Page intent is not verified by these exports; exact query-by-page evidence and intent review are mandatory before changes.',
                 'Average page position is not a keyword rank; confirm query families against C2 ownership.',
                 'Review signals do not establish C4 READY, causality, or a reason to change metadata.',
                 'Require fresh post-release evidence, query-family coverage, SERP review and qualified lead evidence under C4.',
@@ -255,8 +283,8 @@ def build_growth_review(search, acquisition=None):
             add('REVIEW_ENQUIRY_DECLINE', 'Check attribution, seasonality and enquiry journey; no cause inferred.')
         if acquisition_uncertain:
             add('REVIEW_ACQUISITION_COMPARABILITY', 'Unresolved records, observation lags more than one hour apart, or an unknown/mixed measurement policy require review.')
-    ctr = [row['path'] for row in search['commercial_pages'] if 'CTR_REVIEW' in row['signals']]
-    striking = [row['path'] for row in search['commercial_pages'] if 'STRIKING_DISTANCE_PAGE_REVIEW' in row['signals']]
+    ctr = [row['path'] for row in search['commercial_pages'] if any(flag in row['signals'] for flag in ('CTR_REVIEW', 'OWN_CTR_DECLINE_REVIEW'))]
+    striking = [row['path'] for row in search['commercial_pages'] if any(flag in row['signals'] for flag in ('STRIKING_DISTANCE_PAGE_REVIEW', 'DISCOVERY_REVIEW'))]
     if ctr:
         add('INVESTIGATE_CTR_OPPORTUNITIES', 'Review the ranked page signals under the existing C4 evidence gates; do not publish automatically.', ctr)
     if striking:
