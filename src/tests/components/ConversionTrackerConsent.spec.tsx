@@ -67,7 +67,7 @@ describe('commercial tracker consent transition', () => {
     expect(count('funnel_landing_page_view')).toBe(2);
   });
 
-  it('measures a new eligible landing under automatic regional defaults', () => {
+  it('measures a new eligible landing under automatic measurement', () => {
     mocks.preference = 'automatic';
     render(<MemoryRouter initialEntries={['/pricing']}><ConversionTracker /></MemoryRouter>);
     expect(count('funnel_landing_page_view')).toBe(1);

@@ -30,7 +30,7 @@ describe('analytics preference policy', () => {
     expect(isAnalyticsPermitted('denied')).toBe(false);
   });
 
-  it('distinguishes automatic regional defaults from explicit permission and honours refusals', () => {
+  it('distinguishes automatic measurement from explicit permission and honours refusals', () => {
     const storage = memoryStorage();
     expect(readAnalyticsMeasurementPreference(storage)).toBe('automatic');
     expect(isAnalyticsMeasurementEligible('automatic')).toBe(true);

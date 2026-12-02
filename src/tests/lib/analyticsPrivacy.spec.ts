@@ -192,16 +192,14 @@ describe('web analytics privacy', () => {
     trackEvent('generate_lead', { value: 1 });
     expect(gtag).not.toHaveBeenCalled();
   });
-  it('starts immediately without a stored choice using regional defaults, never an implicit grant', async () => {
+  it('starts immediately without a stored choice using standard Consent Mode, never an implicit grant', async () => {
     window.localStorage.removeItem('ts.analytics.preference.v1');
     const { trackPageView } = await import('../../lib/analytics');
     trackPageView('/pricing');
     expect(gtag).toHaveBeenCalledWith('consent', 'default', {
       analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
     });
-    expect(gtag).toHaveBeenCalledWith('consent', 'default', {
-      analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', region: ['IN'],
-    });
+    expect(gtag.mock.calls.filter(([command, type]) => command === 'consent' && type === 'default')).toHaveLength(1);
     expect(gtag.mock.calls.some(([command, type]) => command === 'consent' && type === 'update')).toBe(false);
     expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(1);
     expect(document.getElementById('ga4-script')).not.toBeNull();
@@ -250,7 +248,7 @@ describe('web analytics privacy', () => {
     expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(1);
   });
 
-  it('retains regional defaults across a private route excursion', async () => {
+  it('retains the consent default across a private route excursion', async () => {
     window.localStorage.removeItem('ts.analytics.preference.v1');
     const { trackPageView, syncAnalyticsRoute } = await import('../../lib/analytics');
     trackPageView('/pricing');

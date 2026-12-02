@@ -107,7 +107,7 @@ function installStorageListener() {
     const previous = getAnalyticsPreference();
     const current = currentMeasurementPreference();
     // A cleared explicit choice must not silently regrant collection in an
-    // already configured document. A new page load can apply regional defaults.
+    // already configured document. A new page load can apply Google Consent Mode defaults.
     const next = current === 'automatic' && previous !== 'automatic' ? 'undecided' : current;
     if (next !== previous) analyticsInteractionGeneration += 1;
     preference = next;
@@ -174,7 +174,7 @@ function suspendAnalytics() {
     clearPendingCommands();
     initialized = false;
   }
-  // Route exclusions use the GA disable switch. Do not overwrite the regional
+  // Route exclusions use the GA disable switch. Do not overwrite the consent
   // default on public -> private -> public navigation. Explicit refusal or
   // invalidated storage additionally revokes the tag's storage permission.
   if (!hasEligiblePreference()) {
@@ -248,9 +248,6 @@ export const initAnalytics = () => {
       window.dataLayer.push(arguments);
     };
     window.gtag('consent', 'default', analyticsConsentSignals('denied'));
-    // No global implicit grant. Indian traffic may use ordinary analytics
-    // storage; other or unresolved regions retain the denied default.
-    window.gtag('consent', 'default', { ...analyticsConsentSignals('granted'), region: ['IN'] });
     explicitGrantApplied = false;
     if (getAnalyticsPreference() === 'granted') {
       window.gtag('consent', 'update', analyticsConsentSignals('granted'));

@@ -26,7 +26,7 @@ export function readAnalyticsPreference(
 
 /**
  * Explicit choices only. A failed write must never imply an affirmative grant.
- * Automatic regional defaults are represented separately below.
+ * Automatic measurement is represented separately below.
  */
 export function persistAnalyticsChoice(
   storage: PreferenceStorage | null | undefined,
@@ -56,7 +56,7 @@ export function analyticsConsentSignals(preference: AnalyticsPreference) {
 }
 
 // Automatic measurement is not an affirmative user choice. Keep it distinct
-// from a stored grant; Google applies the regional cookie-storage defaults.
+// from a stored grant; Google Consent Mode handles measurement without storage.
 export type AnalyticsMeasurementPreference = AnalyticsPreference | 'automatic';
 
 export function readAnalyticsMeasurementPreference(

@@ -62,7 +62,7 @@ try {
   assert.equal(await page.evaluate(key => localStorage.getItem(key), preferenceKey), null);
   const initialCommands = await commands();
   assert.ok(initialCommands.some(c => c[0] === 'consent' && c[1] === 'default' && c[2].analytics_storage === 'denied' && !c[2].region));
-  assert.ok(initialCommands.some(c => c[0] === 'consent' && c[1] === 'default' && c[2].analytics_storage === 'granted' && c[2].region?.includes('IN')));
+  assert.equal(initialCommands.filter(c => c[0] === 'consent' && c[1] === 'default').length, 1);
   assert.ok(!initialCommands.some(c => c[0] === 'consent' && c[1] === 'update' && c[2].analytics_storage === 'granted'));
   const collected = await events();
   assert.ok(collected.every(c => c[2]?.send_to === tagId));
