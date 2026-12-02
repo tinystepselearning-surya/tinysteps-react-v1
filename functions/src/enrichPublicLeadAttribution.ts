@@ -100,6 +100,14 @@ function classify(input: {
   const source = normalize(input.utmSource);
   const medium = normalize(input.utmMedium);
   const referrerDomain = normalize(input.referrerDomain);
+  // Match the existing client rule: explicit IDs outrank provider/medium
+  // inference. If both IDs appear, preserve the existing Google-first tie.
+  if (input.gclid) {
+    return { channel: 'google_ads', source: source || 'google' };
+  }
+  if (input.msclkid) {
+    return { channel: 'microsoft_ads', source: source || 'microsoft' };
+  }
   const hasChatGpt =
     matchesSource(source, ['chatgpt', 'chatgpt.com', 'openai', 'openai.com']) ||
     matchesDomain(referrerDomain, ['chatgpt.com', 'openai.com']);
@@ -135,10 +143,10 @@ function classify(input: {
     matchesSource(source, ['youtube', 'youtube_ads', 'youtube-ads']) ||
     matchesDomain(referrerDomain, ['youtube.com', 'youtu.be']);
 
-  if (input.gclid || (hasGoogle && isPaidMedium(medium))) {
+  if (hasGoogle && isPaidMedium(medium)) {
     return { channel: 'google_ads', source: source || 'google' };
   }
-  if (input.msclkid || (hasBing && isPaidMedium(medium))) {
+  if (hasBing && isPaidMedium(medium)) {
     return { channel: 'microsoft_ads', source: source || 'microsoft' };
   }
   if (hasChatGpt) {
