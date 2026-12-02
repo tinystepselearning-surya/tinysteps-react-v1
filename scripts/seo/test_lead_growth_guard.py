@@ -3,7 +3,7 @@ import unittest
 from datetime import date, timedelta
 from pathlib import Path
 from zipfile import ZipFile
-from lead_growth_guard import DAYS, ORIGIN, PROTECTED, C4_OWNERS, commercial_opportunities, evaluate, read_export
+from lead_growth_guard import DAYS, ORIGIN, PROTECTED, C4_OWNERS, commercial_opportunities, evaluate, read_export, build_growth_review
 
 START = date(2026, 9, 1)
 NEXT = START + timedelta(days=DAYS)
@@ -146,6 +146,49 @@ class CommercialOpportunityTest(unittest.TestCase):
             after['page_positions'][url] = bad
             with self.assertRaises(ValueError):
                 commercial_opportunities(before, after, START, NEXT, kind='web', property_scope='domain-property')
+
+
+class GrowthReviewTest(unittest.TestCase):
+    setUp = GuardTest.setUp
+    tearDown = GuardTest.tearDown
+
+    def search(self):
+        return commercial_opportunities(read_export(self.a, 'web'), read_export(self.b, 'web'),
+                                        START, NEXT, kind='web', property_scope='domain-property')
+
+    def test_preservation_review_precedes_ctr_opportunity(self):
+        fixture(self.a, START, clicks=6, impressions=300)
+        fixture(self.b, NEXT, clicks=3, impressions=300)
+        r = build_growth_review(self.search())
+        codes = [action['code'] for action in r['ordered_review_actions']]
+        self.assertEqual(codes[0], 'REVIEW_EXISTING_VISIBILITY')
+        self.assertLess(codes.index('REVIEW_EXISTING_VISIBILITY'), codes.index('INVESTIGATE_CTR_OPPORTUNITIES'))
+        self.assertTrue(r['expansion_review_required'])
+        self.assertFalse(r['release_approval'])
+
+    def test_missing_inputs_remain_unknown(self):
+        fixture(self.b, NEXT, missing='/phonics')
+        r = build_growth_review(self.search())
+        codes = [action['code'] for action in r['ordered_review_actions']]
+        self.assertIn('COMPLETE_PRESERVATION_EVIDENCE', codes)
+        self.assertIn('COLLECT_ACQUISITION_EVIDENCE', codes)
+        for key in ('acquisition', 'admissions', 'parent_conversion', 'native_ai_citations'):
+            self.assertIsNone(r[key])
+        self.assertTrue(r['expansion_review_required'])
+
+    def test_enquiry_decline_and_observation_lag_are_independent(self):
+        fixture(self.b, NEXT)
+        acquisition = {'newWebsiteEnquiriesChange': {'difference': -1},
+                       'previous': {'unresolvedCandidateRecords': 0},
+                       'current': {'unresolvedCandidateRecords': 1},
+                       'observationLagHours': {'previous': 24, 'current': 48}}
+        r = build_growth_review(self.search(), acquisition)
+        codes = [action['code'] for action in r['ordered_review_actions']]
+        self.assertIn('REVIEW_ENQUIRY_DECLINE', codes)
+        self.assertIn('REVIEW_ACQUISITION_COMPARABILITY', codes)
+        self.assertNotIn('COLLECT_ACQUISITION_EVIDENCE', codes)
+        self.assertIsNone(r['admissions'])
+        self.assertFalse(r['release_approval'])
 
 
 if __name__ == '__main__':

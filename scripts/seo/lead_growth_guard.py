@@ -8,6 +8,8 @@ import csv
 import io
 import json
 import math
+import subprocess
+from pathlib import Path
 from datetime import date, timedelta
 from zipfile import ZipFile
 
@@ -187,6 +189,96 @@ def commercial_opportunities(baseline, candidate, baseline_start, candidate_star
             ]}
 
 
+def acquisition_comparison(previous_path, current_path):
+    """Run the existing Node aggregate validator on the two operator-attested exports."""
+    try:
+        path = Path(current_path)
+        if not path.is_file() or path.stat().st_size > 1024 * 1024:
+            raise ValueError('Invalid aggregate')
+        current = json.loads(path.read_text(encoding='utf-8'))
+        if not isinstance(current, dict):
+            raise ValueError('Invalid aggregate')
+        options = [current.get(key) for key in ('startDateKey', 'endDateKey', 'observedAt')]
+        if not all(isinstance(value, str) and len(value) <= 32 for value in options):
+            raise ValueError('Invalid aggregate metadata')
+        script = Path(__file__).with_name('lead-growth-baseline.mjs')
+        result = subprocess.run(
+            ['node', '--experimental-strip-types', str(script),
+             '--input', str(path.resolve()), '--start', options[0], '--end', options[1],
+             '--observed-at', options[2], '--compare-to', str(Path(previous_path).resolve())],
+            capture_output=True, text=True, timeout=30, check=True,
+        )
+        report = json.loads(result.stdout)
+        if report.get('acceptance') != 'DESCRIPTIVE_ACQUISITION_COMPARISON_ONLY' or report.get('releaseApproval') is not False:
+            raise ValueError('Unexpected acquisition report')
+        return report
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        raise ValueError('Acquisition comparison unavailable; verify local authorized exports and Node runtime') from None
+
+
+def build_growth_review(search, acquisition=None):
+    """Compose outputs produced by the existing validators, not arbitrary report files."""
+    guard = search['preservation_guard']
+    actions = []
+    def add(code, reason, paths=None):
+        action = {'code': code, 'reason': reason}
+        if paths is not None:
+            action['paths'] = paths
+        actions.append(action)
+
+    declining = [path for path, row in guard['protected_pages'].items()
+                 if row['status'] == 'REVIEW_REQUIRED']
+    unobserved = [path for path, row in guard['protected_pages'].items()
+                  if row['status'] == 'UNOBSERVED']
+    if guard['chart']['status'] == 'REVIEW_REQUIRED' or declining:
+        add('REVIEW_EXISTING_VISIBILITY', 'Investigate observed declines and release/control context before expanding a pilot.', declining)
+    if unobserved or not guard['page_windows_exact']:
+        add('COMPLETE_PRESERVATION_EVIDENCE', 'Missing page observations are not zero or proof of safety.', unobserved)
+    commercial_declines = [row['path'] for row in search['commercial_pages']
+                           if any(flag in row['signals'] for flag in
+                                  ('VISIBILITY_DECLINE_REVIEW', 'POSITION_DETERIORATION_REVIEW'))]
+    if commercial_declines:
+        add('REVIEW_COMMERCIAL_DECLINES', 'Inspect owner-specific query, device and country evidence.', commercial_declines)
+    if acquisition is None:
+        add('COLLECT_ACQUISITION_EVIDENCE', 'Two authorized comparable aggregate exports are not supplied.')
+    else:
+        if acquisition['newWebsiteEnquiriesChange']['difference'] < 0:
+            add('REVIEW_ENQUIRY_DECLINE', 'Check attribution, seasonality and enquiry journey; no cause inferred.')
+        if (acquisition['previous']['unresolvedCandidateRecords'] or
+                acquisition['current']['unresolvedCandidateRecords'] or
+                acquisition['observationLagHours']['previous'] != acquisition['observationLagHours']['current']):
+            add('REVIEW_ACQUISITION_COMPARABILITY', 'Unresolved records or unequal observation lags may affect comparisons.')
+    ctr = [row['path'] for row in search['commercial_pages'] if 'CTR_REVIEW' in row['signals']]
+    striking = [row['path'] for row in search['commercial_pages'] if 'STRIKING_DISTANCE_PAGE_REVIEW' in row['signals']]
+    if ctr:
+        add('INVESTIGATE_CTR_OPPORTUNITIES', 'Review the ranked page signals under the existing C4 evidence gates; do not publish automatically.', ctr)
+    if striking:
+        add('INVESTIGATE_QUERY_FAMILIES', 'Confirm actual keyword positions and C2 intent ownership.', striking)
+    incomplete = [row['path'] for row in search['commercial_pages']
+                  if any(flag in row['signals'] for flag in
+                         ('UNOBSERVED', 'POSITION_UNAVAILABLE', 'INSUFFICIENT_PAGE_IMPRESSIONS'))]
+    if incomplete:
+        add('COLLECT_COMMERCIAL_EVIDENCE', 'Page-level evidence is incomplete or too sparse for triage.', incomplete)
+    add('VERIFY_FORWARD_ONLY_ADMISSIONS', 'Review the existing ADM-02 live cutover and loaded milestones separately; parent agreement and ledger linkage require verification.')
+    add('VERIFY_PARENT_CONVERSION_AND_AI', 'Review existing GA4 commercial engagement diagnostics and native AI citation evidence separately; neither establishes paid admissions.')
+    return {
+        'status': 'MANUAL_GROWTH_REVIEW_ONLY',
+        'search': search, 'acquisition': acquisition,
+        'admissions': None, 'parent_conversion': None, 'native_ai_citations': None,
+        'ordered_review_actions': actions,
+        'expansion_review_required': bool(declining or unobserved or commercial_declines or
+                                          guard['chart']['status'] == 'REVIEW_REQUIRED' or
+                                          not guard['page_windows_exact']),
+        'release_approval': False,
+        'limitations': [
+            'Search and acquisition have independent scopes, dates and timezones; no cross-source conversion rate is calculated.',
+            'The review order is a conservative operational heuristic, not a causal model or quantified lead forecast.',
+            'Missing admissions, commercial engagement and native citation evidence is unavailable, not zero.',
+            'Every change still requires the existing owner review, CI, release and post-release controls.',
+        ],
+    }
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--baseline', required=True)
@@ -196,12 +288,26 @@ def main():
     p.add_argument('--kind', choices=('web', 'generative-ai'), required=True)
     p.add_argument('--scope', choices=('domain-property', 'main-host-filtered'), required=True)
     p.add_argument('--commercial-opportunities', action='store_true')
+    p.add_argument('--growth-review', action='store_true')
+    p.add_argument('--acquisition-previous')
+    p.add_argument('--acquisition-current')
     args = p.parse_args()
-    evaluator = commercial_opportunities if args.commercial_opportunities else evaluate
+    if bool(args.acquisition_previous) != bool(args.acquisition_current) or (
+            args.acquisition_previous and not args.growth_review):
+        p.error('Acquisition exports must be supplied as a pair with --growth-review')
+    if args.growth_review and args.kind != 'web':
+        p.error('Growth review requires Web search; review generative AI separately')
+    evaluator = commercial_opportunities if args.commercial_opportunities or args.growth_review else evaluate
     report = evaluator(read_export(args.baseline, args.kind), read_export(args.candidate, args.kind),
                       args.baseline_start, args.candidate_start, kind=args.kind, property_scope=args.scope)
+    status = report['preservation_guard']['status'] if args.commercial_opportunities or args.growth_review else report['status']
+    if args.growth_review:
+        acquisition = (acquisition_comparison(args.acquisition_previous, args.acquisition_current)
+                       if args.acquisition_previous else None)
+        report = build_growth_review(report, acquisition)
+        if report['expansion_review_required'] or acquisition is None or acquisition['newWebsiteEnquiriesChange']['difference'] < 0:
+            status = 'REVIEW_REQUIRED'
     print(json.dumps(report, indent=2))
-    status = report['preservation_guard']['status'] if args.commercial_opportunities else report['status']
     return 0 if status == 'NO_OBSERVED_DECLINE' else 2
 
 
