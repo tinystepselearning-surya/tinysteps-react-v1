@@ -165,7 +165,13 @@ function readLeadAttribution(): LeadAttribution | null {
   try {
     const raw = window.localStorage.getItem(LEAD_ATTRIBUTION_STORAGE_KEY);
     if (!raw) return null;
-    return JSON.parse(raw) as LeadAttribution;
+    const parsed = JSON.parse(raw) as LeadAttribution | null;
+    if (!parsed || typeof parsed !== 'object' ||
+        typeof parsed.landingPage !== 'string' || !parsed.landingPage.startsWith('/') ||
+        typeof parsed.firstSeenAt !== 'string' || !Number.isFinite(Date.parse(parsed.firstSeenAt))) {
+      return null;
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -208,22 +214,18 @@ function collectAttributionPatch(pagePath: string): Partial<LeadAttribution> {
 
 export function captureLeadAttribution(pathname?: string): LeadAttribution | null {
   const pagePath = resolvePagePath(pathname);
-  const patch = collectAttributionPatch(pagePath);
   const existing = readLeadAttribution();
 
+  // First touch is one observation, not a field-by-field union of visits.
+  // Missing fields in an existing observation are meaningful: later campaign
+  // tags or click IDs must not change the acquisition source of that observation.
+  if (existing) return existing;
+
+  const patch = collectAttributionPatch(pagePath);
   const next: LeadAttribution = {
-    landingPage: existing?.landingPage || patch.landingPage || pagePath,
-    firstSeenAt: existing?.firstSeenAt || patch.firstSeenAt || new Date().toISOString(),
-    referrer: existing?.referrer || patch.referrer,
-    referrerDomain: existing?.referrerDomain || patch.referrerDomain,
-    utmSource: existing?.utmSource || patch.utmSource,
-    utmMedium: existing?.utmMedium || patch.utmMedium,
-    utmCampaign: existing?.utmCampaign || patch.utmCampaign,
-    utmTerm: existing?.utmTerm || patch.utmTerm,
-    utmContent: existing?.utmContent || patch.utmContent,
-    gclid: existing?.gclid || patch.gclid,
-    fbclid: existing?.fbclid || patch.fbclid,
-    msclkid: existing?.msclkid || patch.msclkid,
+    ...patch,
+    landingPage: patch.landingPage || pagePath,
+    firstSeenAt: patch.firstSeenAt || new Date().toISOString(),
   };
 
   writeLeadAttribution(next);

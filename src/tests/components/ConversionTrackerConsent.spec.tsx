@@ -22,6 +22,7 @@ vi.mock('../../lib/leadAttribution', () => ({
   captureLeadAttribution: mocks.capturePublicAttribution,
 }));
 import ConversionTracker from '../../components/common/ConversionTracker';
+import { buildLeadAttributionPayload, captureLeadAttribution } from '../../lib/conversionTracking';
 
 function choose(preference: typeof mocks.preference) {
   act(() => {
@@ -75,4 +76,67 @@ describe('commercial tracker consent transition', () => {
     choose('granted');
     expect(count('resource_page_view')).toBe(1);
   });
+});
+
+describe('LG-02A coherent legacy first-touch attribution', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.history.replaceState({}, '', '/');
+  });
+  afterEach(() => {
+    window.history.replaceState({}, '', '/');
+    window.localStorage.clear();
+  });
+
+  it.each([
+    ['/phonics?utm_source=google&utm_medium=organic', '/grammar?utm_source=google&utm_medium=cpc&gclid=later-google'],
+    ['/speaking?utm_source=chatgpt', '/pricing?utm_source=bing&utm_medium=cpc&msclkid=later-bing'],
+    ['/grammar', '/phonics?utm_source=facebook&fbclid=later-meta'],
+    ['/phonics?utm_source=google&utm_medium=cpc&gclid=first-google', '/speaking?utm_source=chatgpt'],
+  ])('preserves the complete first observation from %s despite later %s', (firstPath, laterPath) => {
+    window.history.replaceState({}, '', firstPath);
+    const first = captureLeadAttribution();
+    expect(first).not.toBeNull();
+    const serialized = window.localStorage.getItem('ts_lead_attribution_v1');
+    expect(serialized).not.toBeNull();
+
+    window.history.replaceState({}, '', laterPath);
+    expect(captureLeadAttribution()).toEqual(first);
+    expect(window.localStorage.getItem('ts_lead_attribution_v1')).toBe(serialized);
+
+    window.history.replaceState({}, '', '/book-demo');
+    expect(buildLeadAttributionPayload().attribution).toEqual({
+      ...first,
+      conversionPage: '/book-demo',
+    });
+  });
+
+  it('retains all present campaign fields captured during the first observation', () => {
+    window.history.replaceState({}, '', '/phonics?utm_source=google&utm_medium=cpc&utm_campaign=first&gclid=first-click');
+    const first = captureLeadAttribution();
+    expect(first).toMatchObject({
+      landingPage: '/phonics', utmSource: 'google', utmMedium: 'cpc',
+      utmCampaign: 'first', gclid: 'first-click',
+    });
+    window.history.replaceState({}, '', '/book-demo?utm_campaign=later&msclkid=later');
+    expect(buildLeadAttributionPayload().attribution).toMatchObject({
+      landingPage: '/phonics', conversionPage: '/book-demo',
+      utmCampaign: 'first', gclid: 'first-click',
+    });
+    expect(buildLeadAttributionPayload().attribution?.msclkid).toBeUndefined();
+  });
+
+  it.each(['null', '[]', '{}', '{invalid', '{"landingPage":"/phonics","firstSeenAt":"invalid","gclid":"stale"}'])(
+    'recovers from malformed storage without carrying forward incomplete evidence: %s',
+    (stored) => {
+      window.localStorage.setItem('ts_lead_attribution_v1', stored);
+      window.history.replaceState({}, '', '/grammar?utm_source=bing&utm_medium=organic');
+      const recovered = captureLeadAttribution();
+      expect(recovered).toMatchObject({
+        landingPage: '/grammar', utmSource: 'bing', utmMedium: 'organic',
+      });
+      expect(recovered?.gclid).toBeUndefined();
+      expect(Number.isFinite(Date.parse(recovered!.firstSeenAt))).toBe(true);
+    },
+  );
 });
