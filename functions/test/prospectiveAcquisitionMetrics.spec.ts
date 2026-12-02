@@ -92,3 +92,15 @@ describe('prospective parent-child acquisition server projection', () => {
     expect(summary.newParentChildEnquiries).toBe(0);
   });
 });
+
+it('CR-01 excludes both competing canonical claims in v2, without changing legacy v1', () => {
+  const rows = [
+    row('a', hashA, '2026-11-05T05:00:00Z'),
+    row('b', hashA, '2026-11-06T05:00:00Z', { acquisitionChannel: 'chatgpt' }),
+    row('c', hashB, '2026-11-07T05:00:00Z'),
+  ];
+  const corrected = summarizeProspectiveLeadCandidates(rows, start, end, 'conflict_exclusion_v2');
+  expect(corrected).toMatchObject({ newParentChildEnquiries: 1, unresolvedCandidateRecords: 2, channels: { google_organic: 1 } });
+  expect(summarizeProspectiveLeadCandidates([...rows].reverse(), start, end, 'conflict_exclusion_v2')).toEqual(corrected);
+  expect(summarizeProspectiveLeadCandidates(rows, start, end).newParentChildEnquiries).toBe(2);
+});

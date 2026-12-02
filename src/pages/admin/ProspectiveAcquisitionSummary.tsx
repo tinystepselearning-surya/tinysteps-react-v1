@@ -40,14 +40,14 @@ export default function ProspectiveAcquisitionSummary({
     setLoading(true);
     setError(null);
     const callable = httpsCallable<
-      { startDateKey: string; endDateKey: string },
+      { startDateKey: string; endDateKey: string; measurementVersion: 'conflict_exclusion_v2' },
       unknown
     >(functions, 'getProspectiveAcquisitionSummary');
-    void callable({ startDateKey: effectiveStart, endDateKey: endKey })
+    void callable({ startDateKey: effectiveStart, endDateKey: endKey, measurementVersion: 'conflict_exclusion_v2' })
       .then(({ data }) => {
         if (!active) return;
         const verified = reconcileProspectiveReport(data, effectiveStart, endKey);
-        if (!verified) throw new Error('Unrecognized or unreconciled acquisition report');
+        if (!verified || verified.summary.measurementVersion !== 'conflict_exclusion_v2') throw new Error('Unrecognized or unreconciled acquisition report');
         setResult({ report: verified, observedAt: new Date().toISOString(), refreshKey });
       })
       .catch(() => {
@@ -88,7 +88,7 @@ export default function ProspectiveAcquisitionSummary({
     <Card className="p-4 md:p-5" aria-label="New child-specific enquiries">
       <h3 className="text-base font-semibold text-slate-950">New parent–child enquiries</h3>
       <p className="mt-1 text-xs text-muted-foreground">
-        First recorded for each child and parent phone · from 1 November 2026 · Asia/Kolkata.
+        Current snapshot, conflict-exclusion v2 · from 1 November 2026 · Asia/Kolkata. Not comparable to legacy v1 exports.
       </p>
       {beforeCutover ? (
         <p className="mt-3 text-sm text-slate-600">
