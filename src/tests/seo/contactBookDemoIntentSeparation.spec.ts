@@ -86,28 +86,31 @@ describe('LG-05A mobile assessment access', () => {
   });
 });
 
-describe('LG-05B evidence access beside the individual assessment form', () => {
-  const evidenceStart = bookDemo.indexOf('<nav aria-label="Before requesting an assessment"');
-  const evidenceEnd = bookDemo.indexOf('</nav>', evidenceStart);
+describe('CR-07 decision support without competing form exits', () => {
+  const formStart = bookDemo.indexOf('source={assessmentSource}');
+  const formEnd = bookDemo.indexOf('</section>', formStart);
+  const formArea = bookDemo.slice(formStart, formEnd);
+  const evidenceStart = bookDemo.indexOf('aria-labelledby="decision-heading"');
+  const evidenceEnd = bookDemo.indexOf('</section>', evidenceStart);
   const evidence = bookDemo.slice(evidenceStart, evidenceEnd);
-  it('links only to the existing team, parent feedback and pricing evidence', () => {
-    expect(evidenceStart).toBeGreaterThan(bookDemo.indexOf('source={assessmentSource}'));
+  it('moves existing team and parent feedback access to the lower decision support section', () => {
+    expect(formStart).toBeGreaterThan(0);
+    expect(formEnd).toBeGreaterThan(formStart);
+    expect(evidenceStart).toBeGreaterThan(formEnd);
     expect(evidenceEnd).toBeGreaterThan(evidenceStart);
-    expect(Array.from(evidence.matchAll(/<Link to="([^"]+)"/g), match => match[1]))
-      .toEqual(['/team', '/testimonials', '/pricing']);
     for (const route of ['/team', '/testimonials', '/pricing']) {
+      expect(formArea).not.toContain('to="' + route + '"');
+      expect(evidence.match(new RegExp('to="' + route + '"', 'g'))).toHaveLength(1);
       expect(registry).toContain("canonicalPath: '" + route + "'");
     }
     expect(evidence).toContain('Parent feedback reflects individual experiences; learning progress varies.');
-    expect(evidence.match(/min-h-\[44px\]/g)).toHaveLength(3);
+    expect(bookDemo).not.toContain('<nav aria-label="Before requesting an assessment"');
   });
   it('preserves existing samples, curriculum, no-commitment offer and group enquiry caveat', () => {
-    expect(bookDemo).toContain('to="/class-samples"');
-    expect(bookDemo).toContain('to="/curriculum"');
+    expect(evidence).toContain('to="/class-samples"');
+    expect(evidence).toContain('to="/curriculum"');
     expect(bookDemo).toContain('helperText="No enrolment commitment"');
     expect(bookDemo).toContain('Registering interest does not confirm a place or an immediate group demo.');
-    expect(bookDemo.match(/<nav aria-label="Before requesting an assessment"/g)).toHaveLength(1);
-    expect(bookDemo.indexOf('  if (groupTrack) {')).toBeLessThan(evidenceStart);
     expect(bookDemo.indexOf('  return (\n    <div className="min-h-screen overflow-x-clip')).toBeLessThan(evidenceStart);
   });
 });

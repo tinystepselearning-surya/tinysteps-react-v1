@@ -431,21 +431,6 @@ export default function BookDemoPage() {
               onMeasuredStart={blogDemoContext ? () => trackBlogDemoStart(blogDemoContext) : undefined}
               onMeasuredSuccess={blogDemoContext ? () => trackBlogDemoSubmit(blogDemoContext) : undefined}
             />
-            <nav aria-label="Before requesting an assessment" className="mt-3 rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-3">
-              <p className="text-sm font-semibold text-slate-800">Want to learn more before deciding?</p>
-              <div className="mt-1 flex flex-wrap gap-x-4">
-                <Link to="/team" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-slate-700 underline underline-offset-4 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950">
-                  Meet our teaching team
-                </Link>
-                <Link to="/testimonials" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-slate-700 underline underline-offset-4 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950">
-                  Read parent feedback
-                </Link>
-                <Link to="/pricing" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-slate-700 underline underline-offset-4 hover:text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950">
-                  View current fees
-                </Link>
-              </div>
-              <p className="text-xs leading-5 text-slate-600">Parent feedback reflects individual experiences; learning progress varies.</p>
-            </nav>
           </div>
         </div>
       </section>
@@ -629,7 +614,14 @@ export default function BookDemoPage() {
                 <Link to="/pricing" className="rounded-full border border-white/15 bg-white/[0.06] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-white/10">
                   View Pricing
                 </Link>
+                <Link to="/team" className="rounded-full border border-white/15 bg-white/[0.06] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-white/10">
+                  Meet our teaching team
+                </Link>
+                <Link to="/testimonials" className="rounded-full border border-white/15 bg-white/[0.06] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-white/10">
+                  Read parent feedback
+                </Link>
               </div>
+              <p className="mt-3 text-xs leading-5 text-slate-400">Parent feedback reflects individual experiences; learning progress varies.</p>
             </div>
           </div>
 
