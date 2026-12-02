@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'src/components/forms/PublicAssessmentForm.tsx'
+      - 'src/pages/public/BookDemoPage.tsx'
+      - 'src/tests/seo/blogB11LeadAttribution.spec.ts'
       - 'src/lib/conversionTracking.ts'
       - 'src/lib/analytics.ts'
       - 'src/lib/analyticsPrivacy.ts'
@@ -49,7 +51,7 @@ jobs:
       - name: Install Playwright Chromium for SEO prerender
         run: npx playwright install --with-deps chromium
       - name: Form integration tests
-        run: npx vitest run src/tests/components/PublicAssessmentForm.spec.tsx src/tests/lib/analyticsPrivacy.spec.ts src/tests/lib/analyticsConsent.spec.ts src/tests/lib/analyticsClassification.spec.ts src/tests/lib/publicEngagementMeasurement.spec.ts src/tests/components/ConversionTrackerConsent.spec.tsx src/tests/seo/bookAssessmentClickConsolidation.spec.ts
+        run: npx vitest run src/tests/components/PublicAssessmentForm.spec.tsx src/tests/lib/analyticsPrivacy.spec.ts src/tests/lib/analyticsConsent.spec.ts src/tests/lib/analyticsClassification.spec.ts src/tests/lib/publicEngagementMeasurement.spec.ts src/tests/components/ConversionTrackerConsent.spec.tsx src/tests/seo/bookAssessmentClickConsolidation.spec.ts src/tests/seo/blogB11LeadAttribution.spec.ts
       - name: Demo request and booking event source contract
         run: node --test scripts/test/arg1-demo-request-event-semantics.node-test.mjs
       - name: TypeScript check

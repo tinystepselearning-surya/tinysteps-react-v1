@@ -44,6 +44,8 @@ type PublicAssessmentFormProps = {
   preferredMainConcern?: MainConcernOption;
   autoFocusFirstField?: boolean;
   onSuccess?: () => void;
+  onMeasuredStart?: () => void;
+  onMeasuredSuccess?: () => void;
   title?: string;
   description?: string;
   submitLabel?: string;
@@ -67,6 +69,8 @@ export default function PublicAssessmentForm({
   preferredMainConcern,
   autoFocusFirstField = false,
   onSuccess,
+  onMeasuredStart,
+  onMeasuredSuccess,
   title = 'Book your free assessment',
   description = 'Tell us about your child. We’ll contact you to arrange a suitable time.',
   submitLabel = 'Book Free 35-Minute Demo on WhatsApp',
@@ -178,6 +182,7 @@ export default function PublicAssessmentForm({
       utm_term: attribution.utm_term,
       class_format_preference: form.classFormatPreference,
     });
+    try { onMeasuredStart?.(); } catch { /* Optional reporting must not interrupt the form. */ }
   };
 
   const waLink = useMemo(() => {
@@ -396,6 +401,9 @@ export default function PublicAssessmentForm({
       }
       setLastOpenedWaLink(whatsappUrl);
       setSubmitted(true);
+      if (mayMeasureSubmission()) {
+        try { onMeasuredSuccess?.(); } catch { /* Optional reporting must not interrupt the saved enquiry. */ }
+      }
       onSuccess?.();
     } catch (error) {
       console.error('[PublicAssessmentForm] lead save failed', error);

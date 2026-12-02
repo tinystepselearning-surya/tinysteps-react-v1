@@ -141,9 +141,12 @@ describe('PublicAssessmentForm analytics', () => {
 
   it('persists a callback enquiry without analytics and does not backfill its async outcome after grant', async () => {
     consentMocks.preference = 'denied';
+    const onSuccess = vi.fn();
+    const onMeasuredSuccess = vi.fn();
+    const onMeasuredStart = vi.fn();
     let finishSave!: () => void;
     firestoreMocks.setDoc.mockImplementation(() => new Promise<void>(resolve => { finishSave = resolve; }));
-    render(<PublicAssessmentForm />);
+    render(<PublicAssessmentForm onSuccess={onSuccess} onMeasuredStart={onMeasuredStart} onMeasuredSuccess={onMeasuredSuccess} />);
     fillValidForm();
     fireEvent.click(screen.getByRole('button', { name: 'Call me' }));
     fireEvent.submit(screen.getByRole('button', { name: 'Request a Phone Callback' }));
@@ -151,11 +154,31 @@ describe('PublicAssessmentForm analytics', () => {
     chooseAnalytics('granted');
     await act(async () => { finishSave(); });
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/phone callback/i));
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+    expect(onMeasuredStart).not.toHaveBeenCalled();
+    expect(onMeasuredSuccess).not.toHaveBeenCalled();
     expect(trackingMocks.trackLeadFormSubmit).not.toHaveBeenCalled();
     expect(trackingMocks.trackGenerateLead).not.toHaveBeenCalled();
     expect(trackingMocks.trackDemoRequestReceived).not.toHaveBeenCalled();
     expect(trackingMocks.trackWhatsappClick).not.toHaveBeenCalled();
     expect(globalThis.open).not.toHaveBeenCalled();
+  });
+
+  it('reports blog start and persisted success through optional consent-scoped hooks without changing business success', async () => {
+    firestoreMocks.setDoc.mockResolvedValue(undefined);
+    const onSuccess = vi.fn();
+    const onMeasuredStart = vi.fn();
+    const onMeasuredSuccess = vi.fn();
+    render(<PublicAssessmentForm onSuccess={onSuccess} onMeasuredStart={onMeasuredStart} onMeasuredSuccess={onMeasuredSuccess} />);
+    fireEvent.focus(screen.getByLabelText(/parent name/i));
+    expect(onMeasuredStart).not.toHaveBeenCalled();
+    fillValidForm();
+    fireEvent.click(screen.getByRole('button', { name: 'Call me' }));
+    expect(onMeasuredStart).toHaveBeenCalledTimes(1);
+    fireEvent.submit(screen.getByRole('button', { name: 'Request a Phone Callback' }));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(onMeasuredSuccess).toHaveBeenCalledTimes(1);
+    expect(trackingMocks.trackGenerateLead).toHaveBeenCalledTimes(1);
   });
 
   it('tracks a single form_error event when validation fails', () => {
