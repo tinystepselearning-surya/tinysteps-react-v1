@@ -12,12 +12,11 @@ import {
   getDoc,
   setDoc,
   serverTimestamp,
-  Timestamp,
   where,
 } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { db, functions } from '../../../lib/firebaseConfig';
-import { buildCanonicalOperationalTeacherWriteFields } from '../../../lib/teacherIdentity';
+import { approveEnrollmentSessionRequest } from './sessionRequestApproval';
 import { Card } from '@components/ui/card';
 import { Input } from '@components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@components/ui/select';
@@ -26,6 +25,7 @@ import { Button } from '@components/ui/button';
 import { toast } from '@components/hooks/use-toast';
 import AssignTeacherModal from './AssignTeacherModal';
 import AssignLPModal from './AssignLPModal';
+import { canEditEnrollmentSchedule, canCreateEnrollmentSession, chooseScheduleEnrollment, chooseRequestEnrollment, enrollmentChildIds, enrollmentSelectionStatus, enrollmentStatusLabel, isPastEnrollmentStatus } from './enrollmentSelection';
 import { Student } from '../../../types/Student';
 import { clearEnrollmentsCacheForStudents, useEnrollmentsForStudents } from '../../../hooks/useData';
 import { User } from '../../../types/User';
@@ -41,8 +41,6 @@ const DEFAULT_PAGE_SIZE = 25;
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100] as const;
 type StudentSortField = 'student' | 'parents' | 'age' | 'grade' | 'status';
 type SortDirection = 'asc' | 'desc';
-
-const getClassSessionsCollection = () => collection(db, 'classSessions');
 
 const COURSE_CATALOG_SYNC = [
   { id: 'phonics-foundations', title: 'Phonics Foundations', area: 'phonics', level: 'foundations' },
@@ -1161,6 +1159,12 @@ interface StudentListProps {
 type EnrollmentLite = {
   id: string;
   status?: string;
+  archived?: boolean;
+  isArchived?: boolean;
+  archivedAt?: unknown;
+  kidId?: unknown;
+  kidIds?: unknown;
+  studentId?: unknown;
   courseId?: string;
   course?: { title?: string };
   teacherId?: string;
@@ -1386,20 +1390,6 @@ function parseISODateOnly(iso: string): Date | null {
   return Number.isNaN(dt.getTime()) ? null : dt;
 }
 
-function dateLikeToDate(value: any): Date | null {
-  if (!value) return null;
-  if (typeof value?.toDate === 'function') {
-    const dt = value.toDate();
-    if (dt instanceof Date && !Number.isNaN(dt.getTime())) return dt;
-  }
-  if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
-  if (typeof value === 'string' || typeof value === 'number') {
-    const dt = new Date(value);
-    if (!Number.isNaN(dt.getTime())) return dt;
-  }
-  return null;
-}
-
 function dateLikeToYmd(value: any): string | null {
   if (!value) return null;
   if (typeof value === 'string') {
@@ -1423,12 +1413,6 @@ function formatYMDCompact(d: Date): string {
   return `${y}${m}${day}`;
 }
 
-
-function formatTimeHHmm(d: Date): string {
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${hh}:${mm}`;
-}
 
 function formatDateTime(d: Date): string {
   return d.toLocaleString('en-IN', {
@@ -1456,18 +1440,12 @@ function toOptionalText(value: unknown): string | null {
   return null;
 }
 
-function compactRecord<T extends Record<string, unknown>>(value: T): T {
-  return Object.fromEntries(
-    Object.entries(value).filter(([, entry]) => entry !== undefined),
-  ) as T;
-}
-
 function enrollmentLabel(e: EnrollmentLite): string {
   const courseTitle = e.course?.title || e.courseId || 'Course';
   const teacher = e.teacher?.name || e.teacher?.email || e.teacherId || '';
   const fee = safeNumber(e.feePerClass, 0);
   const feeText = fee > 0 ? ` — ₹${fee}/class` : '';
-  return `${courseTitle}${teacher ? ` — ${teacher}` : ''}${feeText}`;
+  return `${courseTitle}${teacher ? ` — ${teacher}` : ''}${feeText} — ${enrollmentStatusLabel(e)}`;
 }
 
 type TimetableDaySync = {
@@ -1498,25 +1476,6 @@ function isCanonicalRollingEnrollmentForAdmin(enrollment: EnrollmentLite | null 
     Number(enrollment.schedule.schemaVersion) === 1 &&
     String(enrollment.schedule.deliveryMode || '').trim().toLowerCase() === 'rolling' &&
     String(enrollment.schedule.timezone || '').trim() === 'Asia/Kolkata'
-  );
-}
-
-function normalizeEnrollmentStatus(value: any): string {
-  const raw = String(value || '').trim().toLowerCase();
-  if (!raw) return 'active';
-  if (raw === 'pending_teacher') return 'trial';
-  if (raw === 'pending_payment' || raw === 'pending_lp') return 'active';
-  if (raw === 'enrolled' || raw === 'current' || raw === 'ongoing') return 'active';
-  if (raw === 'canceled') return 'cancelled';
-  return raw;
-}
-
-function isPastEnrollmentStatus(status: string): boolean {
-  return (
-    status === 'completed' ||
-    status === 'discontinued' ||
-    status === 'expired' ||
-    status === 'cancelled'
   );
 }
 
@@ -1672,6 +1631,7 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
         });
       }
       toast({ title: 'Enrollment discontinued' });
+      clearEnrollmentsCacheForStudents(pagedStudentIds);
       await enrollmentsQuery.refetch();
     } catch (err) {
       console.error(err);
@@ -1901,10 +1861,10 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
     const map: Record<string, EnrollmentLite[]> = {};
     if (!enrollmentsQuery.data) return map;
     (enrollmentsQuery.data as any[]).forEach((e: any) => {
-      const sid = e.studentId || e.kidId || (e.kidIds && e.kidIds[0]);
-      if (!sid) return;
-      if (!map[sid]) map[sid] = [];
-      map[sid].push(e as EnrollmentLite);
+      for (const sid of enrollmentChildIds(e as EnrollmentLite)) {
+        if (!map[sid]) map[sid] = [];
+        map[sid].push(e as EnrollmentLite);
+      }
     });
     return map;
   }, [enrollmentsQuery.data]);
@@ -1915,9 +1875,9 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
     return enrollments.find((enrollment) => enrollment.id === scheduleEnrollmentId) || null;
   }, [enrollmentsByStudent, scheduleEnrollmentId, scheduleFor]);
 
-  const selectedScheduleStatus = normalizeEnrollmentStatus(selectedScheduleEnrollment?.status);
+  const selectedScheduleStatus = selectedScheduleEnrollment ? enrollmentSelectionStatus(selectedScheduleEnrollment) : '';
   const selectedScheduleIsRolling = isCanonicalRollingEnrollmentForAdmin(selectedScheduleEnrollment);
-  const selectedScheduleIsTerminal = isPastEnrollmentStatus(selectedScheduleStatus);
+  const selectedScheduleCanEdit = canEditEnrollmentSchedule(selectedScheduleEnrollment);
 
   const studentById = useMemo(() => {
     const map = new Map<string, Student>();
@@ -1939,25 +1899,23 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
       });
     }
 
-    if (enrollments.length === 0) return null;
-
-    const byTeacher = teacherId
-      ? enrollments.find((e) => e.teacherId === teacherId)
-      : null;
-
-    return byTeacher || enrollments[0];
+    return chooseRequestEnrollment(enrollments.filter((enrollment) => {
+      const members = enrollmentChildIds(enrollment);
+      return members.length === 1 && members[0] === kidId;
+    }), teacherId || '');
   }
 
   async function openScheduleModal(student: Student) {
     clearEnrollmentsCacheForStudents([student.id]);
     const latest = await enrollmentsQuery.refetch();
-    const freshEnrollments = ((latest.data || []) as EnrollmentLite[]).filter((enrollment) => {
-      if (String((enrollment as any).kidId || '') === student.id) return true;
-      if (Array.isArray((enrollment as any).kidIds) && (enrollment as any).kidIds.some((id: unknown) => String(id) === student.id)) return true;
-      if (String((enrollment as any).studentId || '') === student.id) return true;
-      return false;
-    });
-    const enrolls = freshEnrollments.length > 0 ? freshEnrollments : (enrollmentsByStudent[student.id] || []);
+    if (latest.isError || !latest.data) {
+      toast({ title: 'Unable to load current enrollments', description: 'Refresh and try again before editing a timetable.', variant: 'destructive' });
+      return;
+    }
+    const freshEnrollments = ((latest.data || []) as EnrollmentLite[]).filter((enrollment) =>
+      enrollmentChildIds(enrollment).includes(student.id),
+    );
+    const enrolls = freshEnrollments;
     if (enrolls.length === 0) {
       toast({
         title: 'No enrollment found',
@@ -1967,18 +1925,15 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
       return;
     }
 
-    const first = enrolls[0];
+    const selected = chooseScheduleEnrollment(enrolls);
 
     setScheduleFor(student);
-    setScheduleEnrollmentId(first.id);
-    applyScheduleFormFromEnrollment(first);
+    setScheduleEnrollmentId(selected?.id || '');
+    if (selected) applyScheduleFormFromEnrollment(selected);
   }
 
   function openAdHocModal(student: Student) {
-    const activeEnrollments = (enrollmentsByStudent[student.id] || []).filter((enrollment) => {
-      const status = normalizeEnrollmentStatus(enrollment.status);
-      return !isPastEnrollmentStatus(status);
-    });
+    const activeEnrollments = (enrollmentsByStudent[student.id] || []).filter(canCreateEnrollmentSession);
 
     if (activeEnrollments.length === 0) {
       toast({
@@ -1989,14 +1944,14 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
       return;
     }
 
-    const first = activeEnrollments[0];
-    const firstSlot = normalizeScheduleWeeklySlots(first.schedule, 35)[0];
+    const first = chooseScheduleEnrollment(activeEnrollments);
+    const firstSlot = normalizeScheduleWeeklySlots(first?.schedule, 35)[0];
 
     setAdHocFor(student);
-    setAdHocEnrollmentId(first.id);
+    setAdHocEnrollmentId(first?.id || '');
     setAdHocDate(toISODate(new Date()));
     setAdHocStartTime(firstSlot?.time || '18:00');
-    setAdHocDurationMins(firstSlot?.durationMinutes || clampDurationMinutes(first.schedule?.durationMins, 35));
+    setAdHocDurationMins(firstSlot?.durationMinutes || clampDurationMinutes(first?.schedule?.durationMins, 35));
     setAdHocNote('');
   }
 
@@ -2005,8 +1960,8 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
 
     const enrolls = enrollmentsByStudent[scheduleFor.id] || [];
     const selectedEnrollment = enrolls.find((e) => e.id === scheduleEnrollmentId);
-    if (!scheduleEnrollmentId || !selectedEnrollment) {
-      toast({ title: 'Select an enrollment', variant: 'destructive' });
+    if (!scheduleEnrollmentId || !selectedEnrollment || !canEditEnrollmentSchedule(selectedEnrollment)) {
+      toast({ title: 'Select an editable enrollment', description: 'Only current active, trial or paused enrollments can be scheduled.', variant: 'destructive' });
       return;
     }
 
@@ -2157,7 +2112,7 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
   }
 
   async function handleRollingScheduleLifecycle(target: 'paused' | 'active' | 'discontinued') {
-    if (!scheduleFor || !scheduleEnrollmentId || !selectedScheduleEnrollment) return;
+    if (!scheduleFor || !scheduleEnrollmentId || !selectedScheduleEnrollment || !canEditEnrollmentSchedule(selectedScheduleEnrollment)) return;
     if (!isCanonicalRollingEnrollmentForAdmin(selectedScheduleEnrollment)) {
       toast({
         title: 'Save schedule first',
@@ -2226,7 +2181,7 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
     if (!adHocFor) return;
 
     const enrollment = (enrollmentsByStudent[adHocFor.id] || []).find((e) => e.id === adHocEnrollmentId);
-    if (!enrollment) {
+    if (!enrollment || !canCreateEnrollmentSession(enrollment)) {
       toast({ title: 'Select an active enrollment', variant: 'destructive' });
       return;
     }
@@ -2299,87 +2254,9 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
 
     setRequestActionId(req.id);
     try {
-      const enrollment = await findEnrollmentForRequest(req.kidId, req.teacherId);
-      const student = studentById.get(req.kidId);
-
-      const parentIds = (student?.parentIds || enrollment?.parentIds || []).filter(Boolean);
-      const parentId = student?.primaryParentId || enrollment?.parentId || parentIds[0] || null;
-
-      const feeAmount = safeNumber(enrollment?.feePerClass, 0);
-      const currency = enrollment?.currency || 'INR';
-      const courseId = enrollment?.courseId || null;
-      const joinUrl = enrollment?.joinUrl || null;
-      const enrollmentId = enrollment?.id || null;
-      const studentName =
-        toOptionalText(student?.fullName) ||
-        toOptionalText((student as any)?.name) ||
-        toOptionalText((student as any)?.displayName) ||
-        toOptionalText((enrollment as any)?.studentName) ||
-        toOptionalText((enrollment as any)?.kidName) ||
-        null;
-      const courseName =
-        toOptionalText((enrollment as any)?.course?.title) ||
-        toOptionalText((enrollment as any)?.course?.name) ||
-        toOptionalText((enrollment as any)?.courseName) ||
-        toOptionalText((enrollment as any)?.courseLabel) ||
-        toOptionalText(courseId) ||
-        null;
-      const teacherName =
-        toOptionalText((enrollment as any)?.teacher?.name) ||
-        toOptionalText((enrollment as any)?.teacherName) ||
-        toOptionalText(req.teacherId) ||
-        null;
-      const teacherEmail =
-        toOptionalText((enrollment as any)?.teacher?.email) ||
-        toOptionalText((enrollment as any)?.teacherEmail) ||
-        null;
-
-      const startAt = req.startAt;
-      const endAt = req.endAt;
-      const dateStr = toISODate(startAt);
-      const startTime = formatTimeHHmm(startAt);
-      const endTime = formatTimeHHmm(endAt);
-      const hhmmCompact = startTime.replace(":", "");
-      if (!enrollmentId) {
-        throw new Error('No active enrollment found for this request.');
-      }
-      const sessionId = `${enrollmentId}_${dateStr.replace(/-/g, "")}_${hhmmCompact}`;
-
-      const payload = compactRecord({
-        enrollmentId,
-        kidId: req.kidId,
-        kidIds: [req.kidId],
-        studentId: req.kidId,
-        ...(studentName ? { studentName, kidName: studentName, childName: studentName } : {}),
-        parentId,
-        parentIds,
-        ...buildCanonicalOperationalTeacherWriteFields(req.teacherId),
-        ...(teacherName ? { teacherName } : {}),
-        ...(teacherEmail ? { teacherEmail } : {}),
-        courseId,
-        ...(courseName ? { courseName } : {}),
-        startAt: Timestamp.fromDate(startAt),
-        endAt: Timestamp.fromDate(endAt),
-        date: dateStr,
-        startTime,
-        endTime,
-        status: 'scheduled',
-        attendance: null,
-        feeAmount,
-        currency,
-        joinUrl,
-        notes: req.note || '',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-        createdBy: user?.uid || 'admin',
-        updatedBy: user?.uid || 'admin',
-        source: 'admin_approved_request',
-      });
-
-      const classSessionRef = doc(getClassSessionsCollection(), sessionId);
-      await setDoc(classSessionRef, payload, { merge: true });
-
-      await deleteDoc(doc(db, req.path));
+      const candidate = await findEnrollmentForRequest(req.kidId, req.teacherId);
+      if (!candidate) throw new Error('No unique active or trial individual enrollment matches this student and teacher. Review the course assignment before approving.');
+      await approveEnrollmentSessionRequest(db, req, candidate, studentById.get(req.kidId), user.uid);
       toast({ title: 'Session approved', description: 'Session created and request removed.' });
     } catch (err: any) {
       console.error(err);
@@ -2690,7 +2567,7 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
   const getVisibleEnrollmentsForStudent = (studentId: string): EnrollmentLite[] => {
     const allEnrollments = enrollmentsByStudent[studentId] || [];
     return allEnrollments.filter((enrollment: EnrollmentLite) => {
-      const status = normalizeEnrollmentStatus(enrollment.status);
+      const status = enrollmentSelectionStatus(enrollment);
       const isPast = isPastEnrollmentStatus(status);
       return enrollmentStatusTab === 'active' ? !isPast : isPast;
     });
@@ -3202,7 +3079,7 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
                           {enrollment.teacher ? enrollment.teacher.name || enrollment.teacher.email : 'Teacher unassigned'}
                         </div>
                         <div className="text-xs text-gray-500">
-                          {normalizeEnrollmentStatus(enrollment.status)}
+                          {enrollmentStatusLabel(enrollment)}
                           {safeNumber(enrollment.feePerClass, 0) > 0 ? ` · ₹${enrollment.feePerClass}/class` : ''}
                         </div>
                       </div>
@@ -3211,7 +3088,7 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
                         variant="destructive"
                         className="h-7 px-2 text-xs"
                         onClick={() => handleDeleteEnrollment(enrollment.id)}
-                        disabled={!canManageEnrollmentDetails}
+                        disabled={!canManageEnrollmentDetails || isPastEnrollmentStatus(enrollmentSelectionStatus(enrollment))}
                       >
                         Discontinue
                       </Button>
@@ -3393,6 +3270,7 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
                   <div className="text-sm font-medium mb-1">Enrollment (Course)</div>
                   <Select
                     value={scheduleEnrollmentId}
+                    disabled={savingSchedule || scheduleLifecycleAction !== null}
                     onValueChange={(value) => {
                       setScheduleEnrollmentId(value);
                       const selected = (enrollmentsByStudent[scheduleFor.id] || []).find((e) => e.id === value);
@@ -3406,7 +3284,7 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
                     </SelectTrigger>
                     <SelectContent>
                       {(enrollmentsByStudent[scheduleFor.id] || []).map(e => (
-                        <SelectItem key={e.id} value={e.id}>
+                        <SelectItem key={e.id} value={e.id} disabled={!canEditEnrollmentSchedule(e)}>
                           {enrollmentLabel(e)}
                         </SelectItem>
                       ))}
@@ -3415,8 +3293,16 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
                   <div className="text-xs text-gray-500 mt-1">
                     Tip: Assign course + teacher first if needed.
                   </div>
+                  {selectedScheduleEnrollment && enrollmentChildIds(selectedScheduleEnrollment).length > 1 && (
+                    <p className="mt-1 text-xs text-amber-800">This enrollment is shared by multiple students. Changes affect the shared timetable.</p>
+                  )}
                 </div>
 
+                {!selectedScheduleCanEdit ? (
+                  <div role="status" className="md:col-span-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                    {selectedScheduleEnrollment ? `${enrollmentStatusLabel(selectedScheduleEnrollment)} enrollment cannot be edited. Select a current enrollment.` : (enrollmentsByStudent[scheduleFor.id] || []).some(canEditEnrollmentSchedule) ? 'Select the intended active, trial or paused course to edit its timetable.' : 'No editable enrollment found. Check the course assignment before scheduling; historical enrollments are preserved.'}
+                  </div>
+                ) : (<>
                 <div>
                   <div className="text-sm font-medium mb-1">Fee per class (₹)</div>
                   <Input
@@ -3549,15 +3435,9 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
                     <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
                       selectedScheduleStatus === 'paused'
                         ? 'bg-amber-100 text-amber-800'
-                        : selectedScheduleIsTerminal
-                          ? 'bg-slate-200 text-slate-700'
-                          : 'bg-emerald-100 text-emerald-800'
+                        : 'bg-emerald-100 text-emerald-800'
                     }`}>
-                      {selectedScheduleStatus === 'paused'
-                        ? 'Paused'
-                        : selectedScheduleIsTerminal
-                          ? 'Discontinued'
-                          : 'Active'}
+                      {selectedScheduleEnrollment && enrollmentStatusLabel(selectedScheduleEnrollment)}
                     </span>
                   </div>
 
@@ -3567,7 +3447,7 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
                     </div>
                   ) : null}
 
-                  {selectedScheduleIsRolling && !selectedScheduleIsTerminal ? (
+                  {selectedScheduleIsRolling && selectedScheduleCanEdit ? (
                     <div className="mt-3 flex flex-wrap gap-2">
                       {selectedScheduleStatus === 'paused' ? (
                         <Button
@@ -3608,10 +3488,11 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
                     placeholder="https://..."
                   />
                 </div>
+                </>)}
               </div>
 
               <div className="text-xs text-gray-500">
-                Schedule changes reconcile only the 14-day operational window. Past, completed, billed, makeup, rescheduled and manual sessions are protected.
+                Schedule changes synchronize eligible pending sessions for Today and Tomorrow. Past, completed, billed, makeup, rescheduled and manual sessions are protected.
               </div>
               <div className="text-xs text-gray-500">
                 There is no weeks, planned-class, or end-date cap. Pause remains in effect until Resume is selected.
@@ -3623,7 +3504,7 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
             <Button variant="secondary" onClick={() => setScheduleFor(null)} disabled={savingSchedule}>
               Cancel
             </Button>
-            <Button onClick={handleSaveSchedule} disabled={savingSchedule || scheduleLifecycleAction !== null || selectedScheduleIsTerminal}>
+            <Button onClick={handleSaveSchedule} disabled={savingSchedule || scheduleLifecycleAction !== null || !selectedScheduleCanEdit}>
               {savingSchedule ? 'Saving...' : selectedScheduleIsRolling ? 'Save Schedule' : 'Activate Continuous Schedule'}
             </Button>
           </DialogFooter>
@@ -3664,7 +3545,7 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
                   </SelectTrigger>
                   <SelectContent>
                     {(enrollmentsByStudent[adHocFor.id] || [])
-                      .filter((enrollment) => !isPastEnrollmentStatus(normalizeEnrollmentStatus(enrollment.status)))
+                      .filter(canCreateEnrollmentSession)
                       .map((enrollment) => (
                         <SelectItem key={enrollment.id} value={enrollment.id}>
                           {enrollmentLabel(enrollment)}
@@ -3710,7 +3591,7 @@ export default function StudentList({ onEdit, onDelete, onAssignCourse }: Studen
             <Button variant="secondary" onClick={() => setAdHocFor(null)} disabled={savingAdHoc}>
               Cancel
             </Button>
-            <Button onClick={handleCreateAdHocSession} disabled={savingAdHoc}>
+            <Button onClick={handleCreateAdHocSession} disabled={savingAdHoc || !canCreateEnrollmentSession((enrollmentsByStudent[adHocFor?.id || ''] || []).find((e) => e.id === adHocEnrollmentId))}>
               {savingAdHoc ? 'Creating...' : 'Create Ad Hoc Session'}
             </Button>
           </DialogFooter>
