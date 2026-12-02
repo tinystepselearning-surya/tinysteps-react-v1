@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildLeadGrowthBaseline } from '../seo/lead-growth-baseline.mjs';
+import { buildLeadGrowthBaseline, compareLeadGrowthBaselines } from '../seo/lead-growth-baseline.mjs';
 
 const start = '2026-11-01', end = '2026-11-28';
 const options = { start, end, observedAt: '2026-11-29T12:00:00.000Z' };
@@ -52,5 +52,51 @@ test('allows the exact closed IST boundary and drops unrelated private fields', 
   const r = buildLeadGrowthBaseline({ ...valid, rows: [{ parentName: 'PRIVATE-NAME' }],
     leadId: 'PRIVATE-ID', canonicalizationNote: 'PRIVATE-NOTE' },
     { ...options, observedAt: '2026-11-28T18:30:00.000Z' });
+  assert.doesNotMatch(JSON.stringify(r), /PRIVATE-/);
+});
+
+const earlier = { ...valid, endDateKey: '2026-11-07' };
+const earlierOptions = { start, end: '2026-11-07', observedAt: '2026-11-08T12:00:00.000Z' };
+const laterOptions = { start: '2026-11-08', end: '2026-11-14', observedAt: '2026-11-15T12:00:00.000Z' };
+const later = { ...valid, startDateKey: laterOptions.start, endDateKey: laterOptions.end,
+  newParentChildEnquiries: 12, unresolvedCandidateRecords: 1, channels: { google_organic: 8, claude: 4 } };
+
+test('LG-08 compares adjacent equal closed cohorts using recorded source groups', () => {
+  const r = compareLeadGrowthBaselines(earlier, earlierOptions, later, laterOptions);
+  assert.deepEqual(r.newWebsiteEnquiriesChange, { previous: 10, current: 12, difference: 2, relativeChange: 0.2 });
+  assert.equal(r.calendarDaysPerPeriod, 7);
+  assert.equal(r.unresolvedCandidateRecordsChange.difference, -1);
+  assert.equal(r.recordedSourceGroupChanges.find(g => g.label === 'Organic search').difference, 4);
+  assert.equal(r.recordedSourceGroupChanges.find(g => g.label === 'Recorded search advertising').current, 0);
+  assert.equal(r.observationLagHours.previous, r.observationLagHours.current);
+  assert.equal(r.current.confirmedEnrolments, null);
+  assert.equal(r.releaseApproval, false);
+});
+
+test('LG-08 represents a zero denominator without invented growth percentages', () => {
+  const r = compareLeadGrowthBaselines({ ...earlier, newParentChildEnquiries: 0, channels: {} },
+    earlierOptions, later, laterOptions);
+  assert.equal(r.newWebsiteEnquiriesChange.relativeChange, null);
+  assert.equal(r.recordedSourceGroupChanges.find(g => g.label === 'Organic search').relativeChange, null);
+});
+
+test('LG-08 rejects overlapping, gapped, unequal and reverse-ordered observations', () => {
+  for (const options of [
+    { ...laterOptions, start: '2026-11-07', end: '2026-11-13' },
+    { ...laterOptions, start: '2026-11-09', end: '2026-11-15' },
+    { ...laterOptions, end: '2026-11-15' },
+  ]) {
+    assert.throws(() => compareLeadGrowthBaselines(earlier, earlierOptions,
+      { ...later, startDateKey: options.start, endDateKey: options.end }, options));
+  }
+  assert.throws(() => compareLeadGrowthBaselines(earlier,
+    { ...earlierOptions, observedAt: '2026-11-16T12:00:00.000Z' }, later, laterOptions));
+});
+
+test('LG-08 rejects unreconciled input and does not expose extra fields', () => {
+  assert.throws(() => compareLeadGrowthBaselines({ ...earlier, channels: { google_organic: 11 } },
+    earlierOptions, later, laterOptions));
+  const r = compareLeadGrowthBaselines({ ...earlier, name: 'PRIVATE-NAME' }, earlierOptions,
+    { ...later, rows: [{ childName: 'PRIVATE-CHILD' }] }, laterOptions);
   assert.doesNotMatch(JSON.stringify(r), /PRIVATE-/);
 });

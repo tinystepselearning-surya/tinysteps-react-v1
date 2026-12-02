@@ -47,20 +47,71 @@ export function buildLeadGrowthBaseline(input, { start, end, observedAt }) {
   };
 }
 
+// Compare adjacent closed equal-length cohorts using the same existing metric.
+// Each input is revalidated; a missing channel in a reconciled aggregate is zero.
+export function compareLeadGrowthBaselines(previousInput, previousOptions, currentInput, currentOptions) {
+  const previous = buildLeadGrowthBaseline(previousInput, previousOptions);
+  const current = buildLeadGrowthBaseline(currentInput, currentOptions);
+  if (previous.calendarDays !== current.calendarDays ||
+      Date.parse(current.startDateKey) - Date.parse(previous.endDateKey) !== 86400000 ||
+      Date.parse(current.observationTimeAttested) < Date.parse(previous.observationTimeAttested)) {
+    throw new Error('Comparison requires adjacent equal-length cohorts and ordered observations');
+  }
+  const change = (before, after) => ({
+    previous: before, current: after, difference: after - before,
+    relativeChange: before > 0 ? (after - before) / before : null,
+  });
+  const beforeGroups = new Map(previous.recordedSourceGroups.map(g => [g.label, g.count]));
+  const afterGroups = new Map(current.recordedSourceGroups.map(g => [g.label, g.count]));
+  const labels = [...new Set([...beforeGroups.keys(), ...afterGroups.keys()])].sort();
+  const lagHours = baseline => (Date.parse(baseline.observationTimeAttested) -
+    Date.parse(baseline.endDateKey + 'T00:00:00+05:30') - 86400000) / 3600000;
+  return {
+    basis: current.basis, timezone: current.timezone, calendarDaysPerPeriod: current.calendarDays,
+    previous, current,
+    newWebsiteEnquiriesChange: change(previous.newWebsiteEnquiries, current.newWebsiteEnquiries),
+    newWebsiteEnquiriesPerDayChange: change(previous.newWebsiteEnquiriesPerDay, current.newWebsiteEnquiriesPerDay),
+    unresolvedCandidateRecordsChange: change(previous.unresolvedCandidateRecords, current.unresolvedCandidateRecords),
+    recordedSourceGroupChanges: labels.map(label => ({
+      label, ...change(beforeGroups.get(label) ?? 0, afterGroups.get(label) ?? 0),
+    })),
+    observationLagHours: { previous: lagHours(previous), current: lagHours(current) },
+    acceptance: 'DESCRIPTIVE_ACQUISITION_COMPARISON_ONLY', releaseApproval: false,
+    limitations: [
+      'Different observation lags and unresolved records may affect comparability; closed ranges are not proof of maturity.',
+      'Relative change is a fraction; null means no nonzero previous denominator.',
+      'Recorded source changes do not establish causation, ranking, CTR, lead quality or conversion changes.',
+      'No programme or outcome rates are available from these aggregates.',
+    ],
+  };
+}
+
+function readAggregate(inputPath) {
+  const stat = statSync(inputPath);
+  if (!stat.isFile() || stat.size > 1024 * 1024) throw new Error('Invalid aggregate input file');
+  return JSON.parse(readFileSync(inputPath, 'utf8'));
+}
+
 function main() {
   const { values } = parseArgs({ options: {
     input: { type: 'string' }, start: { type: 'string' }, end: { type: 'string' },
-    'observed-at': { type: 'string' },
+    'observed-at': { type: 'string' }, 'compare-to': { type: 'string' },
   }, strict: true, allowPositionals: false });
   if (!values.input || !values.start || !values.end || !values['observed-at']) {
     throw new Error('Provide --input, --start, --end and --observed-at');
   }
-  const stat = statSync(values.input);
-  if (!stat.isFile() || stat.size > 1024 * 1024) throw new Error('Invalid aggregate input file');
-  const input = JSON.parse(readFileSync(values.input, 'utf8'));
-  const report = buildLeadGrowthBaseline(input, {
-    start: values.start, end: values.end, observedAt: values['observed-at'],
-  });
+  const input = readAggregate(values.input);
+  const options = { start: values.start, end: values.end, observedAt: values['observed-at'] };
+  let report;
+  if (values['compare-to']) {
+    // The prior file must be the authorized LG-03 export, with its actual receipt time.
+    const previous = readAggregate(values['compare-to']);
+    report = compareLeadGrowthBaselines(previous, {
+      start: previous?.startDateKey, end: previous?.endDateKey, observedAt: previous?.observedAt,
+    }, input, options);
+  } else {
+    report = buildLeadGrowthBaseline(input, options);
+  }
   process.stdout.write(JSON.stringify(report, null, 2) + '\n');
 }
 
