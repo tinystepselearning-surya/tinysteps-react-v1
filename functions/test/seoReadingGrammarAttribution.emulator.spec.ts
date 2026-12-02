@@ -342,8 +342,18 @@ describe('LG-02C2C original enquiry enrichment ownership', () => {
     await enrich(pair.duplicateId, '/grammar');
     const later = await pair.merge();
     const original = pair.canonical.collection('inquiries').doc(pair.canonical.id);
-    expect((await pair.canonical.get()).data()?.attributionEnrichedAt)
-      .toBeInstanceOf(admin.firestore.Timestamp);
+    // New merges no longer copy the later receipt marker. Inject the legacy
+    // historical shape explicitly to preserve the LG-02C2C regression case.
+    expect((await pair.canonical.get()).data()?.attributionEnrichedAt).toBeNull();
+    const laterEvidence = (await later.get()).data();
+    await pair.canonical.update({
+      attributionEnrichedAt: laterEvidence?.attributionEnrichedAt,
+      acquisitionChannel: laterEvidence?.acquisitionChannel,
+      acquisitionSource: laterEvidence?.acquisitionSource,
+      landingPage: laterEvidence?.landingPage,
+      conversionPage: laterEvidence?.conversionPage,
+      attribution: laterEvidence?.attribution,
+    });
     expect((await original.get()).data()?.attributionEnrichedAt).toBeUndefined();
     const beforeLater = (await later.get()).data();
     expect(await enrich(pair.canonical.id, '/reading-classes-for-kids'))
@@ -412,5 +422,55 @@ describe('LG-02C2C original enquiry enrichment ownership', () => {
     expect(await enrich(id, '/grammar')).toMatchObject({ alreadyEnriched: true });
     expect((await ref.get()).data()).toEqual(before);
     expect((await ref.collection('inquiries').doc(id).get()).exists).toBe(false);
+  });
+});
+
+describe('LG-02C2D coherent first-touch merge projection', () => {
+  it('keeps missing earliest attribution unknown when a later enriched enquiry merges', async () => {
+    const pair = await createMergePair(false, false);
+    await enrich(pair.duplicateId, '/grammar');
+    const later = await pair.merge();
+    const before = (await pair.canonical.get()).data();
+    expect(before).toMatchObject({
+      acquisitionChannel: null, acquisitionSource: null, landingPage: null,
+      conversionPage: null, attribution: null, attributionEnrichedAt: null,
+      lastInquiryLandingPage: '/grammar', inquiryCount: 2,
+    });
+    expect((await later.get()).data()).toMatchObject({ landingPage: '/grammar' });
+    await enrich(pair.canonical.id, '/reading-classes-for-kids');
+    expect((await pair.canonical.get()).data()).toMatchObject({
+      landingPage: '/reading-classes-for-kids', lastInquiryLandingPage: '/grammar',
+      acquisitionChannel: 'google_organic',
+    });
+  });
+
+  it('clears only the first-touch projection when a new earlier un-enriched enquiry merges', async () => {
+    const pair = await createMergePair(true);
+    const root = pair.canonical.collection('inquiries').doc(pair.canonical.id);
+    const original = (await root.get()).data();
+    const earlier = await pair.merge();
+    expect((await pair.canonical.get()).data()).toMatchObject({
+      acquisitionChannel: null, acquisitionSource: null, landingPage: null,
+      conversionPage: null, attribution: null, attributionEnrichedAt: null,
+      inquiryCount: 2,
+    });
+    expect((await root.get()).data()).toEqual(original);
+    await enrich(pair.duplicateId, '/grammar');
+    expect((await pair.canonical.get()).data()).toMatchObject({
+      landingPage: '/grammar', acquisitionChannel: 'google_organic',
+    });
+    expect((await earlier.get()).data()).toMatchObject({ landingPage: '/grammar' });
+    expect((await root.get()).data()).toEqual(original);
+  });
+
+  it('replaces the earlier attribution map rather than retaining unrelated nested keys', async () => {
+    const pair = await createMergePair(true);
+    await pair.canonical.update({ 'attribution.legacyOnly': 'synthetic-later-only' });
+    await enrich(pair.duplicateId, '/grammar');
+    await pair.merge();
+    const result = (await pair.canonical.get()).data();
+    expect(result?.landingPage).toBe('/grammar');
+    expect(result?.attribution).not.toHaveProperty('legacyOnly');
+    expect(result?.attribution?.landingPage).toBe('/grammar');
   });
 });

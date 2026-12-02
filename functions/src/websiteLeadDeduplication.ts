@@ -166,10 +166,8 @@ const interactionSnapshot = (
 
 const firstTouchPatch = (
   preferred: Record<string, unknown>,
-  fallback: Record<string, unknown>,
 ): Record<string, unknown> => {
   const patch: Record<string, unknown> = {};
-  const choose = (field: string) => preferred[field] ?? fallback[field];
   const fields = [
     'acquisitionChannel',
     'acquisitionSource',
@@ -178,9 +176,11 @@ const firstTouchPatch = (
     'attribution',
     'attributionEnrichedAt',
   ];
+  // Unknown evidence for the earliest enquiry must not acquire a later
+  // enquiry's fields or completion receipt. Null explicitly clears the
+  // previous projection when a new earlier enquiry has no evidence yet.
   fields.forEach((field) => {
-    const value = choose(field);
-    if (value !== undefined && value !== null) patch[field] = value;
+    patch[field] = preferred[field] ?? null;
   });
   return patch;
 };
@@ -535,7 +535,6 @@ export const onWebsiteLeadIdentityWrite = onDocumentWritten(
       const promoteFirstTouch = duplicateFirstMs > 0 &&
         (canonicalFirstMs === 0 || duplicateFirstMs < canonicalFirstMs);
       const earliest = promoteFirstTouch ? current : canonical;
-      const later = promoteFirstTouch ? canonical : current;
       const earliestAt = (promoteFirstTouch ? duplicateFirst : canonicalFirst) ||
         duplicateFirst || canonicalFirst || admin.firestore.FieldValue.serverTimestamp();
       const duplicateLastMs = toMillis(duplicateLast);
@@ -598,9 +597,11 @@ export const onWebsiteLeadIdentityWrite = onDocumentWritten(
         mergedPatch.lastInquiryAcquisitionSource = latestField('lastInquiryAcquisitionSource', 'acquisitionSource', 160);
       }
 
-      Object.assign(mergedPatch, firstTouchPatch(earliest, later));
+      Object.assign(mergedPatch, firstTouchPatch(earliest));
 
-      tx.set(canonicalRef, mergedPatch, { merge: true });
+      // A top-level update replaces the attribution map as one observation.
+      // set({merge:true}) would retain nested keys from the old observation.
+      tx.update(canonicalRef, mergedPatch);
       tx.set(
         canonicalRef.collection('inquiries').doc(leadId),
         interactionSnapshot(leadId, current),

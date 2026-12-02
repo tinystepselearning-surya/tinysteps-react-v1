@@ -356,19 +356,15 @@ export const enrichPublicLeadAttribution = onCall<EnrichmentRequest>(
       if (interaction.attributionEnrichedAt) {
         return { alreadyEnriched: true, redirected: true, canonicalLeadId };
       }
-      tx.set(
-        interactionRef,
-        {
-          landingPage: attribution.landingPage,
-          conversionPage: attribution.conversionPage,
-          acquisitionChannel: acquisition.channel,
-          acquisitionSource: acquisition.source,
-          attribution,
-          attributionEnrichedAt: admin.firestore.FieldValue.serverTimestamp(),
-          attributionRedirectedFromLeadId: leadId,
-        },
-        { merge: true },
-      );
+      tx.update(interactionRef, {
+        landingPage: attribution.landingPage,
+        conversionPage: attribution.conversionPage,
+        acquisitionChannel: acquisition.channel,
+        acquisitionSource: acquisition.source,
+        attribution,
+        attributionEnrichedAt: admin.firestore.FieldValue.serverTimestamp(),
+        attributionRedirectedFromLeadId: leadId,
+      });
 
       // Merge-time promotion is a historical hint. New merges may have
       // changed either chronological boundary since this redirect was created.
@@ -403,7 +399,7 @@ export const enrichPublicLeadAttribution = onCall<EnrichmentRequest>(
         canonicalPatch.attributionEnrichedAt = admin.firestore.FieldValue.serverTimestamp();
       }
 
-      tx.set(targetRef, canonicalPatch, { merge: true });
+      tx.update(targetRef, canonicalPatch);
 
       return {
         alreadyEnriched: false,

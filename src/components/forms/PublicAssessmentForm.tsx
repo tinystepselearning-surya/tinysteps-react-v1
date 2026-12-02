@@ -361,10 +361,24 @@ export default function PublicAssessmentForm({
             { leadId: string; attribution: ReturnType<typeof buildLeadAttributionEnrichment> },
             { ok: boolean; alreadyEnriched?: boolean; acquisitionChannel?: string }
           >(functions, 'enrichPublicLeadAttribution');
-          await enrichPublicLeadAttribution({
+          const enrichmentRequest = {
             leadId: leadRef.id,
             attribution: buildLeadAttributionEnrichment(attribution),
-          });
+          };
+          try {
+            await enrichPublicLeadAttribution(enrichmentRequest);
+          } catch (error) {
+            // One bounded retry with the same saved lead and exact evidence.
+            // An unknown, validation, permission or expired request is not
+            // retried. The callable's per-inquiry receipt makes a lost response
+            // safe to retry; never repeat the lead save or conversion event.
+            const code = typeof error === 'object' && error !== null && 'code' in error
+              ? error.code : undefined;
+            if (code !== 'functions/unavailable' &&
+                code !== 'functions/deadline-exceeded' &&
+                code !== 'functions/aborted') throw error;
+            await enrichPublicLeadAttribution(enrichmentRequest);
+          }
         } catch (attributionError) {
           console.warn('[PublicAssessmentForm] attribution enrichment failed', attributionError);
         }

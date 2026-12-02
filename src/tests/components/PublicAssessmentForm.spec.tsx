@@ -525,6 +525,65 @@ describe('PublicAssessmentForm analytics', () => {
     warnSpy.mockRestore();
   });
 
+
+  it.each(['functions/unavailable', 'functions/deadline-exceeded', 'functions/aborted'])(
+    'retries one transient enrichment failure with identical evidence: %s', async code => {
+      firestoreMocks.setDoc.mockResolvedValue(undefined);
+      functionsMocks.enrichPublicLeadAttribution
+        .mockRejectedValueOnce(Object.assign(new Error('synthetic transient'), { code }))
+        .mockResolvedValueOnce({ data: { ok: true, alreadyEnriched: true } });
+      render(<PublicAssessmentForm />);
+      fillValidForm();
+      fireEvent.submit(screen.getByRole('button', { name: /(?:book free 35-minute demo on whatsapp|request free 35-minute demo)/i }));
+      await waitFor(() => expect(functionsMocks.enrichPublicLeadAttribution).toHaveBeenCalledTimes(2));
+      expect(functionsMocks.enrichPublicLeadAttribution.mock.calls[0][0])
+        .toEqual(functionsMocks.enrichPublicLeadAttribution.mock.calls[1][0]);
+      expect(firestoreMocks.setDoc).toHaveBeenCalledTimes(1);
+      expect(trackingMocks.trackGenerateLead).toHaveBeenCalledTimes(1);
+      expect(popupLocationReplace).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('status')).toBeInTheDocument();
+    },
+  );
+
+  it('stops after one failed transient retry without affecting enquiry success', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    firestoreMocks.setDoc.mockResolvedValue(undefined);
+    functionsMocks.enrichPublicLeadAttribution.mockRejectedValue(
+      Object.assign(new Error('synthetic transient'), { code: 'functions/unavailable' }),
+    );
+    try {
+      render(<PublicAssessmentForm />);
+      fillValidForm();
+      fireEvent.submit(screen.getByRole('button', { name: /(?:book free 35-minute demo on whatsapp|request free 35-minute demo)/i }));
+      await waitFor(() => expect(warnSpy).toHaveBeenCalledTimes(1));
+      expect(functionsMocks.enrichPublicLeadAttribution).toHaveBeenCalledTimes(2);
+      expect(firestoreMocks.setDoc).toHaveBeenCalledTimes(1);
+      expect(trackingMocks.trackGenerateLead).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('status')).toBeInTheDocument();
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('does not retry a rejected attribution permission request', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    firestoreMocks.setDoc.mockResolvedValue(undefined);
+    functionsMocks.enrichPublicLeadAttribution.mockRejectedValue(
+      Object.assign(new Error('synthetic denied'), { code: 'functions/permission-denied' }),
+    );
+    try {
+      render(<PublicAssessmentForm />);
+      fillValidForm();
+      fireEvent.submit(screen.getByRole('button', { name: /(?:book free 35-minute demo on whatsapp|request free 35-minute demo)/i }));
+      await waitFor(() => expect(warnSpy).toHaveBeenCalledTimes(1));
+      expect(functionsMocks.enrichPublicLeadAttribution).toHaveBeenCalledTimes(1);
+      expect(firestoreMocks.setDoc).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('status')).toBeInTheDocument();
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   it('still opens WhatsApp and shows a warning when lead save fails', async () => {
     firestoreMocks.setDoc.mockRejectedValue(new Error('save failed'));
     render(<PublicAssessmentForm />);
