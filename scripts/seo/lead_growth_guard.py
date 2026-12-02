@@ -189,7 +189,7 @@ def commercial_opportunities(baseline, candidate, baseline_start, candidate_star
             ]}
 
 
-def acquisition_comparison(previous_path, current_path):
+def acquisition_comparison(previous_path, current_path, source_policy_cutover=None):
     """Run the existing Node aggregate validator on the two operator-attested exports."""
     try:
         path = Path(current_path)
@@ -202,10 +202,13 @@ def acquisition_comparison(previous_path, current_path):
         if not all(isinstance(value, str) and len(value) <= 32 for value in options):
             raise ValueError('Invalid aggregate metadata')
         script = Path(__file__).with_name('lead-growth-baseline.mjs')
+        command = ['node', '--experimental-strip-types', str(script),
+                   '--input', str(path.resolve()), '--start', options[0], '--end', options[1],
+                   '--observed-at', options[2], '--compare-to', str(Path(previous_path).resolve())]
+        if source_policy_cutover is not None:
+            command += ['--source-policy-cutover', source_policy_cutover]
         result = subprocess.run(
-            ['node', '--experimental-strip-types', str(script),
-             '--input', str(path.resolve()), '--start', options[0], '--end', options[1],
-             '--observed-at', options[2], '--compare-to', str(Path(previous_path).resolve())],
+            command,
             capture_output=True, text=True, timeout=30, check=True,
         )
         report = json.loads(result.stdout)
@@ -243,14 +246,15 @@ def build_growth_review(search, acquisition=None):
     acquisition_uncertain = acquisition is None or bool(
         acquisition['previous']['unresolvedCandidateRecords'] or
         acquisition['current']['unresolvedCandidateRecords'] or
-        acquisition['observationLagHours']['previous'] != acquisition['observationLagHours']['current'])
+        abs(acquisition['observationLagHours']['previous'] - acquisition['observationLagHours']['current']) > 1 or
+        not acquisition.get('measurementPolicyComparable', False))
     if acquisition is None:
         add('COLLECT_ACQUISITION_EVIDENCE', 'Two authorized comparable aggregate exports are not supplied.')
     else:
         if acquisition_decline:
             add('REVIEW_ENQUIRY_DECLINE', 'Check attribution, seasonality and enquiry journey; no cause inferred.')
         if acquisition_uncertain:
-            add('REVIEW_ACQUISITION_COMPARABILITY', 'Unresolved records or unequal observation lags may affect comparisons.')
+            add('REVIEW_ACQUISITION_COMPARABILITY', 'Unresolved records, observation lags more than one hour apart, or an unknown/mixed measurement policy require review.')
     ctr = [row['path'] for row in search['commercial_pages'] if 'CTR_REVIEW' in row['signals']]
     striking = [row['path'] for row in search['commercial_pages'] if 'STRIKING_DISTANCE_PAGE_REVIEW' in row['signals']]
     if ctr:
@@ -295,10 +299,13 @@ def main():
     p.add_argument('--growth-review', action='store_true')
     p.add_argument('--acquisition-previous')
     p.add_argument('--acquisition-current')
+    p.add_argument('--source-policy-cutover', help='Actual operator-attested UTC policy change instant')
     args = p.parse_args()
     if bool(args.acquisition_previous) != bool(args.acquisition_current) or (
             args.acquisition_previous and not args.growth_review):
         p.error('Acquisition exports must be supplied as a pair with --growth-review')
+    if args.source_policy_cutover and not args.acquisition_previous:
+        p.error('Policy cutover requires paired acquisition exports')
     if args.growth_review and args.kind != 'web':
         p.error('Growth review requires Web search; review generative AI separately')
     evaluator = commercial_opportunities if args.commercial_opportunities or args.growth_review else evaluate
@@ -306,7 +313,7 @@ def main():
                       args.baseline_start, args.candidate_start, kind=args.kind, property_scope=args.scope)
     status = report['preservation_guard']['status'] if args.commercial_opportunities or args.growth_review else report['status']
     if args.growth_review:
-        acquisition = (acquisition_comparison(args.acquisition_previous, args.acquisition_current)
+        acquisition = (acquisition_comparison(args.acquisition_previous, args.acquisition_current, args.source_policy_cutover)
                        if args.acquisition_previous else None)
         report = build_growth_review(report, acquisition)
         if report['expansion_review_required']:

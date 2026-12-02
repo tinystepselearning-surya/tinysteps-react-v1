@@ -202,8 +202,11 @@ class GrowthReviewTest(unittest.TestCase):
         stable = {'newWebsiteEnquiriesChange': {'difference': 0},
                   'previous': {'unresolvedCandidateRecords': 0},
                   'current': {'unresolvedCandidateRecords': 0},
-                  'observationLagHours': {'previous': 24, 'current': 24}}
+                  'observationLagHours': {'previous': 24, 'current': 24.5}, 'measurementPolicyComparable': True}
         self.assertFalse(build_growth_review(search, stable)['expansion_review_required'])
+        stable['observationLagHours']['current'] = 25.01
+        self.assertTrue(build_growth_review(search, stable)['expansion_review_required'])
+        stable['observationLagHours']['current'] = 24.5
         stable['newWebsiteEnquiriesChange']['difference'] = -1
         self.assertTrue(build_growth_review(search, stable)['expansion_review_required'])
         stable['newWebsiteEnquiriesChange']['difference'] = 0
