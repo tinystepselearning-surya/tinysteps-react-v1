@@ -37,3 +37,33 @@ describe('Commercial Pricing and Reading parent-intent pilot', () => {
     expect(reading).toContain('<ProgrammeFaqAccordion items={faqItems} accent="sky" />');
   });
 });
+
+describe('LG-04B parent-facing programme discoverability', () => {
+  const chooser = read('src/pages/parents/choosing-course.tsx');
+  const speechGuide = read('src/pages/parents/speech-confidence.tsx');
+  const readingGuide = read('src/pages/parents/reading-at-home.tsx');
+  const homeworkGuide = read('src/pages/parents/helping-with-homework.tsx');
+
+  it('exposes everyday Spoken English without replacing existing course decisions', () => {
+    expect(chooser).toContain('to="/spoken-english-classes-for-kids-online"');
+    expect(chooser).toContain('before choosing a presentation-focused Public Speaking course.');
+    for (const route of ['/courses/phonics-foundation', '/reading-classes-for-kids', '/grammar', '/speaking']) {
+      expect(chooser).toContain("destination: '" + route + "'");
+    }
+    expect(chooser).toContain('trackParentCourseInterest({');
+    expect(chooser).toContain('/book-demo');
+  });
+
+  it('preserves the speaking-confidence guide assessment and public speaking actions', () => {
+    expect(speechGuide).toContain('to="/spoken-english-classes-for-kids-online"');
+    expect(speechGuide).toContain('Public Speaking is a different pathway');
+    expect(speechGuide).toContain('to="/speaking"');
+    expect(speechGuide.match(/to="\/book-demo"/g)?.length).toBe(2);
+  });
+
+  it('keeps existing Reading and Grammar parent links rather than duplicating prompts', () => {
+    expect(readingGuide).toContain('to="/reading-classes-for-kids"');
+    expect(readingGuide).toContain('to="/phonics"');
+    expect(homeworkGuide).toContain('to="/grammar"');
+  });
+});

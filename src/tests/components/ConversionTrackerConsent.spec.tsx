@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  preference: 'undecided' as 'undecided' | 'granted' | 'denied',
+  preference: 'undecided' as 'undecided' | 'granted' | 'denied' | 'automatic',
   listeners: new Set<() => void>(),
   trackEvent: vi.fn(),
   capturePublicAttribution: vi.fn(),
@@ -65,6 +65,13 @@ describe('commercial tracker consent transition', () => {
     expect(count('book_assessment_click')).toBe(1);
     choose('granted');
     expect(count('funnel_landing_page_view')).toBe(2);
+  });
+
+  it('measures a new eligible landing under automatic measurement', () => {
+    mocks.preference = 'automatic';
+    render(<MemoryRouter initialEntries={['/pricing']}><ConversionTracker /></MemoryRouter>);
+    expect(count('funnel_landing_page_view')).toBe(1);
+    expect(mocks.capturePublicAttribution).toHaveBeenCalled();
   });
 
   it('measures the current resource after consent instead of deduping a suppressed view', () => {

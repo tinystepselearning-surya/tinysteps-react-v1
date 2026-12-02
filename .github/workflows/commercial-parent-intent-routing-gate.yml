@@ -5,6 +5,8 @@ on:
     paths:
       - 'src/content/blog/shared/conversionFamilies.ts'
       - 'src/pages/PricingPage.tsx'
+      - 'src/pages/parents/choosing-course.tsx'
+      - 'src/pages/parents/speech-confidence.tsx'
       - 'src/tests/seo/commercialPricingReadingIntentPilot.spec.ts'
       - 'src/tests/seo/blogB11LeadAttribution.spec.ts'
       - 'docs/seo/commercial-parent-intent-routing-pilot-20261116.md'

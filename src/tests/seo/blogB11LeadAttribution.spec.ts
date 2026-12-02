@@ -75,6 +75,21 @@ describe('B11 blog lead conversion and attribution guardrails', () => {
     }
   });
 
+  it('routes everyday conversation practice to Spoken English without replacing the assessment action', () => {
+    const post = bySlug.get('conversation-skills-for-kids');
+    expect(post).toBeTruthy();
+    const config = getBlogConversionConfig(post!);
+    expect(config.family).toBe('speaking-confidence');
+    expect(config.program).toBe('speaking');
+    expect(config.secondaryAction).toEqual({
+      label: 'Explore Spoken English classes for everyday conversation',
+      to: '/spoken-english-classes-for-kids-online',
+      kind: 'program',
+    });
+    expect(config.primaryAction).toMatchObject({ to: '/book-demo', kind: 'demo' });
+    expect(isParentDemoConversion(config)).toBe(true);
+  });
+
   it('routes the new broad Public Speaking authority guide to the programme funnel, not the short-answer confidence funnel', () => {
     const post = bySlug.get('why-public-speaking-is-important-for-kids');
     expect(post).toBeTruthy();

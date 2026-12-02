@@ -208,7 +208,7 @@ const FAMILY_COPY: Record<BlogConversionFamily, Omit<BlogConversionConfig, 'fami
   },
 };
 
-// Only override the programme comparison exit for these two specific parent problems.
+// Override only the programme comparison exits for reviewed parent-intent pages.
 // The shared family, booking CTA and first-touch tracking contract remain unchanged.
 const PARENT_PROBLEM_PROGRAMME_EXITS: Partial<Record<string, BlogConversionAction>> = {
   'how-to-improve-reading-fluency-in-children': {
@@ -218,6 +218,11 @@ const PARENT_PROBLEM_PROGRAMME_EXITS: Partial<Record<string, BlogConversionActio
   },
   'child-gives-one-word-answers': {
     label: 'Explore Spoken English classes for fuller answers',
+    to: '/spoken-english-classes-for-kids-online',
+    kind: 'program',
+  },
+  'conversation-skills-for-kids': {
+    label: 'Explore Spoken English classes for everyday conversation',
     to: '/spoken-english-classes-for-kids-online',
     kind: 'program',
   },
