@@ -318,6 +318,62 @@ describe('Leads & Enquiries explicit date filter application', () => {
     expect(mocks.getTeachers).not.toHaveBeenCalled();
   });
 
+  it('shows the recorded demo disposition and teacher observations without saving or fetching more data', async () => {
+    const todayStart = dateBoundaryMs(todayDateInputIST());
+    const stamp = { toMillis: () => todayStart + 1_000 };
+    mocks.loadedLeads = [{
+      id: 'review-evidence', parentName: 'Review Evidence Parent', childName: 'Review Evidence Child',
+      primaryPhone: '919100008831', status: 'demo_completed', source: 'website',
+      programInterest: 'Reading', createdAt: stamp, demoSessionId: 'demo-evidence',
+    }];
+    mocks.loadedDemos = [{
+      id: 'demo-evidence', leadId: 'review-evidence', parentName: 'Review Evidence Parent',
+      childName: 'Review Evidence Child', courseInterested: 'Reading',
+      status: 'completed', outcome: 'parent_no_show', createdAt: stamp, lastUpdatedAt: stamp,
+      createdBy: 'test', teacherRecommendation: 'Arrange another suitable slot',
+    }];
+    render(<LeadsInquiriesWorkspaceV2 />);
+    const dueToggle = await screen.findByRole('button', { name: 'Follow-ups due today (0)' });
+    fireEvent.click(dueToggle);
+    fireEvent.click(dueToggle);
+    expect(await screen.findByText('Demo: Parent no-show')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Review & update' }));
+    expect(screen.getByText('No learning observations recorded for this attempt.')).toBeInTheDocument();
+    expect(screen.getByText(/Arrange another suitable slot/)).toBeInTheDocument();
+    expect(screen.getByText(/Fees discussed and an enrolment decision are not proof of payment/)).toBeInTheDocument();
+    expect(mocks.fetchRange).toHaveBeenCalledTimes(1);
+    expect(mocks.retryDemo).not.toHaveBeenCalled();
+    expect(mocks.getTeachers).not.toHaveBeenCalled();
+  });
+
+  it('exposes existing academic observations in the same review dialog', async () => {
+    const stamp = { toMillis: () => dateBoundaryMs(todayDateInputIST()) + 1_000 };
+    mocks.loadedLeads = [{
+      id: 'observed', parentName: 'Observed Parent', childName: 'Observed Child',
+      primaryPhone: '919100008832', status: 'demo_completed', source: 'website',
+      programInterest: 'Reading', createdAt: stamp, demoSessionId: 'demo-observed',
+    }];
+    mocks.loadedDemos = [{
+      id: 'demo-observed', leadId: 'observed', parentName: 'Observed Parent', childName: 'Observed Child',
+      courseInterested: 'Reading', status: 'completed', outcome: 'completed',
+      createdAt: stamp, lastUpdatedAt: stamp, createdBy: 'test',
+      readingLevel: 'developing_reader', phonicsAwareness: 'needs_support',
+      parentExpectation: 'reading_improvement',
+    }];
+    render(<LeadsInquiriesWorkspaceV2 />);
+    const dueToggle = await screen.findByRole('button', { name: 'Follow-ups due today (0)' });
+    fireEvent.click(dueToggle);
+    fireEvent.click(dueToggle);
+    expect(await screen.findByText('Demo: Assessment marked completed')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Review & update' }));
+    expect(screen.getByText('Developing Reader')).toBeInTheDocument();
+    expect(screen.getByText('Needs Support')).toBeInTheDocument();
+    expect(screen.getByText('Reading Improvement')).toBeInTheDocument();
+    expect(screen.queryByText('No learning observations recorded for this attempt.')).toBeNull();
+    expect(mocks.fetchRange).toHaveBeenCalledTimes(1);
+    expect(mocks.retryDemo).not.toHaveBeenCalled();
+  });
+
   it('offers optional stated-timing sort and details filtering without modifying or fetching leads again', async () => {
     const todayStart = dateBoundaryMs(todayDateInputIST());
     const makeLead = (id: string, name: string, created: number, urgency: string, concern: string) => ({

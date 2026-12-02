@@ -62,6 +62,7 @@ import {
   resolveSimpleLeadAction,
   resolveSimpleLeadBucket,
   resolveSimpleStatusLabel,
+  resolveRecordedDemoOutcome,
   resolveLeadTriage,
   resolveEnquiryContactPreference,
   labelEnquiryContactPreference,
@@ -1112,6 +1113,11 @@ export default function LeadsInquiriesWorkspaceV2({ view = 'leads', onViewChange
           <div>
             {row.returningEnquiry ? <Badge className="mb-1 bg-blue-100 text-blue-900 hover:bg-blue-100">New enquiry · Returning parent</Badge> : null}
             <Badge variant="outline">{row.statusLabel}</Badge>
+            {row.bucket === 'admin_review' && row.demo && (
+              <div className="mt-1 text-xs text-slate-600">
+                Demo: {resolveRecordedDemoOutcome(normalizeDemoStatus(row.demo.status), row.demo.outcome)}
+              </div>
+            )}
             {row.bucket === 'open' && row.triage.detailGaps.length > 0 && (
               <div className="mt-1 max-w-[220px] text-[11px] text-amber-800" title={row.triage.detailGaps.join(', ')}>
                 Check details: {row.triage.detailGaps.slice(0, 2).join(', ')}{row.triage.detailGaps.length > 2 ? ` +${row.triage.detailGaps.length - 2} more` : ''}
@@ -1147,10 +1153,48 @@ export default function LeadsInquiriesWorkspaceV2({ view = 'leads', onViewChange
     <Dialog open={Boolean(assignRow)} onOpenChange={(open) => !open && setAssignRow(null)}><DialogContent className="max-w-md"><DialogHeader><DialogTitle>{assignRow && rowTeacherWasAssigned(assignRow) ? 'Reassign teacher' : 'Assign teacher'}</DialogTitle><DialogDescription>Teacher options load only when this dialog is opened; there is no background teacher listener. Choose the assessment delivery separately from the parent's class preference; no session is scheduled automatically.</DialogDescription></DialogHeader><form onSubmit={submitAssign} className="space-y-4"><div className="rounded-lg bg-slate-50 p-3 text-sm"><span className="font-semibold">{assignRow?.childName}</span> · {assignRow?.course}<div className="mt-1 text-xs text-slate-600">Parent preference: {assignRow?.classFormatPreference === 'small_group' ? 'Group classes' : assignRow?.classFormatPreference === 'unsure' ? 'Help me choose' : 'One-to-one classes'}</div></div><div><Label>Assessment delivery *</Label><Select value={assignAssessmentFormat} onValueChange={(value) => setAssignAssessmentFormat(value as 'one_to_one' | 'small_group')}><SelectTrigger className="mt-1"><SelectValue placeholder="Choose assessment delivery" /></SelectTrigger><SelectContent><SelectItem value="one_to_one">Individual assessment</SelectItem><SelectItem value="small_group">Small-group assessment</SelectItem></SelectContent></Select></div><div><Label>Teacher *</Label><Select value={assignTeacherId} onValueChange={setAssignTeacherId}><SelectTrigger className="mt-1"><SelectValue placeholder={teachersLoading ? 'Loading teachers…' : teachersLoaded ? 'Select active teacher' : 'Teacher list not loaded'} /></SelectTrigger><SelectContent>{teachers.map((teacher) => <SelectItem key={teacher.id} value={teacher.id}>{teacher.name}</SelectItem>)}</SelectContent></Select></div><div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setAssignRow(null)}>Cancel</Button><Button type="submit" disabled={teachersLoading || !teachersLoaded || !assignTeacherId || !assignAssessmentFormat || assignSaving}>{assignSaving ? 'Saving…' : assignRow && rowTeacherWasAssigned(assignRow) ? 'Reassign teacher' : 'Assign teacher'}</Button></div></form></DialogContent></Dialog>
 
     <Dialog open={Boolean(outcomeRow)} onOpenChange={(open) => !open && setOutcomeRow(null)}><DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle>{outcomeRow?.bucket === 'closed' ? 'Outcome' : 'Review teacher response & update'}</DialogTitle><DialogDescription>{outcomeRow?.bucket === 'closed' ? 'The final workflow decision is read-only here. Admin tools remain available from the row menu.' : 'Teacher completion is in Admin Review. Save a final decision to close, or a follow-up decision to keep it here.'}</DialogDescription></DialogHeader>
-      {outcomeRow?.demo && <div className="rounded-xl border bg-slate-50 p-4 text-sm"><div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Teacher response</div><div className="mt-2 grid gap-2 sm:grid-cols-2"><div><span className="text-slate-500">Remarks:</span> {outcomeRow.demo.teacherRemarks || 'Not submitted yet'}</div><div><span className="text-slate-500">Recommendation:</span> {outcomeRow.demo.teacherRecommendation || '—'}</div><div><span className="text-slate-500">Next step:</span> {formatTrack(outcomeRow.demo.recommendedNextStep) || '—'}</div><div><span className="text-slate-500">Demo outcome:</span> {formatTrack(outcomeRow.demo.outcome) || '—'}</div></div></div>}
+      {outcomeRow?.demo && (
+        <div className="space-y-3 rounded-xl border bg-slate-50 p-4 text-sm">
+          <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Teacher response</div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div><span className="text-slate-500">Recorded demo outcome:</span> {resolveRecordedDemoOutcome(normalizeDemoStatus(outcomeRow.demo.status), outcomeRow.demo.outcome)}</div>
+            <div><span className="text-slate-500">Original enquiry course:</span> {outcomeRow.course}</div>
+            <div className="break-words"><span className="text-slate-500">Remarks:</span> {outcomeRow.demo.teacherRemarks || 'Not submitted yet'}</div>
+            <div className="break-words"><span className="text-slate-500">Recommendation:</span> {outcomeRow.demo.teacherRecommendation || 'Not recorded'}</div>
+            <div><span className="text-slate-500">Next step:</span> {formatTrack(outcomeRow.demo.recommendedNextStep) || 'Not recorded'}</div>
+          </div>
+          <div className="border-t pt-3">
+            <p className="text-xs font-semibold text-slate-700">Recorded learning observations</p>
+            {[
+              ['Overall level', outcomeRow.demo.childLevelObserved],
+              ['Reading', outcomeRow.demo.readingLevel],
+              ['Phonics', outcomeRow.demo.phonicsAwareness],
+              ['Grammar', outcomeRow.demo.grammarEvaluation],
+              ['Speaking confidence', outcomeRow.demo.speakingConfidence],
+              ['Attention', outcomeRow.demo.attentionSpan],
+              ['Parent goal', outcomeRow.demo.parentExpectation],
+            ].some(([, value]) => Boolean(value)) ? (
+              <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+                {[
+                  ['Overall level', outcomeRow.demo.childLevelObserved],
+                  ['Reading', outcomeRow.demo.readingLevel],
+                  ['Phonics', outcomeRow.demo.phonicsAwareness],
+                  ['Grammar', outcomeRow.demo.grammarEvaluation],
+                  ['Speaking confidence', outcomeRow.demo.speakingConfidence],
+                  ['Attention', outcomeRow.demo.attentionSpan],
+                  ['Parent goal', outcomeRow.demo.parentExpectation],
+                ].filter(([, value]) => Boolean(value)).map(([label, value]) => (
+                  <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd>{formatTrack(value)}</dd></div>
+                ))}
+              </dl>
+            ) : <p className="mt-1 text-xs text-slate-500">No learning observations recorded for this attempt.</p>}
+          </div>
+          <p className="text-xs leading-5 text-slate-600">Review the recorded outcome before deciding the next action. A completed workflow does not always mean an assessment was delivered. Fees discussed and an enrolment decision are not proof of payment.</p>
+        </div>
+      )}
       {outcomeRow?.bucket === 'closed' ? <div className="space-y-4"><div className="rounded-xl border p-4"><Badge>{outcomeRow.statusLabel}</Badge>{outcomeRow.demo?.admissionNotConfirmedReason && <p className="mt-3 text-sm text-slate-700">{outcomeRow.demo.admissionNotConfirmedReason}</p>}</div><div className="flex justify-end"><Button variant="outline" onClick={() => setOutcomeRow(null)}>Close</Button></div></div> : <form onSubmit={submitOutcome} className="space-y-4"><div><Label>Admin decision *</Label><Select value={outcomeForm.conversionStatus} onValueChange={(value) => setOutcomeForm((current) => ({ ...current, conversionStatus: value as DemoConversionStatus | 'none' }))}><SelectTrigger className="mt-1"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Not decided</SelectItem>{OUTCOME_OPTIONS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent></Select>{outcomeForm.conversionStatus !== 'none' && <p className="mt-1 text-xs text-slate-500">{OUTCOME_OPTIONS.find((item) => item.value === outcomeForm.conversionStatus)?.help}</p>}</div>
         {isSimpleFollowUpDecision(outcomeForm.conversionStatus) && <div><Label>Next follow-up date *</Label><Input type="date" className="mt-1" value={outcomeForm.followUpDate} onChange={(event) => setOutcomeForm((current) => ({ ...current, followUpDate: event.target.value }))} /></div>}
-        <div className="grid gap-3 sm:grid-cols-2"><div><Label>Fee discussed</Label><Input className="mt-1" value={outcomeForm.feeDiscussed} onChange={(event) => setOutcomeForm((current) => ({ ...current, feeDiscussed: event.target.value }))} placeholder="Example: ₹4,800 / 12 classes" /></div><div><Label>Recommended course</Label><Input className="mt-1" value={outcomeForm.recommendedCourse} onChange={(event) => setOutcomeForm((current) => ({ ...current, recommendedCourse: event.target.value }))} /></div><div><Label>Recommended frequency</Label><Input className="mt-1" value={outcomeForm.recommendedFrequency} onChange={(event) => setOutcomeForm((current) => ({ ...current, recommendedFrequency: event.target.value }))} placeholder="Example: 3 classes / week" /></div></div>
+        <div className="grid gap-3 sm:grid-cols-2"><div><Label>Fee discussed</Label><Input className="mt-1" value={outcomeForm.feeDiscussed} onChange={(event) => setOutcomeForm((current) => ({ ...current, feeDiscussed: event.target.value }))} placeholder="Example: ₹4,800 / 12 classes" /></div><div><Label>Recommended course</Label><p className="mt-1 text-xs text-slate-500">If no recommendation is saved, the enquiry course is prefilled. Confirm the suitable course before saving.</p><Input className="mt-1" value={outcomeForm.recommendedCourse} onChange={(event) => setOutcomeForm((current) => ({ ...current, recommendedCourse: event.target.value }))} /></div><div><Label>Recommended frequency</Label><Input className="mt-1" value={outcomeForm.recommendedFrequency} onChange={(event) => setOutcomeForm((current) => ({ ...current, recommendedFrequency: event.target.value }))} placeholder="Example: 3 classes / week" /></div></div>
         <div>
           <Label>{simpleOutcomeNeedsReason(outcomeForm.conversionStatus) ? 'Reason / note *' : 'Reason / note'}</Label>
           <Textarea className="mt-1" value={outcomeForm.reason} onChange={(event) => setOutcomeForm((current) => ({ ...current, reason: event.target.value }))} placeholder="Add only what the next admin needs to know" />
