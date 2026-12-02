@@ -6,6 +6,8 @@ import {
   isAnalyticsPermitted,
   persistAnalyticsChoice,
   readAnalyticsPreference,
+  readAnalyticsMeasurementPreference,
+  isAnalyticsMeasurementEligible,
 } from '../../lib/analyticsConsent';
 
 function memoryStorage() {
@@ -26,6 +28,21 @@ describe('analytics preference policy', () => {
     expect(readAnalyticsPreference({ getItem: () => { throw new Error('blocked'); } })).toBe('undecided');
     expect(isAnalyticsPermitted('undecided')).toBe(false);
     expect(isAnalyticsPermitted('denied')).toBe(false);
+  });
+
+  it('distinguishes automatic regional defaults from explicit permission and honours refusals', () => {
+    const storage = memoryStorage();
+    expect(readAnalyticsMeasurementPreference(storage)).toBe('automatic');
+    expect(isAnalyticsMeasurementEligible('automatic')).toBe(true);
+    expect(readAnalyticsPreference(storage)).toBe('undecided');
+    expect(readAnalyticsMeasurementPreference(storage, true)).toBe('denied');
+    expect(readAnalyticsMeasurementPreference(null)).toBe('undecided');
+    expect(readAnalyticsMeasurementPreference({ getItem: () => { throw new Error('blocked'); } })).toBe('undecided');
+    persistAnalyticsChoice(storage, 'denied');
+    expect(readAnalyticsMeasurementPreference(storage)).toBe('denied');
+    expect(isAnalyticsMeasurementEligible('denied')).toBe(false);
+    persistAnalyticsChoice(storage, 'granted');
+    expect(readAnalyticsMeasurementPreference(storage, true)).toBe('denied');
   });
 
   it('persists only the explicit non-identifying choice and supports withdrawal', () => {

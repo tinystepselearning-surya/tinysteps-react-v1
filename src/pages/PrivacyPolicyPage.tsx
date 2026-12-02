@@ -2,7 +2,7 @@ import PageHero from '../components/common/PageHero';
 import Meta from '../components/common/Meta';
 import { PUBLIC_CONTACT_EMAIL } from '../constants/publicContact';
 
-const lastUpdated = 'April 28, 2026';
+const lastUpdated = 'December 3, 2026';
 
 const sections = [
   {
@@ -36,7 +36,8 @@ const sections = [
     paragraphs: [
       'The Tiny Steps website uses cookies and similar technologies, including analytics tools, to understand general usage patterns, identify popular pages, improve content, and keep the website working smoothly.',
       'Analytics is used by Tiny Steps Learning to improve service performance and is not used to track users across other companies’ apps or websites for targeted advertising.',
-      'Parents can control or disable cookies through browser settings. Please note that some features of the site may not work as intended if essential cookies are blocked.',
+      'We use Google Analytics on eligible public pages. Regional settings determine whether analytics storage is enabled by default. Where analytics storage is denied, Google may receive limited cookieless measurement signals. Advertising personalisation is disabled in the website tag.',
+      'You can decline optional website analytics using the analytics preferences on this page. You can also control cookies through your browser settings. Some features may not work as intended if essential cookies are blocked.',
     ],
   },
   {

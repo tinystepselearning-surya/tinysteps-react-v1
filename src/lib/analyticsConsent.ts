@@ -54,3 +54,25 @@ export function analyticsConsentSignals(preference: AnalyticsPreference) {
     ad_personalization: 'denied',
   } as const;
 }
+
+// Automatic measurement is not an affirmative user choice. Keep it distinct
+// from a stored grant; Google applies the regional cookie-storage defaults.
+export type AnalyticsMeasurementPreference = AnalyticsPreference | 'automatic';
+
+export function readAnalyticsMeasurementPreference(
+  storage?: Pick<Storage, 'getItem'> | null,
+  globalPrivacyControl = false,
+): AnalyticsMeasurementPreference {
+  if (globalPrivacyControl) return 'denied';
+  if (!storage) return 'undecided';
+  try {
+    const value = storage.getItem(ANALYTICS_PREFERENCE_KEY);
+    return value === null ? 'automatic' : decodeAnalyticsPreference(value);
+  } catch {
+    return 'undecided';
+  }
+}
+
+export function isAnalyticsMeasurementEligible(preference: AnalyticsMeasurementPreference): boolean {
+  return preference === 'automatic' || preference === 'granted';
+}

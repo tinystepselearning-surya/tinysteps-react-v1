@@ -1,3 +1,4 @@
+import { isAnalyticsMeasurementEligible } from '../../lib/analyticsConsent';
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { getAnalyticsPreference, isAnalyticsPreferenceSurface, subscribeAnalyticsPreference } from '../../lib/analytics';
 import { Link } from 'react-router-dom';
@@ -36,7 +37,7 @@ export default function BlogConversionCard({ slug, config }: BlogConversionCardP
 
   useEffect(() => {
     const root = rootRef.current;
-    if (analyticsPreference !== 'granted' || !isAnalyticsPreferenceSurface()) {
+    if (!isAnalyticsMeasurementEligible(analyticsPreference) || !isAnalyticsPreferenceSurface()) {
       impressionTrackedRef.current = '';
       return;
     }
@@ -44,7 +45,7 @@ export default function BlogConversionCard({ slug, config }: BlogConversionCardP
     let cancelled = false;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (cancelled || getAnalyticsPreference() !== 'granted' || !isAnalyticsPreferenceSurface()) return;
+        if (cancelled || !isAnalyticsMeasurementEligible(getAnalyticsPreference()) || !isAnalyticsPreferenceSurface()) return;
         if (impressionTrackedRef.current !== slug && entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.35)) {
           impressionTrackedRef.current = slug;
           trackBlogCtaImpression(eventBase);
