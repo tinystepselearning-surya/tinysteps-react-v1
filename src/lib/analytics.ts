@@ -199,6 +199,7 @@ export function syncAnalyticsRoute(path: string) {
 }
 
 export function setAnalyticsPreference(choice: AnalyticsChoice): boolean {
+  if (choice === 'granted' && navigator.globalPrivacyControl === true) return false;
   if (!isAnalyticsPreferenceSurface() || (observedRouterPath !== undefined && !isAllowedPath(observedRouterPath)) || (choice !== 'granted' && choice !== 'denied')) return false;
   const storage = getStorage();
   const saved = persistAnalyticsChoice(storage, choice);

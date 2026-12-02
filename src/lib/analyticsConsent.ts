@@ -25,8 +25,8 @@ export function readAnalyticsPreference(
 }
 
 /**
- * Explicit choice only. The web collector requires a persisted grant before
- * collecting; a failed write must never imply permission.
+ * Explicit choices only. A failed write must never imply an affirmative grant.
+ * Automatic regional defaults are represented separately below.
  */
 export function persistAnalyticsChoice(
   storage: PreferenceStorage | null | undefined,

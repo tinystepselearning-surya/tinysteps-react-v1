@@ -218,6 +218,19 @@ describe('web analytics privacy', () => {
     expect(document.getElementById('ga4-script')).toBeNull();
   });
 
+  it('honours Global Privacy Control even when a stored grant exists', async () => {
+    Object.defineProperty(navigator, 'globalPrivacyControl', { value: true, configurable: true });
+    try {
+      const { trackPageView, setAnalyticsPreference } = await import('../../lib/analytics');
+      trackPageView('/pricing');
+      expect(setAnalyticsPreference('granted')).toBe(false);
+      expect(gtag).not.toHaveBeenCalled();
+      expect(document.getElementById('ga4-script')).toBeNull();
+    } finally {
+      delete (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl;
+    }
+  });
+
   it('stops collection on withdrawal and preserves the explicit choice', async () => {
     const { setAnalyticsPreference, trackPageView, trackEvent } = await import('../../lib/analytics');
     trackPageView('/pricing');

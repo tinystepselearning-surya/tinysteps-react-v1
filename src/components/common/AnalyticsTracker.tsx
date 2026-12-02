@@ -33,9 +33,8 @@ export default function AnalyticsTracker() {
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <button type="button" aria-pressed={preference === 'granted'} onClick={() => setPersistenceWarning(!setAnalyticsPreference('granted'))} className="rounded border border-slate-500 px-3 py-2 font-medium focus-visible:ring-2 focus-visible:ring-blue-600">Allow analytics</button>
           <button type="button" aria-pressed={preference === 'denied'} onClick={() => setPersistenceWarning(!setAnalyticsPreference('denied'))} className="rounded border border-slate-500 px-3 py-2 font-medium focus-visible:ring-2 focus-visible:ring-blue-600">Decline analytics</button>
-          <a href="/privacy-policy" className="underline">Privacy policy</a>
         </div>
-        <p role="status" className="mt-2">{preference === 'granted' ? 'Analytics allowed.' : preference === 'denied' ? 'Analytics declined.' : preference === 'automatic' ? 'Regional analytics defaults apply.' : 'Analytics is off.'}{persistenceWarning ? ' Your browser could not save your choice. Analytics remains off.' : ''}</p>
+        <p role="status" className="mt-2">{preference === 'granted' ? 'Analytics allowed.' : preference === 'denied' ? 'Analytics declined.' : preference === 'automatic' ? 'Regional analytics defaults apply.' : 'Analytics is off.'}{persistenceWarning ? ' Your browser or privacy settings prevented this change.' : ''}</p>
       </div>
     </section>
   );
