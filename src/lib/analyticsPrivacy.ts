@@ -18,6 +18,15 @@ const FORM_KEYS = ["form_name","form_id","source_context","source","funnel_name"
 const CTA_KEYS = ["cta_label","cta_location","destination_path","location","source_context","funnel_name"];
 const CORE_EVENT_KEYS: Record<string, readonly string[]> = Object.freeze({
   page_view: COMMON_KEYS,
+  funnel_landing_page_view: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, 'funnel_name', 'source_context'],
+  funnel_cta_click: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...CTA_KEYS],
+  program_cta_click: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...CTA_KEYS],
+  pricing_cta_click: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...CTA_KEYS],
+  course_page_cta_click: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...CTA_KEYS],
+  parent_course_interest: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...CTA_KEYS],
+  high_intent_page_cta_click: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...CTA_KEYS],
+  free_resource_to_trial_click: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...CTA_KEYS],
+  funnel_demo_booking_complete: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, 'booking_type', 'funnel_name', 'source_context'],
   generate_lead: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...FORM_KEYS],
   demo_request_received: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, 'request_type', 'funnel_name', 'source_context'],
   lead_form_view: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...FORM_KEYS],
@@ -206,7 +215,7 @@ function campaignLabel(key: string, value: string): string | undefined {
 }
 
 const SOURCE_CONTEXT_KEYS = new Set(['source', 'source_context', 'location', 'context', 'cta_location', 'cta_position', 'placement']);
-const APPROVED_CONTEXTS = new Set(['unknown', 'public_assessment_form', 'advisor_contact_form', 'trial_form', 'program_lead_form', 'book_demo_page', 'conversion_tracker', 'route_tracker', 'commercial_c5', 'commercial_c7', 'program_page', 'pricing_page', 'public_free_game', 'post_game_cta', 'hero_cta', 'floating_button', 'floating_assistant', 'floating_assistant_dock', 'event_timing_rum', 'header', 'footer', 'form', 'body', 'main', 'page', 'hero', 'sidebar', 'diagnostic', 'bottom_cta', 'inline', 'modal', 'group_phonics_page', 'group_grammar_page', 'group_speaking_page', 'contact', 'homepage', 'home', 'phonics', 'grammar', 'speaking', 'reading', 'general', 'resources', 'blog', 'pricing', 'course', 'courses', 'assessment', 'whatsapp', 'phone', 'email', 'navigation', 'desktop', 'mobile']);
+const APPROVED_CONTEXTS = new Set(['unknown', 'public_assessment_form', 'advisor_contact_form', 'trial_form', 'program_lead_form', 'book_demo_page', 'conversion_tracker', 'route_tracker', 'commercial_c5', 'commercial_c7', 'program_page', 'pricing_page', 'public_free_game', 'post_game_cta', 'hero_cta', 'floating_button', 'floating_assistant', 'floating_assistant_dock', 'event_timing_rum', 'header', 'footer', 'form', 'body', 'main', 'page', 'hero', 'sidebar', 'diagnostic', 'bottom_cta', 'inline', 'modal', 'group_phonics_page', 'group_grammar_page', 'group_speaking_page', 'contact', 'homepage', 'home', 'phonics', 'grammar', 'speaking', 'reading', 'general', 'resources', 'blog', 'pricing', 'course', 'courses', 'assessment', 'whatsapp', 'phone', 'email', 'navigation', 'desktop', 'mobile', 'card', 'sticky']);
 function safeSourceContext(value: string): string {
   if (APPROVED_CONTEXTS.has(value)) return value;
   // The assessment form can receive blog attribution constructed from the query.
@@ -265,6 +274,10 @@ export function safeAnalyticsParameters(
     const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, '');
     if (LABEL_KEYS.has(key)) {
       if (typeof value === 'string') safe[key] = safeLabel(value);
+      continue;
+    }
+    if (key === 'funnel_name') {
+      if (value === 'website_lead_funnel') safe[key] = value;
       continue;
     }
     if (key === 'article_slug') {

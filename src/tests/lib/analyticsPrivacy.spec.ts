@@ -247,4 +247,40 @@ describe('web analytics privacy', () => {
     expect(setAnalyticsPreference('granted')).toBe(true);
     expect(layer.filter(command => command[0] === 'event')).toHaveLength(1);
   });
+  it('keeps registered route dimensions canonical and a reviewed programme selection', async () => {
+    const { trackEvent } = await import('../../lib/analytics');
+    trackEvent('funnel_cta_click', {
+      page_path: '/pricing', page_cluster: 'other', analytics_scope: 'product_app',
+      audience_type: 'synthetic-person', visitor_stage: 'unknown',
+      commercial_intent: 'none', program: 'reading', funnel_name: 'website_lead_funnel',
+      cta_label: 'View pricing', cta_location: 'card', diagnostic_id: 'synthetic-private-id',
+    });
+    expect(gtag).toHaveBeenLastCalledWith('event', 'funnel_cta_click', expect.objectContaining({
+      analytics_scope: 'marketing_public', audience_type: 'commercial_visitor',
+      visitor_stage: 'decision', commercial_intent: 'high', page_cluster: 'money',
+      program: 'reading', funnel_name: 'website_lead_funnel',
+      cta_label: 'pricing', cta_location: 'card', send_to: 'G-5RMQVF1HGD',
+    }));
+    expect(gtag.mock.lastCall![2]).not.toHaveProperty('diagnostic_id');
+  });
+
+  it('rejects arbitrary programme and funnel labels', async () => {
+    vi.stubGlobal('location', new URL('https://tinystepslearning.com/reading-fluency-program'));
+    const { trackEvent } = await import('../../lib/analytics');
+    trackEvent('funnel_landing_page_view', {
+      program: 'Synthetic Private Name', funnel_name: 'Synthetic Family Name',
+    });
+    expect(gtag.mock.lastCall![2]).toMatchObject({ program: 'reading', page_cluster: 'program' });
+    expect(gtag.mock.lastCall![2]).not.toHaveProperty('funnel_name');
+  });
+
+  it('keeps request and confirmed booking schemas distinct', async () => {
+    const { trackEvent } = await import('../../lib/analytics');
+    trackEvent('demo_request_received', { request_type: 'whatsapp_assessment_request', booking_type: 'scheduled', funnel_name: 'website_lead_funnel' });
+    expect(gtag.mock.lastCall![2]).toMatchObject({ request_type: 'whatsapp_assessment_request' });
+    expect(gtag.mock.lastCall![2]).not.toHaveProperty('booking_type');
+    trackEvent('funnel_demo_booking_complete', { booking_type: 'scheduled', request_type: 'whatsapp_assessment_request', funnel_name: 'website_lead_funnel' });
+    expect(gtag.mock.lastCall![2]).toMatchObject({ booking_type: 'scheduled' });
+    expect(gtag.mock.lastCall![2]).not.toHaveProperty('request_type');
+  });
 });

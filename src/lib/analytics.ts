@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { isPublicAnalyticsPath } from './publicAnalyticsPathPolicy.js';
-import { classifyMarketingPath } from './analyticsClassification';
+import { buildMarketingEventContext } from './analyticsClassification';
 import { analyticsPageContext, safeAnalyticsParameters } from './analyticsPrivacy';
 import {
   ANALYTICS_PREFERENCE_KEY, analyticsConsentSignals, isAnalyticsPermitted,
@@ -114,22 +114,11 @@ function shouldRunAnalytics() {
     isAnalyticsPermitted(getAnalyticsPreference());
 }
 
-function resolveEventPath(params?: Record<string, any>): string {
-  const explicitPath = params?.page_path || params?.page || params?.sourcePath;
-  if (typeof explicitPath === 'string' && explicitPath.trim()) return explicitPath;
-  if (typeof window !== 'undefined') return window.location.pathname;
-  return '/';
-}
-
+// Current allowed route owns the reporting classification; an explicit
+// reviewed programme may describe a selected course on a generic page.
 function withMarketingContext(params?: Record<string, any>) {
-  const eventParams = params || {};
-  const context = classifyMarketingPath(resolveEventPath(eventParams));
-  return {
-    ...context,
-    ...eventParams,
-  };
+  return buildMarketingEventContext(location.pathname, params || {});
 }
-
 
 function clearPendingCommands() {
   if (!scriptLoaded && Array.isArray(window.dataLayer)) {

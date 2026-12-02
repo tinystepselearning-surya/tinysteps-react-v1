@@ -67,6 +67,9 @@ const HIGH_INTENT_CLUSTERS: Record<string, MarketingPageCluster> = {
   '/phonics': 'authority',
   '/grammar': 'authority',
   '/speaking': 'authority',
+  '/group-phonics-classes-for-kids': 'program',
+  '/group-grammar-classes-for-kids': 'program',
+  '/group-public-speaking-classes-for-kids': 'program',
   '/pricing': 'money',
   '/book-demo': 'money',
   '/contact': 'money',
@@ -269,6 +272,23 @@ export function classifyMarketingPath(pathname: string): MarketingAnalyticsConte
     page_cluster: 'general',
     program,
   };
+}
+
+const REPORTING_PROGRAMMES = new Set<string>([
+  'phonics', 'grammar', 'speaking', 'reading', 'english', 'summer_camp', 'general',
+]);
+
+// The actual route controls public reporting dimensions. The programme may
+// describe an explicit selection; legacy "general" cannot erase route detail.
+export function buildMarketingEventContext(
+  pathname: string,
+  params: Record<string, unknown>,
+): Record<string, unknown> {
+  const route = classifyMarketingPath(pathname);
+  const explicit = params.program;
+  const program = typeof explicit === 'string' && explicit !== 'general' &&
+    REPORTING_PROGRAMMES.has(explicit) ? explicit : route.program;
+  return { ...params, ...route, program };
 }
 
 export function inferProductUserRole(pathname: string): ProductUserRole | null {
