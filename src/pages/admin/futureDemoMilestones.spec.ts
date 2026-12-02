@@ -74,6 +74,7 @@ describe('prospective website demo milestone evidence', () => {
       teacherScheduledSlots: 1, deliveredAssessments: 1, recordedEnrolments: 1,
       unresolvedNewWebsiteRecords: 0,
       completedWithoutDeliveryEvidence: 0,
+      ambiguousDemoRecords: 0,
     });
   });
 
@@ -137,8 +138,8 @@ describe('prospective website demo milestone evidence', () => {
     const result = buildFutureDemoMilestones(leads, [
       demo('conflicting-owner', 'someone-else', delivered),
     ], CUTOVER, NOW);
-    expect(result?.websiteEnquiries).toBe(2);
-    expect(result?.unresolvedNewWebsiteRecords).toBe(2);
+    expect(result?.websiteEnquiries).toBe(1);
+    expect(result?.unresolvedNewWebsiteRecords).toBe(4);
     expect(result?.demoRequests).toBe(0);
   });
 
@@ -178,6 +179,29 @@ describe('prospective website demo milestone evidence', () => {
     expect(result?.deliveredAssessments).toBe(2);
     expect(result?.recordedEnrolments).toBe(0);
     expect(result?.completedWithoutDeliveryEvidence).toBe(1);
+  });
+
+  it('L1-06 excludes conflicting canonical claims independent of row order', () => {
+    const leads = [lead('a', 'a'), lead('b', 'a'), lead('c', 'c')];
+    const demos = [demo('a-demo', 'a', delivered), demo('c-demo', 'c', delivered)];
+    const result = buildFutureDemoMilestones(leads, demos, CUTOVER, NOW);
+    expect(result?.websiteEnquiries).toBe(1);
+    expect(result?.unresolvedNewWebsiteRecords).toBe(2);
+    expect(result?.deliveredAssessments).toBe(1);
+    expect(buildFutureDemoMilestones([...leads].reverse(), demos, CUTOVER, NOW)).toEqual(result);
+  });
+
+  it('L1-07 excludes a shared unowned demo while retaining explicit ownership', () => {
+    const leads = [lead('a', 'a'), lead('b', 'b'), lead('c', 'c'), lead('d', 'd')];
+    leads[0].demoSessionId = leads[1].demoSessionId = 'shared';
+    leads[2].demoSessionId = leads[3].demoSessionId = 'owned';
+    const result = buildFutureDemoMilestones(leads, [
+      demo('shared', '', delivered), demo('owned', 'c', delivered),
+    ], CUTOVER, NOW);
+    expect(result?.websiteEnquiries).toBe(4);
+    expect(result?.demoRequests).toBe(1);
+    expect(result?.deliveredAssessments).toBe(1);
+    expect(result?.ambiguousDemoRecords).toBe(1);
   });
 
   it('is a pure projection with no Firestore, GA4, ledger, or WhatsApp side effects', async () => {

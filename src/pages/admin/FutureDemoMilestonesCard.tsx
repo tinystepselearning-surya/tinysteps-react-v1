@@ -56,6 +56,7 @@ export default function FutureDemoMilestonesCard({ leads, demos, ready }: Props)
           </div>
           <p className="mt-2 text-xs text-slate-600">
             Unresolved new website records (excluded): {result.unresolvedNewWebsiteRecords}.
+            Shared demo records without unique ownership (excluded): {result.ambiguousDemoRecords}.
           </p>
           <p className="mt-1 text-xs text-slate-600">
             Children with a completed record but insufficient delivery evidence and no evidenced delivered assessment: {result.completedWithoutDeliveryEvidence}. This is an evidence gap, not a lost admission.

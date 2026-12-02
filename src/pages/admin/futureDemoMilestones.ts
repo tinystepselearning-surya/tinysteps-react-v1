@@ -18,6 +18,7 @@ export interface FutureDemoMilestones {
   recordedEnrolments: number;
   unresolvedNewWebsiteRecords: number;
   completedWithoutDeliveryEvidence: number;
+  ambiguousDemoRecords: number;
 }
 
 const EARLIEST_ALLOWED_CUTOVER_MS = Date.parse('2026-11-13T00:00:00+05:30');
@@ -98,6 +99,31 @@ export function buildFutureDemoMilestones(
     byLead.set(explicitLeadId, linked);
   }
 
+  // Consider only eligible prospective canonical claims. Two distinct
+  // documents claiming one identity are ambiguous, not first-row-wins.
+  const eligible = leads.filter(lead => lead.source === 'website' && lead.archived !== true && lead.id &&
+    Number.isFinite(firstObservedAtMs(lead)) && firstObservedAtMs(lead) >= cutoverMs && firstObservedAtMs(lead) <= nowMs);
+  const identityClaims = new Map<string, Set<string>>();
+  const demoClaims = new Map<string, Set<string>>();
+  for (const lead of eligible) {
+    const identity = String(lead.dedupeIdentityKey || '');
+    if (/^[a-f0-9]{64}$/.test(identity) && lead.dedupeCanonicalLeadId === lead.id) {
+      const claims = identityClaims.get(identity) || new Set<string>();
+      claims.add(lead.id);
+      identityClaims.set(identity, claims);
+    }
+    if (lead.demoSessionId) {
+      const claims = demoClaims.get(lead.demoSessionId) || new Set<string>();
+      claims.add(lead.id);
+      demoClaims.set(lead.demoSessionId, claims);
+    }
+  }
+  const ambiguousDemoIds = new Set<string>();
+  for (const [id, claims] of demoClaims) {
+    const demo = byDemoId.get(id);
+    if (demo && !String(demo.leadId || '').trim() && claims.size > 1) ambiguousDemoIds.add(id);
+  }
+
   const uniqueIdentities = new Set<string>();
   const result: FutureDemoMilestones = {
     cutoverIst,
@@ -108,15 +134,15 @@ export function buildFutureDemoMilestones(
     recordedEnrolments: 0,
     unresolvedNewWebsiteRecords: 0,
     completedWithoutDeliveryEvidence: 0,
+    ambiguousDemoRecords: ambiguousDemoIds.size,
   };
 
-  for (const lead of leads) {
-    if (lead.source !== 'website' || lead.archived === true || !lead.id) continue;
+  for (const lead of eligible) {
     const firstAt = firstObservedAtMs(lead);
-    if (firstAt < cutoverMs || firstAt > nowMs) continue;
 
     const identity = String(lead.dedupeIdentityKey || '');
-    if (!/^[a-f0-9]{64}$/.test(identity) || lead.dedupeCanonicalLeadId !== lead.id) {
+    if (!/^[a-f0-9]{64}$/.test(identity) || lead.dedupeCanonicalLeadId !== lead.id ||
+        (identityClaims.get(identity)?.size ?? 0) > 1) {
       result.unresolvedNewWebsiteRecords += 1;
       continue;
     }
@@ -130,7 +156,7 @@ export function buildFutureDemoMilestones(
     }
     const explicit = lead.demoSessionId ? byDemoId.get(lead.demoSessionId) : undefined;
     if (
-      explicit &&
+      explicit && !ambiguousDemoIds.has(explicit.id) &&
       (!explicit.leadId || explicit.leadId === lead.id) &&
       toMillis(explicit.createdAt) >= firstAt
     ) {
