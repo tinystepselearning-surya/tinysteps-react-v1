@@ -560,12 +560,13 @@ export default function StudentManagementTab() {
             <div className="text-sm font-semibold text-slate-900">{copy.title}</div>
             <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-600">{copy.description}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto">
             <Input
               value={focusSearch}
               onChange={(event) => setFocusSearch(event.target.value)}
               placeholder="Search student, grade, course..."
-              className="h-9 w-64 text-xs"
+              aria-label="Search matching students"
+              className="h-11 w-full rounded-md text-base lg:h-9 lg:w-64 lg:text-xs"
             />
             <Button type="button" size="sm" variant="outline" onClick={clearSummaryFocus}>
               Back to full list
@@ -695,12 +696,13 @@ export default function StudentManagementTab() {
               Each row is one active course registration. The same student can appear more than once when they are legitimately enrolled in multiple courses.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto">
             <Input
               value={focusSearch}
               onChange={(event) => setFocusSearch(event.target.value)}
               placeholder="Search student, course, teacher..."
-              className="h-9 w-64 text-xs"
+              aria-label="Search active enrollments"
+              className="h-11 w-full rounded-md text-base lg:h-9 lg:w-64 lg:text-xs"
             />
             <Button type="button" size="sm" variant="outline" onClick={clearSummaryFocus}>
               Back to enrollments
