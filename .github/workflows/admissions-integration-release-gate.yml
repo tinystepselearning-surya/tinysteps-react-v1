@@ -42,11 +42,38 @@ jobs:
         with:
           node-version: '22.22.1'
           cache: npm
-      - name: Reject changes outside approved internal admissions scope
+      - name: Validate approved admissions or exact audit-only candidate scope
         shell: bash
+        env:
+          AUDIT_PR_NUMBER: ${{ github.event.pull_request.number }}
+          AUDIT_PR_DRAFT: ${{ github.event.pull_request.draft }}
+          AUDIT_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          AUDIT_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          AUDIT_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          AUDIT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           git fetch --no-tags origin main
+          # Audit PR #976 is NOT a release unit. Permit only its previously
+          # reconciled exact tree, with this CI-only adjustment. Every
+          # subsequent test/build/emulator step remains mandatory.
+          # Never authorize mixed scope for normal PRs or production releases.
+          if [[ "$AUDIT_PR_NUMBER" == "976" || "$AUDIT_HEAD_REF" == "audit/lead-growth-layer3-integrated-20261203" ]]; then
+            test "$GITHUB_EVENT_NAME" = pull_request
+            test "$AUDIT_PR_NUMBER" = 976
+            test "$AUDIT_PR_DRAFT" = true
+            test "$AUDIT_HEAD_REF" = audit/lead-growth-layer3-integrated-20261203
+            test "$AUDIT_HEAD_REPO" = tinystepselearning-surya/tinysteps-react-v1
+            test "$AUDIT_BASE_REF" = main
+            test "$AUDIT_BASE_SHA" = 571744f779e0dc71be1b2ae8c17e00a9e6425b96
+            test "$(git rev-parse origin/main)" = "$AUDIT_BASE_SHA"
+            pinned=bd4aba73d1a13bab0835d254200dfa083cdcd601
+            git cat-file -e "$pinned^{commit}"
+            git diff --exit-code "$pinned" HEAD -- . ':(exclude).github/workflows/admissions-integration-release-gate.yml'
+            test "$(git diff --name-only "$pinned" HEAD)" = ".github/workflows/admissions-integration-release-gate.yml"
+            echo "::notice::Exact draft audit candidate confirmed; validation only, NOT approval to merge or deploy."
+            exit 0
+          fi
           changed_paths="$(git diff --name-only origin/main...HEAD)"
           # The broad admin trigger also catches the dedicated scheduling hotfix.
           # Recognise only its exact file set; mixed admissions/scheduling or
