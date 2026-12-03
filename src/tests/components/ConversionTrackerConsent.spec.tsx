@@ -296,7 +296,13 @@ describe('L1-04 bounded persistent acquisition evidence', () => {
     expect(next?.landingPage).toBe('/book-demo');
     expect(next?.gclid).toBeUndefined();
     expect(next?.referrer).toBeUndefined();
-    expect(window.localStorage.getItem('ts_lead_attribution_v1')).not.toContain('expired');
+    const stored = JSON.parse(window.localStorage.getItem('ts_lead_attribution_v1')!);
+    expect(stored).toMatchObject({ landingPage: '/book-demo', sourceEvidence: 'expired' });
+    for (const field of ['gclid', 'fbclid', 'msclkid', 'utmSource', 'utmMedium', 'utmCampaign', 'utmTerm', 'utmContent', 'referrer', 'referrerDomain']) {
+      expect(stored).not.toHaveProperty(field);
+    }
+    expect(JSON.stringify(stored)).not.toContain('stale-document');
+    expect(JSON.stringify(stored)).not.toContain('https://google.com');
     window.localStorage.clear();
     window.history.replaceState({}, '', '/');
     Object.defineProperty(document, 'referrer', { configurable: true, value: '' });

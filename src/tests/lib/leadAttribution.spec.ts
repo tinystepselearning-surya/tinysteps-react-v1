@@ -370,7 +370,13 @@ describe('L1-04 bounded session acquisition evidence', () => {
     const form = getPublicLeadAttribution();
     expect(form.acquisitionChannel).toBe('unknown');
     expect(buildLeadAttributionEnrichment(form).sourceEvidence).toBe('expired');
-    expect(window.sessionStorage.getItem('ts_public_lead_attribution_v2')).not.toContain('expired');
+    const stored = JSON.parse(window.sessionStorage.getItem('ts_public_lead_attribution_v2')!);
+    expect(stored).toMatchObject({ landingPage: '/book-demo', sourceEvidence: 'expired' });
+    for (const field of ['gclid', 'fbclid', 'msclkid', 'utmSource', 'utmMedium', 'utmCampaign', 'utmTerm', 'utmContent', 'referrer', 'referrerDomain']) {
+      expect(stored).not.toHaveProperty(field);
+    }
+    expect(JSON.stringify(stored)).not.toContain('stale-document');
+    expect(JSON.stringify(stored)).not.toContain('https://google.com');
     window.sessionStorage.clear();
     window.history.replaceState({}, '', '/');
     Object.defineProperty(document, 'referrer', { configurable: true, value: '' });
