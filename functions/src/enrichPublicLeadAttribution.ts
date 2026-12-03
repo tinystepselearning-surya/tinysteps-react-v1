@@ -1,6 +1,7 @@
 import * as admin from 'firebase-admin';
 import * as logger from 'firebase-functions/logger';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { isLeadAttributionPath, isPublicAnalyticsPath } from './leadAttributionPathPolicy';
 
 if (!admin.apps.length) admin.initializeApp();
 
@@ -13,6 +14,7 @@ type AttributionPayload = {
   conversionPage?: unknown;
   submittedFromUrl?: unknown;
   firstSeenAt?: unknown;
+  sourceEvidence?: unknown;
   referrer?: unknown;
   referrerDomain?: unknown;
   utm_source?: unknown;
@@ -46,6 +48,7 @@ type AcquisitionChannel =
   | 'youtube'
   | 'referral'
   | 'direct'
+  | 'unknown'
   | 'other';
 
 function sanitize(value: unknown, maxLength: number): string | undefined {
@@ -55,9 +58,54 @@ function sanitize(value: unknown, maxLength: number): string | undefined {
 }
 
 function sanitizePath(value: unknown): string | undefined {
-  const path = sanitize(value, 200);
-  if (!path || !path.startsWith('/')) return undefined;
-  return path;
+  if (typeof value !== 'string' || value.length > 200 ||
+      !/^(?:\/[A-Za-z0-9_-]+)*\/?$/.test(value) || !value.startsWith('/')) return undefined;
+  return isPublicAnalyticsPath(value) ? value : undefined;
+}
+
+function safeReferrer(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > 2048) return undefined;
+  try {
+    const url = new URL(value);
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password ||
+        /(^|\.)tinystepslearning\.com$/i.test(url.hostname) || url.origin.length > 300) return undefined;
+    return url.origin;
+  } catch { return undefined; }
+}
+
+function safeReferrerDomain(value: unknown): string | undefined {
+  const domain = typeof value === 'string' ? value.trim().toLowerCase().replace(/^www\./, '') : '';
+  if (!domain || domain.length > 160 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain) ||
+      /(^|\.)tinystepslearning\.com$/.test(domain)) return undefined;
+  return domain;
+}
+
+function safeFirstSeen(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) && ms <= Date.now() && new Date(ms).toISOString() === value ? value : undefined;
+}
+
+function safeCampaign(value: unknown, maxLength: number): string | undefined {
+  if (typeof value !== 'string' || /[\x00-\x1f\x7f@]/.test(value) ||
+      /(?:https?:\/\/|\b\d{10,}\b)/i.test(value)) return undefined;
+  return sanitize(value, maxLength);
+}
+
+function safeClickId(value: unknown): string | undefined {
+  return typeof value === 'string' && /^[A-Za-z0-9._~-]{1,200}$/.test(value) ? value : undefined;
+}
+
+function safeSubmittedPath(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const path = sanitizePath(value);
+  if (path) return path;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || !['tinystepslearning.com', 'www.tinystepslearning.com'].includes(url.hostname) ||
+        url.username || url.password) return undefined;
+    return sanitizePath(url.pathname);
+  } catch { return undefined; }
 }
 
 function deriveReferrerDomain(referrer?: string): string | undefined {
@@ -100,6 +148,14 @@ function classify(input: {
   const source = normalize(input.utmSource);
   const medium = normalize(input.utmMedium);
   const referrerDomain = normalize(input.referrerDomain);
+  // Match the existing client rule: explicit IDs outrank provider/medium
+  // inference. If both IDs appear, preserve the existing Google-first tie.
+  if (input.gclid) {
+    return { channel: 'google_ads', source: source || 'google' };
+  }
+  if (input.msclkid) {
+    return { channel: 'microsoft_ads', source: source || 'microsoft' };
+  }
   const hasChatGpt =
     matchesSource(source, ['chatgpt', 'chatgpt.com', 'openai', 'openai.com']) ||
     matchesDomain(referrerDomain, ['chatgpt.com', 'openai.com']);
@@ -135,10 +191,10 @@ function classify(input: {
     matchesSource(source, ['youtube', 'youtube_ads', 'youtube-ads']) ||
     matchesDomain(referrerDomain, ['youtube.com', 'youtu.be']);
 
-  if (input.gclid || (hasGoogle && isPaidMedium(medium))) {
+  if (hasGoogle && isPaidMedium(medium)) {
     return { channel: 'google_ads', source: source || 'google' };
   }
-  if (input.msclkid || (hasBing && isPaidMedium(medium))) {
+  if (hasBing && isPaidMedium(medium)) {
     return { channel: 'microsoft_ads', source: source || 'microsoft' };
   }
   if (hasChatGpt) {
@@ -184,29 +240,37 @@ function classify(input: {
 }
 
 function sanitizeAttribution(raw: AttributionPayload | undefined) {
-  const referrer = sanitize(raw?.referrer, 300);
-  const referrerDomain = deriveReferrerDomain(referrer) || sanitize(raw?.referrerDomain, 160);
-  const landingPage = sanitizePath(raw?.landingPage) || '/';
-  const conversionPage = sanitizePath(raw?.conversionPage) || landingPage;
+  const landing = sanitizePath(raw?.landingPage);
+  const conversion = sanitizePath(raw?.conversionPage);
+  const pathUnavailable = !landing || !conversion || !isLeadAttributionPath(landing) || !isLeadAttributionPath(conversion);
+  const expired = raw?.sourceEvidence === 'expired';
+  const unavailable = expired || pathUnavailable;
+  const referrer = unavailable ? undefined : safeReferrer(raw?.referrer);
+  const referrerDomain = unavailable ? undefined : referrer
+    ? safeReferrerDomain(deriveReferrerDomain(referrer))
+    : raw?.referrer ? undefined : safeReferrerDomain(raw?.referrerDomain);
+  const landingPage = landing && isLeadAttributionPath(landing) ? landing : null;
+  const conversionPage = conversion || null;
 
   const attribution = {
     landingPage,
     conversionPage,
-    submittedFromUrl: sanitize(raw?.submittedFromUrl, 400) || null,
-    firstSeenAt: sanitize(raw?.firstSeenAt, 80) || null,
+    submittedFromUrl: conversion && safeSubmittedPath(raw?.submittedFromUrl) === conversion ? conversion : null,
+    firstSeenAt: safeFirstSeen(raw?.firstSeenAt) || null,
+    ...(expired ? { sourceEvidence: 'expired' } : pathUnavailable ? { sourceEvidence: 'path_unavailable' } : {}),
     referrer: referrer || null,
     referrerDomain: referrerDomain || null,
-    utm_source: sanitize(raw?.utm_source, 120) || null,
-    utm_medium: sanitize(raw?.utm_medium, 120) || null,
-    utm_campaign: sanitize(raw?.utm_campaign, 160) || null,
-    utm_content: sanitize(raw?.utm_content, 160) || null,
-    utm_term: sanitize(raw?.utm_term, 160) || null,
-    gclid: sanitize(raw?.gclid, 200) || null,
-    fbclid: sanitize(raw?.fbclid, 200) || null,
-    msclkid: sanitize(raw?.msclkid, 200) || null,
+    utm_source: unavailable ? null : safeCampaign(raw?.utm_source, 120) || null,
+    utm_medium: unavailable ? null : safeCampaign(raw?.utm_medium, 120) || null,
+    utm_campaign: unavailable ? null : safeCampaign(raw?.utm_campaign, 160) || null,
+    utm_content: unavailable ? null : safeCampaign(raw?.utm_content, 160) || null,
+    utm_term: unavailable ? null : safeCampaign(raw?.utm_term, 160) || null,
+    gclid: unavailable ? null : safeClickId(raw?.gclid) || null,
+    fbclid: unavailable ? null : safeClickId(raw?.fbclid) || null,
+    msclkid: unavailable ? null : safeClickId(raw?.msclkid) || null,
   };
 
-  const acquisition = classify({
+  const acquisition = unavailable ? { channel: 'unknown' as const, source: 'unknown' } : classify({
     referrerDomain: referrerDomain || undefined,
     utmSource: attribution.utm_source || undefined,
     utmMedium: attribution.utm_medium || undefined,
@@ -222,7 +286,8 @@ function assertRecent(timestamp: unknown, unavailableMessage: string): void {
   if (!(timestamp instanceof admin.firestore.Timestamp)) {
     throw new HttpsError('failed-precondition', unavailableMessage);
   }
-  if (Date.now() - timestamp.toMillis() > MAX_LEAD_AGE_MS) {
+  const age = Date.now() - timestamp.toMillis();
+  if (age < 0 || age > MAX_LEAD_AGE_MS) {
     throw new HttpsError('failed-precondition', 'Lead attribution enrichment window expired');
   }
 }
@@ -274,37 +339,62 @@ export const enrichPublicLeadAttribution = onCall<EnrichmentRequest>(
       }
 
       if (!redirected) {
-        if (lead.attributionEnrichedAt) {
+        const originalInquiryRef = targetRef.collection('inquiries').doc(leadId);
+        const originalInquirySnap = await tx.get(originalInquiryRef);
+        const originalInquiry = originalInquirySnap.data();
+        const hasMergedHistory = (typeof lead.inquiryCount === 'number' && lead.inquiryCount > 1) ||
+          (Array.isArray(lead.mergedLeadIds) && lead.mergedLeadIds.length > 0);
+        if (originalInquirySnap.exists && originalInquiry?.sourceLeadId !== leadId) {
+          throw new HttpsError('failed-precondition', 'Original lead inquiry is inconsistent');
+        }
+        if (originalInquiry?.attributionEnrichedAt ||
+            (!hasMergedHistory && lead.attributionEnrichedAt)) {
           return { alreadyEnriched: true, canonicalLeadId };
+        }
+        if (hasMergedHistory && !originalInquirySnap.exists) {
+          // Do not recreate an ambiguous historical submission from the
+          // canonical summary, which may describe a different enquiry.
+          throw new HttpsError('failed-precondition', 'Original lead inquiry is unavailable');
         }
         assertRecent(lead.createdAt, 'Lead creation timestamp is unavailable');
 
-        tx.set(
-          targetRef,
-          {
-            acquisitionChannel: acquisition.channel,
-            acquisitionSource: acquisition.source,
-            landingPage: attribution.landingPage,
-            conversionPage: attribution.conversionPage,
-            attribution,
-            attributionEnrichedAt: admin.firestore.FieldValue.serverTimestamp(),
-            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-          },
-          { merge: true },
-        );
-        tx.set(
-          targetRef.collection('inquiries').doc(leadId),
-          {
-            sourceLeadId: leadId,
-            landingPage: attribution.landingPage,
-            conversionPage: attribution.conversionPage,
-            acquisitionChannel: acquisition.channel,
-            acquisitionSource: acquisition.source,
-            attribution,
-            attributionEnrichedAt: admin.firestore.FieldValue.serverTimestamp(),
-          },
-          { merge: true },
-        );
+        const timestampMillis = (value: unknown): number =>
+          value instanceof admin.firestore.Timestamp ? value.toMillis() : 0;
+        const inquiryMs = timestampMillis(originalInquiry?.receivedAt) ||
+          timestampMillis(originalInquiry?.requestedAt) ||
+          timestampMillis(originalInquiry?.originalCreatedAt) ||
+          (!hasMergedHistory ? (timestampMillis(lead.receivedAt) ||
+            timestampMillis(lead.requestedAt) || timestampMillis(lead.createdAt)) : 0);
+        // Timestamp equality alone cannot distinguish separate receipts.
+        // Legacy aggregates without explicit owners retain their summaries.
+        const ownsFirst = !hasMergedHistory ||
+          (lead.firstInquirySourceLeadId === leadId && inquiryMs > 0 &&
+            inquiryMs === timestampMillis(lead.firstInquiryAt));
+        const ownsLatest = hasMergedHistory && lead.lastInquirySourceLeadId === leadId && inquiryMs > 0 &&
+          inquiryMs === timestampMillis(lead.lastInquiryAt);
+        const fields = {
+          acquisitionChannel: acquisition.channel,
+          acquisitionSource: acquisition.source,
+          landingPage: attribution.landingPage,
+          conversionPage: attribution.conversionPage,
+          attribution,
+          attributionEnrichedAt: admin.firestore.FieldValue.serverTimestamp(),
+        };
+        const canonicalPatch: Record<string, unknown> = {
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        };
+        if (ownsFirst) Object.assign(canonicalPatch, fields);
+        if (ownsLatest) {
+          canonicalPatch.lastInquiryLandingPage = attribution.landingPage;
+          canonicalPatch.lastInquiryConversionPage = attribution.conversionPage;
+          canonicalPatch.lastInquiryAcquisitionChannel = acquisition.channel;
+          canonicalPatch.lastInquiryAcquisitionSource = acquisition.source;
+        }
+        // Replace the attribution map as a whole when projecting this
+        // observation, rather than retaining nested keys from another one.
+        tx.update(targetRef, canonicalPatch);
+        tx.set(originalInquiryRef, { sourceLeadId: leadId, ...fields },
+          { mergeFields: ['sourceLeadId', ...Object.keys(fields)] });
 
         return {
           alreadyEnriched: false,
@@ -314,27 +404,52 @@ export const enrichPublicLeadAttribution = onCall<EnrichmentRequest>(
       }
 
       const interactionRef = targetRef.collection('inquiries').doc(leadId);
-      tx.set(
-        interactionRef,
-        {
-          landingPage: attribution.landingPage,
-          conversionPage: attribution.conversionPage,
-          acquisitionChannel: acquisition.channel,
-          acquisitionSource: acquisition.source,
-          attribution,
-          attributionEnrichedAt: admin.firestore.FieldValue.serverTimestamp(),
-          attributionRedirectedFromLeadId: leadId,
-        },
-        { merge: true },
-      );
+      // The inquiry is the durable receipt for this particular submission.
+      // A canonical lead's enrichment marker may belong to a different inquiry.
+      // Read the receipt inside the transaction so concurrent retries and a
+      // receipt migrated by deduplication cannot overwrite accepted evidence.
+      const interactionSnap = await tx.get(interactionRef);
+      const interaction = interactionSnap.data();
+      if (!interactionSnap.exists || interaction?.sourceLeadId !== leadId) {
+        throw new HttpsError('failed-precondition', 'Merged lead inquiry is unavailable');
+      }
+      if (interaction.attributionEnrichedAt) {
+        return { alreadyEnriched: true, redirected: true, canonicalLeadId };
+      }
+      assertRecent(interaction.originalCreatedAt || interaction.requestedAt || interaction.receivedAt, 'Original enquiry timestamp is unavailable');
+      tx.update(interactionRef, {
+        landingPage: attribution.landingPage,
+        conversionPage: attribution.conversionPage,
+        acquisitionChannel: acquisition.channel,
+        acquisitionSource: acquisition.source,
+        attribution,
+        attributionEnrichedAt: admin.firestore.FieldValue.serverTimestamp(),
+        attributionRedirectedFromLeadId: leadId,
+      });
+
+      // Merge-time promotion is a historical hint. New merges may have
+      // changed either chronological boundary since this redirect was created.
+      const timestampMillis = (value: unknown): number =>
+        value instanceof admin.firestore.Timestamp ? value.toMillis() : 0;
+      const inquiryMs = timestampMillis(interaction.receivedAt) ||
+        timestampMillis(interaction.requestedAt) || timestampMillis(interaction.originalCreatedAt);
+      const rootMs = timestampMillis(lead.receivedAt) ||
+        timestampMillis(lead.requestedAt) || timestampMillis(lead.createdAt);
+      const firstMs = timestampMillis(lead.firstInquiryAt) || rootMs;
+      const lastMs = timestampMillis(lead.lastInquiryAt) || rootMs;
+      const isCurrentLatest = lead.lastInquirySourceLeadId === leadId && inquiryMs > 0 && inquiryMs === lastMs;
+      promoteFirstTouch = lead.firstInquirySourceLeadId === leadId && inquiryMs > 0 && inquiryMs === firstMs;
 
       const canonicalPatch: Record<string, unknown> = {
-        lastInquiryLandingPage: attribution.landingPage,
-        lastInquiryConversionPage: attribution.conversionPage,
-        lastInquiryAcquisitionChannel: acquisition.channel,
-        lastInquiryAcquisitionSource: acquisition.source,
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       };
+
+      if (isCurrentLatest) {
+        canonicalPatch.lastInquiryLandingPage = attribution.landingPage;
+        canonicalPatch.lastInquiryConversionPage = attribution.conversionPage;
+        canonicalPatch.lastInquiryAcquisitionChannel = acquisition.channel;
+        canonicalPatch.lastInquiryAcquisitionSource = acquisition.source;
+      }
 
       if (promoteFirstTouch) {
         canonicalPatch.acquisitionChannel = acquisition.channel;
@@ -345,7 +460,7 @@ export const enrichPublicLeadAttribution = onCall<EnrichmentRequest>(
         canonicalPatch.attributionEnrichedAt = admin.firestore.FieldValue.serverTimestamp();
       }
 
-      tx.set(targetRef, canonicalPatch, { merge: true });
+      tx.update(targetRef, canonicalPatch);
 
       return {
         alreadyEnriched: false,

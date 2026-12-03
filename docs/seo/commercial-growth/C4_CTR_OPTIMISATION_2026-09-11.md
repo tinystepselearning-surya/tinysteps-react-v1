@@ -218,3 +218,33 @@ The primary measurement set is:
 **query family · impressions · clicks · CTR · average position · observed SERP title · qualified organic leads**
 
 C4 is only frozen after evidence-backed snippet experiments have been evaluated; C4 r2 makes that process technically enforceable without prematurely changing the fresh C3 controls.
+
+
+## LG-04C — December 3, 2026: current evidence and review-only pricing candidate
+
+Reopened the supplied Search Console ZIPs, verified Chart.csv contains 92 daily rows from 31 August through 30 November 2026 inclusive, and read exact Pages.csv rows. Web export SHA-256 039f5a96a2e91d64604a64d2d65a9bbd2c7f52434578211f9231f182c5fe3bba; generative-AI export SHA-256 a76f1e84363135c1875ade651d88de8cc81761c6b5aa2b455546723dfbb3cf4c. Unfiltered property exports (not India-only or exact query-by-page). AI figures overlap web, never add them.
+
+| Commercial owner | Web clicks | Impressions | CTR | Avg position | Review decision |
+| --- | ---: | ---: | ---: | ---: | --- |
+| /pricing | 39 | 4896 | 0.80% | 2.31 | First CTR investigation, not proof of snippet failure |
+| /phonics | 320 | 12347 | 2.59% | 5.52 | Protect highest-click programme |
+| /best-online-phonics-classes-for-kids-in-india | 66 | 3030 | 2.18% | 9.22 | Observe comparison intent |
+| /online-english-classes-hyderabad | 80 | 3669 | 2.18% | 7.80 | Observe local intent |
+| /speaking | 164 | 5453 | 3.01% | 8.91 | Preserve Nov 1 approved experiment; mixed pre/post period |
+| /grammar | 20 | 1019 | 1.96% | 9.38 | Diagnose discovery and query mix |
+| /reading-classes-for-kids | 5 | 216 | 2.31% | 19.10 | Exposure first, not a CTR diagnosis |
+| /spoken-english-classes-for-kids-online | 15 | 933 | 1.61% | 8.29 | Observe LG-04A/B pathways |
+| /online-english-classes-for-kids | 98 | 2968 | 3.30% | 6.08 | Preserve broad owner |
+| /phonics-fees-india | 45 | 1960 | 2.30% | 5.74 | Preserve distinct price-intent owner |
+
+Page-level educational discovery screen (>=3000 impressions, average position 3–12, calculated CTR <1.5%): 23 rows, 177312 impressions, 1725 clicks, 0.973% CTR. Not a commercial buyer sample. At unchanged impressions, 1.5% arithmetic scenario ~2660 clicks (+935); not a forecast, experiment target or qualification claim. Main examples: SATPIN 511/36615; grammar tenses 241/16615; conjunctions 166/19424; verbs 57/9702; nouns 44/8830. Protect established SATPIN and other educational owners; investigate exact query intent before any snippet change. Do not apply bulk edits.
+
+Connected Windsor Search Console attempt for exact seven commercial URLs, India, page/query/country/clicks/impressions/position, Nov 3–30 failed because the free plan has two connected accounts and reads are paused. No rows obtained; no zero counts inferred. No connection changed or upgrade initiated. Earlier Oct evidence in issue #853 is not a substitute. Page and query marginal reports cannot be joined to recover the intersection.
+
+Confirmed candidate drift: historical September C4 Pricing proposal quoted ₹180–₹300 groups. Current advertised standard plan in src/config/pricing.ts is 1:4, ₹3000/12 classes, 50 minutes; standard 1:1 ₹400 per 35 minutes. Registry already uses the separately approved current pricing description (PR #826 per existing audit). Correct only the unpublished candidate:
+
+> Online English class fees for kids: 1:1 ₹400 per 35 minutes; groups of up to 4, ₹250 per child for 50 minutes. Compare programmes and class formats.
+
+Historical controls, original September text above, existing current registry metadata, all public page copy, pricing configuration, speaking experiment and C2 owners unchanged. Candidate remains CONTROL, deployEligible false in baseline; legacy C4 numeric readiness evaluator does not authorize publication. LG-04C explicitly requires exact page-query-country review before proposing any live metadata experiment, even for historic NO_CORE_SAMPLE paths. Two regression cases protect candidate facts and current/historical controls. Existing pilot workflow runs C4 and approved Speaking tests; no additional workflow. Exact CI and tests pending.
+
+First collect one exact Pricing URL + India + Web query export for 3–30 Nov and matched 6 Oct–2 Nov, plus matching page totals and mobile/desktop where available. Confirm actual deployment date of current pricing snippet, branded vs nonbranded query mix, rank, and observed search result before selecting any treatment. Preserve separate phonics-fees owner. Compare post-release 28-day matched periods only after actual approved release; track relevant clicks, rank and canonical leads separately. Use existing LG-01 preservation gate; rollback if material performance deterioration is confirmed. No metadata deployment, no new tracking, no fabricated leads. Proceed independently with LG-05 parent conversion while evidence is blocked.
