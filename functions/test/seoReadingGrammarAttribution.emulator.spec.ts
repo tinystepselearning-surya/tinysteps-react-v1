@@ -543,3 +543,12 @@ it('L3-06 does not renew original receipt eligibility merely because it was rece
   await expect(enrich(pair.duplicateId, '/grammar')).rejects.toMatchObject({code:'failed-precondition'});
   expect((await receipt.get()).data()?.attributionEnrichedAt).toBeFalsy();
 });
+
+it('L3-04 missing or invalid conversion and submitted path persist null, never undefined', async () => {
+  const id = db.collection('leads').doc().id;
+  const ref = await seedWebsiteEnquiry(id, 'Reading');
+  await enrichPublicLeadAttribution.run({data:{leadId:id, attribution:{landingPage:'/phonics',conversionPage:'/admin'}}} as never);
+  expect((await ref.get()).data()).toMatchObject({
+    conversionPage:null, acquisitionChannel:'unknown', attribution:{submittedFromUrl:null,conversionPage:null},
+  });
+});

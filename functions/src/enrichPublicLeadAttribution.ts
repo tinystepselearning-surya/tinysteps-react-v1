@@ -255,7 +255,7 @@ function sanitizeAttribution(raw: AttributionPayload | undefined) {
   const attribution = {
     landingPage,
     conversionPage,
-    submittedFromUrl: safeSubmittedPath(raw?.submittedFromUrl) === conversion ? conversion : null,
+    submittedFromUrl: conversion && safeSubmittedPath(raw?.submittedFromUrl) === conversion ? conversion : null,
     firstSeenAt: safeFirstSeen(raw?.firstSeenAt) || null,
     ...(expired ? { sourceEvidence: 'expired' } : pathUnavailable ? { sourceEvidence: 'path_unavailable' } : {}),
     referrer: referrer || null,
