@@ -25,17 +25,9 @@ const WHATSAPP_NUMBER = '919618398383';
 const PHONE_URL = 'tel:+919618398383';
 const SUN_ORANGE = '#ff6a00';
 const PREFILL_STORAGE_KEY = 'ts_public_assessment_prefill_v1';
-const PENDING_LEAD_ID_STORAGE_KEY = 'ts_public_assessment_pending_lead_id_v1';
+const RETRY_WINDOW_MS = 15 * 60 * 1000;
 const NAVY_TEXT = 'text-[#223557]';
 const NAVY_TEXT_STRONG = 'text-[#142449]';
-
-const readPendingLeadId = (): string | null => {
-  try {
-    return typeof window === 'undefined' ? null : window.sessionStorage.getItem(PENDING_LEAD_ID_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-};
 
 type AgeOption = '3' | '4' | '5' | '6' | '7' | '8' | '9' | '10' | '11' | '12' | '13+';
 
@@ -105,7 +97,16 @@ export default function PublicAssessmentForm({
   const hasTrackedFormViewRef = useRef(false);
   const analyticsPreference = useSyncExternalStore(subscribeAnalyticsPreference, getAnalyticsPreference, () => 'undecided' as const);
   const submitLockRef = useRef(false);
-  const pendingLeadIdRef = useRef<string | null>(readPendingLeadId());
+  // Retry only the same in-memory submission. Never reuse a persisted id
+  // from another form, reload, or changed child's details.
+  const pendingAttemptRef = useRef<{
+    id: string; fingerprint: string; startedAt: number;
+    attribution: ReturnType<typeof getPublicLeadAttribution>;
+  } | null>(null);
+
+  useEffect(() => {
+    try { window.sessionStorage.removeItem('ts_public_assessment_pending_lead_id_v1'); } catch { /* optional storage */ }
+  }, []);
 
   useEffect(() => {
     try {
@@ -303,7 +304,11 @@ export default function PublicAssessmentForm({
     // A phone callback does not require the parent to open or install WhatsApp.
     const whatsappWindow = submittedForm.contactPreference === 'phone' ? null : openWhatsappPopup();
 
-    const attribution = getPublicLeadAttribution();
+    const fingerprint = JSON.stringify({ form: submittedForm, source: source || 'public_assessment_form' });
+    const pending = pendingAttemptRef.current;
+    const retry = pending && pending.fingerprint === fingerprint && Date.now() - pending.startedAt < RETRY_WINDOW_MS
+      ? pending : null;
+    const attribution = retry?.attribution ?? getPublicLeadAttribution();
     const trackingPayload = {
       form_name: 'public_assessment_form',
       source_context: source || 'public_assessment_form',
@@ -334,63 +339,62 @@ export default function PublicAssessmentForm({
         attribution,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
-      const leadRef = pendingLeadIdRef.current
-        ? doc(db, 'leads', pendingLeadIdRef.current)
-        : doc(collection(db, 'leads'));
-      pendingLeadIdRef.current = leadRef.id;
-      try {
-        window.sessionStorage.setItem(PENDING_LEAD_ID_STORAGE_KEY, leadRef.id);
-      } catch {
-        // The in-memory id still makes same-page retries idempotent.
-      }
-      await setDoc(leadRef, {
-        ...payload,
-        createdAt: serverTimestamp(),
-        requestedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      const leadRef = retry ? doc(db, 'leads', retry.id) : doc(collection(db, 'leads'));
+      pendingAttemptRef.current = retry ?? {
+        id: leadRef.id, fingerprint, startedAt: Date.now(), attribution,
+      };
+      const enrichmentRequest = {
+        leadId: leadRef.id, attribution: buildLeadAttributionEnrichment(attribution),
+      };
+      const enrich = async () => {
+        const [{ httpsCallable }, { functions }] = await Promise.all([
+          import('firebase/functions'), import('../../lib/firebaseConfig'),
+        ]);
+        const call = httpsCallable<typeof enrichmentRequest, { ok: boolean }>(functions, 'enrichPublicLeadAttribution');
+        const response = await call(enrichmentRequest);
+        if (response.data?.ok !== true) throw new Error('Enquiry receipt not confirmed');
+      };
 
-      // Attribution enrichment is server-side so anonymous Firestore create rules remain strict.
-      // A failure here must never lose the lead or prevent the parent from reaching WhatsApp.
-      void (async () => {
+      // The create-only public rules are intentional. On retry, confirm the
+      // original receipt via the existing enrichment callable before another
+      // write (including a receipt already moved by deduplication). Only an
+      // explicit not-found permits retrying the create. No public lead reads.
+      let recovered = false;
+      if (retry) {
         try {
-          const [{ httpsCallable }, { functions }] = await Promise.all([
-            import('firebase/functions'),
-            import('../../lib/firebaseConfig'),
-          ]);
-          const enrichPublicLeadAttribution = httpsCallable<
-            { leadId: string; attribution: ReturnType<typeof buildLeadAttributionEnrichment> },
-            { ok: boolean; alreadyEnriched?: boolean; acquisitionChannel?: string }
-          >(functions, 'enrichPublicLeadAttribution');
-          const enrichmentRequest = {
-            leadId: leadRef.id,
-            attribution: buildLeadAttributionEnrichment(attribution),
-          };
+          await enrich();
+          recovered = true;
+        } catch (error) {
+          const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
+          if (code !== 'functions/not-found') throw error;
+        }
+      }
+      if (!recovered) {
+        await setDoc(leadRef, {
+          ...payload,
+          createdAt: serverTimestamp(),
+          requestedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        // Enrichment remains best effort for a confirmed successful create.
+        void (async () => {
           try {
-            await enrichPublicLeadAttribution(enrichmentRequest);
+            await enrich();
           } catch (error) {
-            // One bounded retry with the same saved lead and exact evidence.
-            // An unknown, validation, permission or expired request is not
-            // retried. The callable's per-inquiry receipt makes a lost response
-            // safe to retry; never repeat the lead save or conversion event.
-            const code = typeof error === 'object' && error !== null && 'code' in error
-              ? error.code : undefined;
+            const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
             if (code !== 'functions/unavailable' &&
                 code !== 'functions/deadline-exceeded' &&
-                code !== 'functions/aborted') throw error;
-            await enrichPublicLeadAttribution(enrichmentRequest);
+                code !== 'functions/aborted') {
+              console.warn('[PublicAssessmentForm] attribution enrichment failed', error);
+              return;
+            }
+            try { await enrich(); } catch (retryError) {
+              console.warn('[PublicAssessmentForm] attribution enrichment failed', retryError);
+            }
           }
-        } catch (attributionError) {
-          console.warn('[PublicAssessmentForm] attribution enrichment failed', attributionError);
-        }
-      })();
-
-      pendingLeadIdRef.current = null;
-      try {
-        window.sessionStorage.removeItem(PENDING_LEAD_ID_STORAGE_KEY);
-      } catch {
-        // Storage may be disabled; the in-memory id has already been cleared.
+        })();
       }
+      pendingAttemptRef.current = null;
 
       // Keep conversion events tied to a successfully saved public lead.
       if (mayMeasureSubmission()) trackGenerateLead({
