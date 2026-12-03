@@ -89,6 +89,11 @@ jobs:
               src/pages/admin/LeadAdminToolsMenu.tsx|\
               src/pages/admin/LeadSourceAnalysis.tsx|\
               docs/seo/lead-growth/LG03_AGGREGATE_BASELINE_EXPORT.md|\
+              docs/seo/lead-growth/CR01_VERSIONED_CANONICAL_CONFLICTS.md|\
+              functions/src/prospectiveAcquisitionMetrics.ts|\
+              functions/src/getProspectiveAcquisitionSummary.ts|\
+              functions/test/prospectiveAcquisitionMetrics.spec.ts|\
+              functions/test/getProspectiveAcquisitionSummary.spec.ts|\
               src/pages/admin/ProspectiveAcquisitionSummary.tsx|\
               src/lib/acquisitionReportingContract.ts|\
               src/tests/lib/acquisitionReportingContract.spec.ts|\

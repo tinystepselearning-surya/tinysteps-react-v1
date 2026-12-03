@@ -72,3 +72,10 @@ describe('LG-03 aggregate baseline export', () => {
     expect(buildProspectiveBaselineExport({ ...valid, channels: { google_organic: 11 } }, start, end, observed)).toBeNull();
   });
 });
+
+it('CR-01 preserves the explicit metric version in a validated private export', () => {
+  const versioned = {...valid, measurementVersion:'conflict_exclusion_v2'};
+  expect(reconcileProspectiveReport(versioned,start,end)?.summary.measurementVersion).toBe('conflict_exclusion_v2');
+  expect(buildProspectiveBaselineExport(versioned,start,end,'2026-11-29T12:00:00.000Z')?.measurementVersion).toBe('conflict_exclusion_v2');
+  expect(reconcileProspectiveReport({...valid, measurementVersion:'unknown'},start,end)).toBeNull();
+});
