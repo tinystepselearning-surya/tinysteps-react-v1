@@ -104,3 +104,12 @@ it('CR-01 excludes both competing canonical claims in v2, without changing legac
   expect(summarizeProspectiveLeadCandidates([...rows].reverse(), start, end, 'conflict_exclusion_v2')).toEqual(corrected);
   expect(summarizeProspectiveLeadCandidates(rows, start, end).newParentChildEnquiries).toBe(2);
 });
+
+it('L3-07 detects cross-period competing canonical claims when both are loaded, without counting the old record', () => {
+  const rows = [row('prior', hashA, '2026-10-20T05:00:00Z', {requestedAt:'2026-11-06T05:00:00Z'}),
+    row('current', hashA, '2026-11-07T05:00:00Z'), row('other', hashB, '2026-11-07T05:00:00Z')];
+  const result = summarizeProspectiveLeadCandidates(rows, start, end, 'conflict_exclusion_v2');
+  expect(result).toMatchObject({newParentChildEnquiries:1, unresolvedCandidateRecords:1, channels:{google_organic:1}});
+  expect(summarizeProspectiveLeadCandidates([...rows].reverse(), start, end, 'conflict_exclusion_v2')).toEqual(result);
+  expect(summarizeProspectiveLeadCandidates(rows, start, end).newParentChildEnquiries).toBe(2);
+});

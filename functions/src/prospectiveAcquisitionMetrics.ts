@@ -70,9 +70,8 @@ export function summarizeProspectiveLeadCandidates(
   const claims = new Map<string, number>();
   if (version === 'conflict_exclusion_v2') {
     for (const [id, row] of byId) {
-      const firstAt = originalReceiptMillis(row);
       const identity = typeof row.dedupeIdentityKey === 'string' ? row.dedupeIdentityKey : '';
-      if (row.source === 'website' && firstAt >= startInclusiveMs && firstAt < endExclusiveMs &&
+      if (row.source === 'website' &&
           /^[a-f0-9]{64}$/.test(identity) && row.dedupeCanonicalLeadId === id) {
         claims.set(identity, (claims.get(identity) || 0) + 1);
       }

@@ -88,7 +88,7 @@ export default function ProspectiveAcquisitionSummary({
     <Card className="p-4 md:p-5" aria-label="New child-specific enquiries">
       <h3 className="text-base font-semibold text-slate-950">New parent–child enquiries</h3>
       <p className="mt-1 text-xs text-muted-foreground">
-        Current snapshot, conflict-exclusion v2 · from 1 November 2026 · Asia/Kolkata. Not comparable to legacy v1 exports.
+        Bounded current snapshot, conflict-exclusion v2 · from 1 November 2026 · Asia/Kolkata. Not comparable to legacy v1 exports.
       </p>
       {beforeCutover ? (
         <p className="mt-3 text-sm text-slate-600">
@@ -151,6 +151,7 @@ export default function ProspectiveAcquisitionSummary({
       )}
       <p className="mt-3 text-[11px] leading-5 text-muted-foreground">
         Unresolved records may still be processing or have an identity conflict; they are not included in the new-enquiry total. A newly received enquiry may appear after Firebase canonicalization completes.
+        Conflict checks cover only the existing loaded timestamp-query results, including earlier claims if loaded. Database-wide uniqueness and full cohort maturity are not established.
         Repeat submission totals need dated inquiry history and are not inferred from lifetime counts.
         The existing lead-reporting cards below remain operational document counts. Google Analytics activity is diagnostic and does not establish these canonical enquiry counts. Social source alone does not establish paid acquisition.
       </p>
