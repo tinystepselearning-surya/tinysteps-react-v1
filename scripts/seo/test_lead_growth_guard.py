@@ -221,7 +221,19 @@ class GrowthReviewTest(unittest.TestCase):
                   'previous': {'unresolvedCandidateRecords': 0},
                   'current': {'unresolvedCandidateRecords': 0},
                   'observationLagHours': {'previous': 24, 'current': 24.5}, 'measurementPolicyComparable': True}
+        self.assertTrue(build_growth_review(search, stable)['expansion_review_required']) # sparse/missing commercial evidence
+        fixture(self.a, START, clicks=30, impressions=500)
+        fixture(self.b, NEXT, clicks=30, impressions=500)
+        before, after = read_export(self.a, 'web'), read_export(self.b, 'web')
+        for export in (before, after):
+            url = ORIGIN + '/online-english-classes-hyderabad'
+            export['pages'][url] = (30, 500)
+            export['page_positions'][url] = '8.2'
+        search = commercial_opportunities(before, after, START, NEXT, kind='web', property_scope='domain-property')
         self.assertFalse(build_growth_review(search, stable)['expansion_review_required'])
+        stable['observationLagHours'] = {'previous': 1, 'current': 1.5}
+        self.assertTrue(build_growth_review(search, stable)['expansion_review_required'])
+        stable['observationLagHours'] = {'previous': 24, 'current': 24.5}
         stable['observationLagHours']['current'] = 25.01
         self.assertTrue(build_growth_review(search, stable)['expansion_review_required'])
         stable['observationLagHours']['current'] = 24.5

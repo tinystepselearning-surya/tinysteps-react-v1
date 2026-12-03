@@ -50,7 +50,7 @@ export function buildLeadGrowthBaseline(input, { start, end, observedAt }) {
 
 // Compare adjacent closed equal-length cohorts using the same existing metric.
 // Each input is revalidated; a missing channel in a reconciled aggregate is zero.
-export function compareLeadGrowthBaselines(previousInput, previousOptions, currentInput, currentOptions, { sourcePolicyCutover } = {}) {
+export function compareLeadGrowthBaselines(previousInput, previousOptions, currentInput, currentOptions, { sourcePolicyCutover, sourcePolicyCutovers } = {}) {
   const previous = buildLeadGrowthBaseline(previousInput, previousOptions);
   const current = buildLeadGrowthBaseline(currentInput, currentOptions);
   if (previous.measurementVersion !== current.measurementVersion) throw new Error('Measurement versions differ');
@@ -59,18 +59,18 @@ export function compareLeadGrowthBaselines(previousInput, previousOptions, curre
       Date.parse(current.observationTimeAttested) < Date.parse(previous.observationTimeAttested)) {
     throw new Error('Comparison requires adjacent equal-length cohorts and ordered observations');
   }
-  let measurementPolicyComparable = false;
-  if (sourcePolicyCutover !== undefined) {
-    const cutover = Date.parse(sourcePolicyCutover);
-    if (!Number.isFinite(cutover) || new Date(cutover).toISOString() !== sourcePolicyCutover || cutover > Date.now()) {
-      throw new Error('Invalid attested policy cutover');
-    }
-    // Compare only two observations completed before the actual change,
-    // or cohorts both beginning after it. An overlapping period is mixed.
-    measurementPolicyComparable =
-      Date.parse(current.observationTimeAttested) < cutover ||
-      Date.parse(previous.startDateKey + 'T00:00:00+05:30') >= cutover;
-  }
+  const boundaries = sourcePolicyCutovers ?? (sourcePolicyCutover === undefined ? [] : [sourcePolicyCutover]);
+  if (!Array.isArray(boundaries) || boundaries.length > 32 ||
+      (sourcePolicyCutovers !== undefined && sourcePolicyCutover !== undefined)) throw new Error('Invalid policy boundaries');
+  const times = boundaries.map(value => {
+    const ms = typeof value === 'string' ? Date.parse(value) : NaN;
+    if (!Number.isFinite(ms) || new Date(ms).toISOString() !== value || ms > Date.now()) throw new Error('Invalid attested policy cutover');
+    return ms;
+  });
+  if (new Set(times).size !== times.length) throw new Error('Duplicate policy boundary');
+  const measurementPolicyComparable = times.length > 0 && times.every(cutover =>
+    Date.parse(current.observationTimeAttested) < cutover ||
+    Date.parse(previous.startDateKey + 'T00:00:00+05:30') >= cutover);
   const change = (before, after) => ({
     previous: before, current: after, difference: after - before,
     relativeChange: before > 0 ? (after - before) / before : null,
@@ -82,7 +82,8 @@ export function compareLeadGrowthBaselines(previousInput, previousOptions, curre
     Date.parse(baseline.endDateKey + 'T00:00:00+05:30') - 86400000) / 3600000;
   return {
     basis: current.basis, measurementVersion: current.measurementVersion,
-    measurementPolicyComparable, sourcePolicyCutoverAttested: sourcePolicyCutover ?? null,
+    measurementPolicyComparable, sourcePolicyCutoverAttested: boundaries.length === 1 ? boundaries[0] : null,
+    sourcePolicyCutoversAttested: [...boundaries].sort(),
     timezone: current.timezone, calendarDaysPerPeriod: current.calendarDays,
     previous, current,
     newWebsiteEnquiriesChange: change(previous.newWebsiteEnquiries, current.newWebsiteEnquiries),
@@ -111,7 +112,7 @@ function readAggregate(inputPath) {
 function main() {
   const { values } = parseArgs({ options: {
     input: { type: 'string' }, start: { type: 'string' }, end: { type: 'string' },
-    'observed-at': { type: 'string' }, 'compare-to': { type: 'string' }, 'source-policy-cutover': { type: 'string' },
+    'observed-at': { type: 'string' }, 'compare-to': { type: 'string' }, 'source-policy-cutover': { type: 'string', multiple: true },
   }, strict: true, allowPositionals: false });
   if (!values.input || !values.start || !values.end || !values['observed-at']) {
     throw new Error('Provide --input, --start, --end and --observed-at');
@@ -124,7 +125,7 @@ function main() {
     const previous = readAggregate(values['compare-to']);
     report = compareLeadGrowthBaselines(previous, {
       start: previous?.startDateKey, end: previous?.endDateKey, observedAt: previous?.observedAt,
-    }, input, options, { sourcePolicyCutover: values['source-policy-cutover'] });
+    }, input, options, { sourcePolicyCutovers: values['source-policy-cutover'] });
   } else {
     report = buildLeadGrowthBaseline(input, options);
   }

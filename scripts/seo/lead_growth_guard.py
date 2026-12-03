@@ -217,7 +217,7 @@ def commercial_opportunities(baseline, candidate, baseline_start, candidate_star
             ]}
 
 
-def acquisition_comparison(previous_path, current_path, source_policy_cutover=None):
+def acquisition_comparison(previous_path, current_path, source_policy_cutovers=None):
     """Run the existing Node aggregate validator on the two operator-attested exports."""
     try:
         path = Path(current_path)
@@ -233,8 +233,8 @@ def acquisition_comparison(previous_path, current_path, source_policy_cutover=No
         command = ['node', '--experimental-strip-types', str(script),
                    '--input', str(path.resolve()), '--start', options[0], '--end', options[1],
                    '--observed-at', options[2], '--compare-to', str(Path(previous_path).resolve())]
-        if source_policy_cutover is not None:
-            command += ['--source-policy-cutover', source_policy_cutover]
+        for cutover in source_policy_cutovers or []:
+            command += ['--source-policy-cutover', cutover]
         result = subprocess.run(
             command,
             capture_output=True, text=True, timeout=30, check=True,
@@ -271,9 +271,12 @@ def build_growth_review(search, acquisition=None):
     if commercial_declines:
         add('REVIEW_COMMERCIAL_DECLINES', 'Inspect owner-specific query, device and country evidence.', commercial_declines)
     acquisition_decline = acquisition is not None and acquisition['newWebsiteEnquiriesChange']['difference'] < 0
+    # Candidate minimum observation lag, not proof of cohort maturity.
+    minimum_lag_hours = 24
     acquisition_uncertain = acquisition is None or bool(
         acquisition['previous']['unresolvedCandidateRecords'] or
         acquisition['current']['unresolvedCandidateRecords'] or
+        min(acquisition['observationLagHours'].values()) < minimum_lag_hours or
         abs(acquisition['observationLagHours']['previous'] - acquisition['observationLagHours']['current']) > 1 or
         not acquisition.get('measurementPolicyComparable', False))
     if acquisition is None:
@@ -282,7 +285,7 @@ def build_growth_review(search, acquisition=None):
         if acquisition_decline:
             add('REVIEW_ENQUIRY_DECLINE', 'Check attribution, seasonality and enquiry journey; no cause inferred.')
         if acquisition_uncertain:
-            add('REVIEW_ACQUISITION_COMPARABILITY', 'Unresolved records, observation lags more than one hour apart, or an unknown/mixed measurement policy require review.')
+            add('REVIEW_ACQUISITION_COMPARABILITY', 'Unresolved records, either observation lag below the candidate 24-hour minimum, lags more than one hour apart, or unknown/mixed policy require review.')
     ctr = [row['path'] for row in search['commercial_pages'] if any(flag in row['signals'] for flag in ('CTR_REVIEW', 'OWN_CTR_DECLINE_REVIEW'))]
     striking = [row['path'] for row in search['commercial_pages'] if any(flag in row['signals'] for flag in ('STRIKING_DISTANCE_PAGE_REVIEW', 'DISCOVERY_REVIEW'))]
     if ctr:
@@ -304,7 +307,7 @@ def build_growth_review(search, acquisition=None):
         'expansion_review_required': bool(declining or unobserved or commercial_declines or
                                           guard['chart']['status'] == 'REVIEW_REQUIRED' or
                                           not guard['page_windows_exact'] or acquisition_decline or
-                                          acquisition_uncertain),
+                                          acquisition_uncertain or incomplete),
         'release_approval': False,
         'limitations': [
             'Search and acquisition have independent scopes, dates and timezones; no cross-source conversion rate is calculated.',
@@ -327,7 +330,7 @@ def main():
     p.add_argument('--growth-review', action='store_true')
     p.add_argument('--acquisition-previous')
     p.add_argument('--acquisition-current')
-    p.add_argument('--source-policy-cutover', help='Actual operator-attested UTC policy change instant')
+    p.add_argument('--source-policy-cutover', action='append', help='Actual operator-attested UTC policy changes; repeat for every material boundary')
     args = p.parse_args()
     if bool(args.acquisition_previous) != bool(args.acquisition_current) or (
             args.acquisition_previous and not args.growth_review):

@@ -113,3 +113,14 @@ test('CR-03 rejects mixed metric versions and withholds source changes across un
   assert.equal(mixed.recordedSourceGroupChanges, null);
   assert.equal(mixed.measurementPolicyComparable, false);
 });
+
+test('L3-08 every attested material transition must be non-crossing', () => {
+  const same = compareLeadGrowthBaselines(earlier, earlierOptions, later, laterOptions,
+    {sourcePolicyCutovers:['2026-10-31T00:00:00.000Z','2026-11-20T00:00:00.000Z']});
+  assert.equal(same.measurementPolicyComparable,true);
+  const mixed = compareLeadGrowthBaselines(earlier, earlierOptions, later, laterOptions,
+    {sourcePolicyCutovers:['2026-10-31T00:00:00.000Z','2026-11-10T00:00:00.000Z','2026-11-20T00:00:00.000Z']});
+  assert.equal(mixed.recordedSourceGroupChanges,null);
+  assert.throws(() => compareLeadGrowthBaselines(earlier, earlierOptions, later, laterOptions,
+    {sourcePolicyCutovers:['2026-11-20T00:00:00.000Z','2026-11-20T00:00:00.000Z']}));
+});
