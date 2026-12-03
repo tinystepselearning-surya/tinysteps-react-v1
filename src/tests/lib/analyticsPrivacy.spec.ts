@@ -192,13 +192,15 @@ describe('web analytics privacy', () => {
     trackEvent('generate_lead', { value: 1 });
     expect(gtag).not.toHaveBeenCalled();
   });
-  it('starts immediately without a stored choice using standard Consent Mode, never an implicit grant', async () => {
+  it('starts immediately without imposing an analytics-storage default or manufacturing a grant', async () => {
     window.localStorage.removeItem('ts.analytics.preference.v1');
     const { trackPageView } = await import('../../lib/analytics');
     trackPageView('/pricing');
     expect(gtag).toHaveBeenCalledWith('consent', 'default', {
-      analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
+      ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
     });
+    expect(gtag.mock.calls.filter(([command]) => command === 'consent').every(([, , signals]) =>
+      !Object.prototype.hasOwnProperty.call(signals, 'analytics_storage'))).toBe(true);
     expect(gtag.mock.calls.filter(([command, type]) => command === 'consent' && type === 'default')).toHaveLength(1);
     expect(gtag.mock.calls.some(([command, type]) => command === 'consent' && type === 'update')).toBe(false);
     expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(1);
