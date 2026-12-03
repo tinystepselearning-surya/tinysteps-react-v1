@@ -221,9 +221,8 @@ describe('web analytics privacy', () => {
   it('honours Global Privacy Control even when a stored grant exists', async () => {
     Object.defineProperty(navigator, 'globalPrivacyControl', { value: true, configurable: true });
     try {
-      const { trackPageView, setAnalyticsPreference } = await import('../../lib/analytics');
+      const { trackPageView } = await import('../../lib/analytics');
       trackPageView('/pricing');
-      expect(setAnalyticsPreference('granted')).toBe(false);
       expect(gtag).not.toHaveBeenCalled();
       expect(document.getElementById('ga4-script')).toBeNull();
     } finally {
@@ -231,10 +230,11 @@ describe('web analytics privacy', () => {
     }
   });
 
-  it('stops collection on withdrawal and preserves the explicit choice', async () => {
-    const { setAnalyticsPreference, trackPageView, trackEvent } = await import('../../lib/analytics');
+  it('stops collection on a legacy opt-out from another tab and never changes it', async () => {
+    const { trackPageView, trackEvent } = await import('../../lib/analytics');
     trackPageView('/pricing');
-    expect(setAnalyticsPreference('denied')).toBe(true);
+    window.localStorage.setItem('ts.analytics.preference.v1', 'denied');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'ts.analytics.preference.v1', newValue: 'denied', storageArea: window.localStorage }));
     trackEvent('generate_lead', { value: 1 });
     expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(1);
     expect(window.localStorage.getItem('ts.analytics.preference.v1')).toBe('denied');
@@ -261,16 +261,17 @@ describe('web analytics privacy', () => {
     expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(2);
   });
 
-  it('discards owned pre-load events and config on withdrawal without replay', async () => {
+  it('discards owned pre-load events and config on a legacy opt-out without replay', async () => {
     vi.stubGlobal('gtag', undefined);
-    const { trackPageView, setAnalyticsPreference } = await import('../../lib/analytics');
+    const { trackPageView } = await import('../../lib/analytics');
     trackPageView('/pricing');
     const layer = (window as unknown as { dataLayer: IArguments[] }).dataLayer;
     expect(layer.some(command => command[0] === 'event')).toBe(true);
-    expect(setAnalyticsPreference('denied')).toBe(true);
+    window.localStorage.setItem('ts.analytics.preference.v1', 'denied');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'ts.analytics.preference.v1', newValue: 'denied', storageArea: window.localStorage }));
     expect(layer.some(command => command[0] === 'event' || command[0] === 'config')).toBe(false);
-    expect(setAnalyticsPreference('granted')).toBe(true);
-    expect(layer.filter(command => command[0] === 'event')).toHaveLength(1);
+    trackPageView('/pricing');
+    expect(layer.filter(command => command[0] === 'event')).toHaveLength(0);
   });
   it('keeps registered route dimensions canonical and a reviewed programme selection', async () => {
     const { trackEvent } = await import('../../lib/analytics');
@@ -315,22 +316,20 @@ describe('web analytics privacy', () => {
     expect(safeAnalyticsParameters({ category: 'phonics', item_id: 'private-id', page_title: 'Private title' }, 'class_sample_open')).toEqual({ category: 'phonics' });
     expect(safeAnalyticsParameters({ category: 'Synthetic Private Name' }, 'class_sample_open')).toEqual({});
   });
-  it('does not replay async outcomes from before consent or across a withdrawal/regrant', async () => {
-    const { captureAnalyticsInteraction, setAnalyticsPreference, syncAnalyticsRoute } = await import('../../lib/analytics');
-    setAnalyticsPreference('denied');
-    const denied = captureAnalyticsInteraction();
-    setAnalyticsPreference('granted');
-    expect(denied()).toBe(false);
-    const allowed = captureAnalyticsInteraction();
-    expect(allowed()).toBe(true);
-    setAnalyticsPreference('denied');
-    setAnalyticsPreference('granted');
-    expect(allowed()).toBe(false);
+  it('does not replay async outcomes across route exits or a legacy withdrawal', async () => {
+    const { captureAnalyticsInteraction, syncAnalyticsRoute } = await import('../../lib/analytics');
     syncAnalyticsRoute('/pricing');
     const beforeExit = captureAnalyticsInteraction();
+    expect(beforeExit()).toBe(true);
     syncAnalyticsRoute('/parent/profile');
     syncAnalyticsRoute('/pricing');
     expect(beforeExit()).toBe(false);
+    const allowed = captureAnalyticsInteraction();
+    expect(allowed()).toBe(true);
+    window.localStorage.setItem('ts.analytics.preference.v1', 'denied');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'ts.analytics.preference.v1', newValue: 'denied', storageArea: window.localStorage }));
+    expect(allowed()).toBe(false);
+    expect(captureAnalyticsInteraction()()).toBe(false);
   });
   it('normalizes AI aliases, strips arbitrary referrers, and prevents caller-supplied acquisition overrides', async () => {
     vi.stubGlobal('location', new URL('https://tinystepslearning.com/pricing?utm_source=chatgpt.com&token=fixture'));
@@ -362,11 +361,19 @@ describe('web analytics privacy', () => {
     expect((window as unknown as Record<string, unknown>)['ga-disable-G-5RMQVF1HGD']).toBe(true);
   });
 
-  it('does not grant collection if the browser cannot persist permission', async () => {
-    window.localStorage.removeItem('ts.analytics.preference.v1');
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
-    const { setAnalyticsPreference, getAnalyticsPreference, trackEvent } = await import('../../lib/analytics');
-    expect(setAnalyticsPreference('granted')).toBe(false);
+  it('does not write a new preference or synthesise consent from a historical grant', async () => {
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    const { getAnalyticsPreference, trackEvent } = await import('../../lib/analytics');
+    expect(getAnalyticsPreference()).toBe('automatic');
+    trackEvent('generate_lead');
+    expect(write).not.toHaveBeenCalled();
+    expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(1);
+    expect(gtag.mock.calls.filter(([command]) => command === 'consent').every(([, , signals]) =>
+      !Object.prototype.hasOwnProperty.call(signals, 'analytics_storage'))).toBe(true);
+  });
+  it('fails closed if the browser cannot read a historical refusal', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
+    const { getAnalyticsPreference, trackEvent } = await import('../../lib/analytics');
     expect(getAnalyticsPreference()).toBe('undecided');
     trackEvent('generate_lead');
     expect(gtag.mock.calls.filter(([command]) => command === 'event')).toHaveLength(0);

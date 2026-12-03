@@ -51,8 +51,8 @@ try {
   const events = async () => (await commands()).filter(command => command[0] === 'event');
   const disabled = () => page.evaluate(id => window['ga-disable-' + id] === true, tagId);
   const section = page.getByRole('region', { name: 'Optional analytics preferences' });
-  const allow = section.getByRole('button', { name: 'Allow analytics' });
-  const decline = section.getByRole('button', { name: 'Decline analytics' });
+  const allow = page.getByRole('button', { name: 'Allow analytics', exact: true });
+  const decline = page.getByRole('button', { name: 'Decline analytics', exact: true });
 
   await page.goto(origin + '/pricing?utm_source=chatgpt.com&token=synthetic-secret', { waitUntil: 'domcontentloaded' });
   await expect.poll(() => requests.filter(r => r.kind === 'tag').length, { timeout: 30000 }).toBe(1);
@@ -74,27 +74,36 @@ try {
     window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
   }, pathname);
   await navigate('/privacy-policy');
-  await expect(section).toBeVisible({ timeout: 30000 });
-  await decline.click();
-  await expect.poll(disabled).toBe(true);
-  await expect(section.getByRole('status')).toContainText('Analytics declined');
-  const withdrawn = (await events()).length;
-  await navigate('/pricing');
+  await expect.poll(async () => (await events()).filter(c => c[1] === 'page_view').length).toBe(2);
   await expect(section).toHaveCount(0);
-  assert.equal((await events()).length, withdrawn);
-  await navigate('/privacy-policy');
-  await expect(section).toBeVisible();
-  await allow.click();
-  await expect.poll(disabled).toBe(false);
+  await expect(allow).toHaveCount(0);
+  await expect(decline).toHaveCount(0);
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), preferenceKey), null);
+
   await navigate('/free-letter-tracing-game-for-kids');
   await expect.poll(disabled, { timeout: 15000 }).toBe(true);
-  await expect(section).toHaveCount(0);
   const playCount = (await events()).length;
   await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
   assert.equal((await events()).length, playCount);
+  await navigate('/pricing');
+  await expect.poll(disabled).toBe(false);
+  await expect.poll(async () => (await events()).filter(c => c[1] === 'page_view').length).toBe(3);
+
+  // Simulate an older open tab recording a refusal, not a new UI.
+  await page.evaluate(key => {
+    localStorage.setItem(key, 'denied');
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: 'denied', storageArea: localStorage }));
+  }, preferenceKey);
+  await expect.poll(disabled).toBe(true);
+  const withdrawn = (await events()).length;
+  await navigate('/privacy-policy');
+  await expect(section).toHaveCount(0);
+  await expect(allow).toHaveCount(0);
+  await expect(decline).toHaveCount(0);
+  assert.equal((await events()).length, withdrawn);
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), preferenceKey), 'denied');
   await page.goto(origin + '/login?token=synthetic-private-token', { waitUntil: 'domcontentloaded' });
   await expect.poll(() => page.evaluate(() => document.readyState)).toMatch(/interactive|complete/);
-  assert.equal(await page.evaluate(key => localStorage.getItem(key), preferenceKey), 'granted');
   assert.equal((await events()).length, 0);
   assert.deepEqual(requests, [{ kind: 'tag', id: tagId }]);
   console.log('C08 isolated production-build browser acceptance passed (mock tag, no live transport).');

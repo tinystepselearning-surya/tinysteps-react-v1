@@ -1,90 +1,30 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
-  ANALYTICS_PREFERENCE_KEY,
-  analyticsConsentSignals,
-  analyticsInitialConsentSignals,
-  decodeAnalyticsPreference,
-  isAnalyticsPermitted,
-  persistAnalyticsChoice,
-  readAnalyticsPreference,
-  readAnalyticsMeasurementPreference,
-  isAnalyticsMeasurementEligible,
+  ANALYTICS_PREFERENCE_KEY, analyticsAdvertisingDefaults, analyticsOptOutSignals,
+  readAnalyticsMeasurementPreference, isAnalyticsMeasurementEligible,
 } from '../../lib/analyticsConsent';
 
-function memoryStorage() {
-  const records = new Map<string, string>();
-  return {
-    getItem: (key: string) => records.get(key) ?? null,
-    setItem: (key: string, value: string) => { records.set(key, value); },
-    records,
-  };
-}
-
-describe('analytics preference policy', () => {
-  it('defaults to no permission with missing, invalid or unavailable storage', () => {
-    for (const value of [null, undefined, '', 'true', 'GRANTED', '{}', 1, true]) {
-      expect(decodeAnalyticsPreference(value)).toBe('undecided');
+describe('read-only analytics compatibility', () => {
+  it('does not require a historical affirmative choice for automatic measurement', () => {
+    for (const value of [null, 'granted']) {
+      const storage = { getItem: (key: string) => key === ANALYTICS_PREFERENCE_KEY ? value : null };
+      expect(readAnalyticsMeasurementPreference(storage)).toBe('automatic');
+      expect(isAnalyticsMeasurementEligible(readAnalyticsMeasurementPreference(storage))).toBe(true);
     }
-    expect(readAnalyticsPreference()).toBe('undecided');
-    expect(readAnalyticsPreference({ getItem: () => { throw new Error('blocked'); } })).toBe('undecided');
-    expect(isAnalyticsPermitted('undecided')).toBe(false);
-    expect(isAnalyticsPermitted('denied')).toBe(false);
   });
-
-  it('distinguishes automatic measurement from explicit permission and honours refusals', () => {
-    const storage = memoryStorage();
-    expect(readAnalyticsMeasurementPreference(storage)).toBe('automatic');
-    expect(isAnalyticsMeasurementEligible('automatic')).toBe(true);
-    expect(readAnalyticsPreference(storage)).toBe('undecided');
-    expect(readAnalyticsMeasurementPreference(storage, true)).toBe('denied');
+  it('honours existing refusals and GPC, and fails closed if legacy refusal status cannot be read', () => {
+    expect(readAnalyticsMeasurementPreference({ getItem: () => 'denied' })).toBe('denied');
+    expect(readAnalyticsMeasurementPreference({ getItem: () => 'granted' }, true)).toBe('denied');
+    expect(readAnalyticsMeasurementPreference({ getItem: () => null }, true)).toBe('denied');
     expect(readAnalyticsMeasurementPreference(null)).toBe('undecided');
     expect(readAnalyticsMeasurementPreference({ getItem: () => { throw new Error('blocked'); } })).toBe('undecided');
-    persistAnalyticsChoice(storage, 'denied');
-    expect(readAnalyticsMeasurementPreference(storage)).toBe('denied');
+    for (const value of ['', 'invalid', '{}']) expect(readAnalyticsMeasurementPreference({ getItem: () => value })).toBe('undecided');
     expect(isAnalyticsMeasurementEligible('denied')).toBe(false);
-    persistAnalyticsChoice(storage, 'granted');
-    expect(readAnalyticsMeasurementPreference(storage, true)).toBe('denied');
+    expect(isAnalyticsMeasurementEligible('undecided')).toBe(false);
   });
-
-  it('persists only the explicit non-identifying choice and supports withdrawal', () => {
-    const storage = memoryStorage();
-    expect(readAnalyticsPreference(storage)).toBe('undecided');
-    expect(persistAnalyticsChoice(storage, 'granted')).toBe(true);
-    expect(readAnalyticsPreference(storage)).toBe('granted');
-    expect(isAnalyticsPermitted(readAnalyticsPreference(storage))).toBe(true);
-    expect(persistAnalyticsChoice(storage, 'denied')).toBe(true);
-    expect(readAnalyticsPreference(storage)).toBe('denied');
-    expect(isAnalyticsPermitted(readAnalyticsPreference(storage))).toBe(false);
-    expect([...storage.records.entries()]).toEqual([[ANALYTICS_PREFERENCE_KEY, 'denied']]);
-  });
-
-  it('reports persistence failure without silently granting a future session', () => {
-    const storage = { getItem: () => null, setItem: vi.fn() };
-    expect(persistAnalyticsChoice(storage, 'granted')).toBe(false);
-    expect(readAnalyticsPreference(storage)).toBe('undecided');
-    expect(persistAnalyticsChoice(null, 'denied')).toBe(false);
-    expect(persistAnalyticsChoice({
-      getItem: () => null, setItem: () => { throw new Error('blocked'); },
-    }, 'granted')).toBe(false);
-  });
-
-  it('delegates automatic analytics consent to the configured native policy without a synthetic grant or global denial', () => {
-    const signals = analyticsInitialConsentSignals('automatic');
-    expect(signals).toEqual({ ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
-    expect(signals).not.toHaveProperty('analytics_storage');
-    for (const choice of ['granted', 'denied', 'undecided'] as const) {
-      expect(analyticsInitialConsentSignals(choice)).toEqual(analyticsConsentSignals('denied'));
-    }
-  });
-
-  it('never enables advertising signals even with analytics permission', () => {
-    for (const preference of ['undecided', 'denied', 'granted'] as const) {
-      expect(analyticsConsentSignals(preference)).toEqual({
-        analytics_storage: preference === 'granted' ? 'granted' : 'denied',
-        ad_storage: 'denied',
-        ad_user_data: 'denied',
-        ad_personalization: 'denied',
-      });
-    }
+  it('never overrides automatic analytics storage or enables advertising', () => {
+    expect(analyticsAdvertisingDefaults).toEqual({ ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
+    expect(analyticsAdvertisingDefaults).not.toHaveProperty('analytics_storage');
+    expect(analyticsOptOutSignals).toEqual({ ...analyticsAdvertisingDefaults, analytics_storage: 'denied' });
   });
 });
