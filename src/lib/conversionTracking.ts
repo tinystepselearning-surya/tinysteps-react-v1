@@ -148,13 +148,6 @@ function resolveProgram(program: FunnelProgram | undefined, pagePath: string): F
   return inferProgramFromPath(pagePath);
 }
 
-function sanitizeField(value: string | null | undefined, maxLength = 160): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const normalized = value.trim();
-  if (!normalized) return undefined;
-  return normalized.slice(0, maxLength);
-}
-
 function safeParseUrl(rawUrl: string): URL | null {
   try {
     return new URL(rawUrl);

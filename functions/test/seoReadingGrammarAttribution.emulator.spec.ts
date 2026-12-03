@@ -1,5 +1,9 @@
 // Isolated emulator integration: never connect to a live Firebase project.
 import * as admin from 'firebase-admin';
+import { readFileSync } from 'node:fs';
+import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
+import { collection, doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
+import { buildPublicLeadPayload } from '../../src/lib/publicLeadForm';
 import { afterEach, describe, expect, it } from 'vitest';
 import { enrichPublicLeadAttribution } from '../src/enrichPublicLeadAttribution';
 import { buildWebsiteLeadIdentityKey, onWebsiteLeadIdentityWrite } from '../src/websiteLeadDeduplication';
@@ -551,4 +555,34 @@ it('L3-04 missing or invalid conversion and submitted path persist null, never u
   expect((await ref.get()).data()).toMatchObject({
     conversionPage:null, acquisitionChannel:'unknown', attribution:{submittedFromUrl:null,conversionPage:null},
   });
+});
+
+it('L3-01 recovers a committed anonymous create using the existing callable and real rules, without a duplicate write', async () => {
+  const [host, port] = process.env.FIRESTORE_EMULATOR_HOST!.split(':');
+  const env = await initializeTestEnvironment({
+    projectId: project,
+    firestore:{host,port:Number(port),rules:readFileSync(new URL('../../firestore.rules',import.meta.url),'utf8')},
+  });
+  try {
+    const client = env.unauthenticatedContext().firestore();
+    const ref = doc(collection(client,'leads'));
+    leadIds.add(ref.id);
+    const payload = buildPublicLeadPayload({
+      parentName:'Synthetic Parent',childName:'Synthetic Child',whatsapp:'0000000000',
+      childAge:'7',mainConcern:'Blending sounds to read words',classFormatPreference:'one_to_one',
+      contactPreference:'phone',urgency:'',
+    },{source:'public_assessment_form',attribution:{sourcePath:'/book-demo'}});
+    const data = {...payload,createdAt:serverTimestamp(),requestedAt:serverTimestamp(),updatedAt:serverTimestamp()};
+    await assertSucceeds(setDoc(ref,data));
+    // Simulate a lost response AFTER the actual commit, not a failed create.
+    await assertFails(setDoc(ref,data));
+    await assertFails(getDoc(ref));
+    const first = await enrich(ref.id,'/phonics');
+    const replay = await enrich(ref.id,'/grammar');
+    expect(first).toMatchObject({ok:true,alreadyEnriched:false});
+    expect(replay).toMatchObject({ok:true,alreadyEnriched:true});
+    const saved = db.collection('leads').doc(ref.id);
+    expect((await saved.get()).data()?.landingPage).toBe('/phonics');
+    expect((await saved.collection('inquiries').get()).size).toBe(1);
+  } finally { await env.cleanup(); }
 });
