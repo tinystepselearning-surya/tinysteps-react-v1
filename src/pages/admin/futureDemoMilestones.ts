@@ -99,13 +99,14 @@ export function buildFutureDemoMilestones(
     byLead.set(explicitLeadId, linked);
   }
 
-  // Consider only eligible prospective canonical claims. Two distinct
-  // documents claiming one identity are ambiguous, not first-row-wins.
-  const eligible = leads.filter(lead => lead.source === 'website' && lead.archived !== true && lead.id &&
+  // Inspect all loaded active website claims, including prior cohorts.
+  // Only prospective eligible rows enter the milestone denominator.
+  const loaded = leads.filter(lead => lead.source === 'website' && lead.archived !== true && lead.id);
+  const eligible = loaded.filter(lead =>
     Number.isFinite(firstObservedAtMs(lead)) && firstObservedAtMs(lead) >= cutoverMs && firstObservedAtMs(lead) <= nowMs);
   const identityClaims = new Map<string, Set<string>>();
   const demoClaims = new Map<string, Set<string>>();
-  for (const lead of eligible) {
+  for (const lead of loaded) {
     const identity = String(lead.dedupeIdentityKey || '');
     if (/^[a-f0-9]{64}$/.test(identity) && lead.dedupeCanonicalLeadId === lead.id) {
       const claims = identityClaims.get(identity) || new Set<string>();
@@ -118,10 +119,11 @@ export function buildFutureDemoMilestones(
       demoClaims.set(lead.demoSessionId, claims);
     }
   }
+  const eligibleDemoIds = new Set(eligible.map(lead => lead.demoSessionId).filter(Boolean));
   const ambiguousDemoIds = new Set<string>();
   for (const [id, claims] of demoClaims) {
     const demo = byDemoId.get(id);
-    if (demo && !String(demo.leadId || '').trim() && claims.size > 1) ambiguousDemoIds.add(id);
+    if (eligibleDemoIds.has(id) && demo && !String(demo.leadId || '').trim() && claims.size > 1) ambiguousDemoIds.add(id);
   }
 
   const uniqueIdentities = new Set<string>();

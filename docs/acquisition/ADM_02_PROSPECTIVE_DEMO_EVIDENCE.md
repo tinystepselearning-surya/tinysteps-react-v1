@@ -51,3 +51,7 @@ Parent e8186233b42d3f583b64e116f49d7a0b034ba3fe; draft PR #975. Source review of
 
 ## L1-06 and L1-07 — Ambiguous prospective identity and demo ownership
 Exclude competing self-canonical documents claiming the same identity within the eligible loaded set; count them as unresolved rather than selecting the first row. Exclude an unowned demo referenced by multiple eligible leads, and separately expose its count. An explicit demo leadId remains authoritative. No database repair, new read or historic reclassification. These checks are limited to the currently loaded data, not proof of database-wide uniqueness. Add two synthetic tests and update the prior conflicting-identity expectation. Activation and exact CI remain required.
+
+
+## L3-11 loaded-data scope
+Detect ambiguous active website claims and unowned demo references across the entire loaded input, including prior cohorts, but only count new eligible records. Card explicitly labels loaded-record snapshot rather than database-wide totals. No new read, payment join, backfill or cutover activation. Existing caller readiness merely confirms snapshots arrived, not verified global uniqueness or complete coverage. Real admin acceptance must establish actual loader scope and errors.

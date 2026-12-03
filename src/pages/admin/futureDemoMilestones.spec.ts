@@ -204,6 +204,23 @@ describe('prospective website demo milestone evidence', () => {
     expect(result?.ambiguousDemoRecords).toBe(1);
   });
 
+  it('L3-11 excludes a new canonical claim when a conflicting prior claim is loaded', () => {
+    const leads = [lead('prior', 'a', before), lead('current', 'a'), lead('other','b')];
+    const result = buildFutureDemoMilestones(leads, [], CUTOVER, NOW);
+    expect(result?.websiteEnquiries).toBe(1);
+    expect(result?.unresolvedNewWebsiteRecords).toBe(1);
+    expect(buildFutureDemoMilestones([...leads].reverse(), [], CUTOVER, NOW)).toEqual(result);
+  });
+
+  it('L3-11 excludes unowned demo shared with a loaded pre-cutover lead', () => {
+    const leads = [lead('prior','a',before),lead('current','b')];
+    leads[0].demoSessionId = leads[1].demoSessionId = 'shared';
+    const result = buildFutureDemoMilestones(leads,[demo('shared','',delivered)],CUTOVER,NOW);
+    expect(result?.websiteEnquiries).toBe(1);
+    expect(result?.deliveredAssessments).toBe(0);
+    expect(result?.ambiguousDemoRecords).toBe(1);
+  });
+
   it('is a pure projection with no Firestore, GA4, ledger, or WhatsApp side effects', async () => {
     const source = await import('./futureDemoMilestones?raw').then((mod) => mod.default as string);
     for (const prohibited of ['firebase/firestore', 'httpsCallable', 'trackEvent',

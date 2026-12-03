@@ -25,7 +25,7 @@ export default function FutureDemoMilestonesCard({ leads, demos, ready }: Props)
     <Card className="border-slate-200 bg-white p-4 shadow-sm" aria-label="Future website demo milestones">
       <h3 className="text-base font-semibold text-slate-950">Future website demo milestones</h3>
       <p className="mt-1 text-xs text-muted-foreground">
-        New canonical website parent–child enquiries only, measured after this feature is released. No history is backfilled.
+        Loaded active website parent–child records only, observed after the configured release. No history is backfilled.
       </p>
 
       {!ready ? (
@@ -38,7 +38,7 @@ export default function FutureDemoMilestonesCard({ leads, demos, ready }: Props)
       ) : (
         <>
           <p className="mt-2 text-xs font-medium text-slate-600">
-            First-live cutover: {result.cutoverIst} · Asia/Kolkata
+            First-live cutover: {result.cutoverIst} · Asia/Kolkata · Loaded-record snapshot
           </p>
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
             {[
@@ -64,6 +64,7 @@ export default function FutureDemoMilestonesCard({ leads, demos, ready }: Props)
         </>
       )}
       <p className="mt-3 text-[11px] leading-5 text-muted-foreground">
+        Loaded data availability is not proof of database-wide completeness; unresolved or excluded records may change these counts. No complete conversion rate is inferred.
         Teacher-scheduled means a teacher was assigned with a date and time; it does not prove the parent confirmed.
         Delivered assessments require a recorded delivered outcome and valid event timing; no-shows and reschedules are excluded. Enrolment requires an explicit enrolled event timestamp after or at completion;
         it does not mean payment received. Retries count once per canonical child and all milestone values are read-only. These independent milestones are not a sequential conversion funnel; parent-confirmed appointments and paid enrolments are not measured.
