@@ -1,0 +1,13 @@
+# LG-08B — Commercial Search Console opportunity triage
+Date: 3 December 2026 IST. Draft PR #972; parent a7d35077ce98a5e94418712ab750b7e6e2616f4a.
+
+Reuse LG-01's existing offline ZIP parser, 28-day date/filter reconciliation and preservation status. Optional --commercial-opportunities only; default CLI report and exit semantics unchanged. Restrict commercial opportunity rows to the six C4 observation owners, excluding other hosts and free games. The preservation guard still monitors its original protected set, including the free game. Hyderabad is in the opportunity set, not silently added to the original preservation scope.
+
+Use two finalized Web-search exports with identical filters and exact 28-day chart ranges; owner verifies property, date scope and finalization. Review count declines, average page position deterioration, low CTR at position 1–10 with at least 200 page impressions, and page-average position 10–20 (strictly above 10) as a query-investigation signal. The 4% reference and 200-impression floor are from existing C4, not a Google benchmark; page-position bands are new triage heuristics, not keyword rankings. Missing rows, position, query-family data, engagement and outcomes remain unavailable rather than fabricated. Recompute CTR from clicks/impressions. No extrapolation to qualified leads. The existing C4 fresh evidence, owner-specific queries, SERP and qualified-lead gates remain intact; no READY transition or automatic rewrite. Page table cannot be sliced from a larger chart.
+
+Run existing command: python3 -m unittest discover -s scripts/seo -p test_lead_growth_guard.py
+Use original LG-01 arguments plus --commercial-opportunities for the optional report. Four synthetic regression tests authored; exact execution pending. No current GSC export or live performance evidence reviewed. No production, metadata, tracking, schema or workflow changes.
+
+
+## CR-05 / CR-06 — Wider commercial coverage and review ordering
+Retain six C4 pages, add four existing C2 canonical owners (Reading, Spoken English, broader Online English, Phonics Fees) to diagnostic review only. Keep protected baseline unchanged. Prioritize declines, observed own-page CTR decline with approximately stable average position (within one position point; both samples >=200 impressions), or top-three low CTR, then other page-one CTR screens, then discovery. Order each tier by observed impressions rather than hypothetical 4% gap; retain legacy gap for continuity but never as an uplift forecast. Query intent is explicitly unverified. No metadata, SEO routes, tracking or production changes; do not infer traffic from missing rows. Exact tests pending.

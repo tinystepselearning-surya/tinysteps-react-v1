@@ -36,3 +36,20 @@ export const isAdminFollowUpDue = (
   const endOfTodayMs = Date.parse(`${todayIstDateKey}T23:59:59.999+05:30`);
   return Number.isFinite(endOfTodayMs) && row.followUpAtMs <= endOfTodayMs;
 };
+
+
+/** Sort scheduled Admin Review work due by today ahead of other review work.
+ * The earliest scheduled date comes first. A zero result leaves existing
+ * action and freshness ordering in control. Missing dates do not imply a
+ * missed follow-up, and no contact or lifecycle state is changed.
+ */
+export function compareDueAdminFollowUps(
+  a: { bucket: SimpleLeadBucket; followUpAtMs: number },
+  b: { bucket: SimpleLeadBucket; followUpAtMs: number },
+  todayIstDateKey: string,
+): number {
+  const aDue = isAdminFollowUpDue(a, todayIstDateKey);
+  const bDue = isAdminFollowUpDue(b, todayIstDateKey);
+  if (aDue !== bDue) return aDue ? -1 : 1;
+  return aDue && bDue ? a.followUpAtMs - b.followUpAtMs : 0;
+}

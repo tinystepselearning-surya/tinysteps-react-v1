@@ -284,6 +284,14 @@ const ChoosingCourse: React.FC = () => {
               </LeadCard>
             ))}
           </div>
+          <p className="mt-5 text-sm leading-6 text-slate-700">
+            If your child understands English but gives very short answers or struggles to continue everyday conversations,
+            explore{' '}
+            <Link to="/spoken-english-classes-for-kids-online" className="font-semibold text-slate-900 underline underline-offset-4">
+              Spoken English classes for kids
+            </Link>{' '}
+            before choosing a presentation-focused Public Speaking course.
+          </p>
         </LeadCard>
       </LeadSection>
 

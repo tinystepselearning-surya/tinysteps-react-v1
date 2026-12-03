@@ -42,3 +42,16 @@ Some stages are not strictly sequential or exhaustive because the required event
 ## Deliberately deferred
 
 Parent-confirmed booking rate requires explicit verifiable parent-agreement evidence, separate from teacher slot assignment; do not invent it. Paid enrolment requires read-only authorised accounting joins and cannot be inferred from `enrolled`. No historic conversion remediation is in scope.
+
+
+## LG-08C — Prospective milestone evidence hardening (3 December 2026 IST)
+
+Parent e8186233b42d3f583b64e116f49d7a0b034ba3fe; draft PR #975. Source review of DemoOutcome and VALID_DEMO_OUTCOMES in the actual teacher completion writer confirms six dispositions. Only explicit completed, not_interested and follow_up_needed are treated as delivered, retaining the prior treatment of these three known dispositions; missing or unrecognized values no longer count as delivery. Exclude demo creation after observation; assigned/completed events must be at or after demo creation and no later than observation. Recorded enrolment must be at or after evidenced completion and no later than observation. Reject impossible calendar dates in teacher slot evidence; future scheduled appointment dates themselves remain allowed. Existing cutover remains unset and unchanged. Add one read-only evidence-gap count per canonical child with a completed attempt lacking sufficient delivery/non-delivery evidence and no evidenced delivered assessment; not a lost admission or an outcome rate. Existing linked identity and data-loading scope retained. No new read, write, listener, dashboard, release config, payment join, communication or public SEO change. Three synthetic regression cases added to existing suite. Exact tests/CI, active deployment cutover, completeness and live forward-only acceptance pending. Parent-confirmed appointments, paid enrolments and authoritative conversion rates remain unavailable. Duplicate conflicting identities and cross-record completeness remain limitations; no historical corrections or automatic merge/deploy.
+
+
+## L1-06 and L1-07 — Ambiguous prospective identity and demo ownership
+Exclude competing self-canonical documents claiming the same identity within the eligible loaded set; count them as unresolved rather than selecting the first row. Exclude an unowned demo referenced by multiple eligible leads, and separately expose its count. An explicit demo leadId remains authoritative. No database repair, new read or historic reclassification. These checks are limited to the currently loaded data, not proof of database-wide uniqueness. Add two synthetic tests and update the prior conflicting-identity expectation. Activation and exact CI remain required.
+
+
+## L3-11 loaded-data scope
+Detect ambiguous active website claims and unowned demo references across the entire loaded input, including prior cohorts, but only count new eligible records. Card explicitly labels loaded-record snapshot rather than database-wide totals. No new read, payment join, backfill or cutover activation. Existing caller readiness merely confirms snapshots arrived, not verified global uniqueness or complete coverage. Real admin acceptance must establish actual loader scope and errors.
