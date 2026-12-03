@@ -36,8 +36,8 @@ const sections = [
     paragraphs: [
       'The Tiny Steps website uses cookies and similar technologies, including analytics tools, to understand general usage patterns, identify popular pages, improve content, and keep the website working smoothly.',
       'Analytics is used by Tiny Steps Learning to improve service performance and is not used to track users across other companies’ apps or websites for targeted advertising.',
-      'We use Google Analytics on eligible public pages. Google may receive limited cookieless measurement signals before you choose whether to allow analytics storage. Advertising personalisation is disabled in the website tag.',
-      'You can decline optional website analytics using the analytics preferences on this page. You can also control cookies through your browser settings. Some features may not work as intended if essential cookies are blocked.',
+      'We use Google Analytics on eligible public pages. Analytics collection is subject to the configured consent settings and applicable requirements. Advertising personalisation is disabled in the website tag.',
+      'Existing recorded analytics refusals remain respected. You can control cookies through your browser settings, use the Google Analytics opt-out browser add-on (tools.google.com/dlpage/gaoptout), or contact us about your privacy choices. Some features may not work as intended if essential cookies are blocked.',
     ],
   },
   {

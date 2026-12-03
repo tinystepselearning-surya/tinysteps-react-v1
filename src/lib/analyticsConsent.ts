@@ -1,63 +1,12 @@
-/**
- * Versioned, non-identifying analytics preference. This module deliberately
- * has no Google/Firebase/Clarity side effects and does not access storage on
- * import. The caller must also enforce the public-route and runtime boundary.
+/** Read-only compatibility for historical opt-outs. No application consent
+ * prompt, preference writes, or affirmative Google consent commands.
+ * The configured native consent mechanism owns applicable analytics permission.
  */
 export const ANALYTICS_PREFERENCE_KEY = 'ts.analytics.preference.v1';
 
-export type AnalyticsPreference = 'undecided' | 'granted' | 'denied';
-export type AnalyticsChoice = Exclude<AnalyticsPreference, 'undecided'>;
-type PreferenceStorage = Pick<Storage, 'getItem' | 'setItem'>;
-
-export function decodeAnalyticsPreference(value: unknown): AnalyticsPreference {
-  return value === 'granted' || value === 'denied' ? value : 'undecided';
-}
-
-export function readAnalyticsPreference(
-  storage?: Pick<Storage, 'getItem'> | null,
-): AnalyticsPreference {
-  try {
-    return decodeAnalyticsPreference(storage?.getItem(ANALYTICS_PREFERENCE_KEY));
-  } catch {
-    // A blocked or unavailable store must never imply permission.
-    return 'undecided';
-  }
-}
-
-/**
- * Explicit choices only. A failed write must never imply an affirmative grant.
- * Automatic measurement is represented separately below.
- */
-export function persistAnalyticsChoice(
-  storage: PreferenceStorage | null | undefined,
-  choice: AnalyticsChoice,
-): boolean {
-  if (!storage || (choice !== 'granted' && choice !== 'denied')) return false;
-  try {
-    storage.setItem(ANALYTICS_PREFERENCE_KEY, choice);
-    return storage.getItem(ANALYTICS_PREFERENCE_KEY) === choice;
-  } catch {
-    return false;
-  }
-}
-
-/** No implicit opt-in from interaction, sign-in, or enquiry consent. */
-export function isAnalyticsPermitted(preference: AnalyticsPreference): boolean {
-  return preference === 'granted';
-}
-
-export function analyticsConsentSignals(preference: AnalyticsPreference) {
-  return {
-    analytics_storage: isAnalyticsPermitted(preference) ? 'granted' : 'denied',
-    ad_storage: 'denied',
-    ad_user_data: 'denied',
-    ad_personalization: 'denied',
-  } as const;
-}
-
-// Automatic measurement is not an affirmative user choice. Keep it distinct
-// from a stored grant; Google Consent Mode handles measurement without storage.
-export type AnalyticsMeasurementPreference = AnalyticsPreference | 'automatic';
+// 'granted' is retained only for the existing consumer type contract.
+// A historical grant is never emitted as an affirmative consent signal.
+export type AnalyticsMeasurementPreference = 'undecided' | 'granted' | 'denied' | 'automatic';
 
 export function readAnalyticsMeasurementPreference(
   storage?: Pick<Storage, 'getItem'> | null,
@@ -66,9 +15,11 @@ export function readAnalyticsMeasurementPreference(
   if (globalPrivacyControl) return 'denied';
   if (!storage) return 'undecided';
   try {
-    const value = storage.getItem(ANALYTICS_PREFERENCE_KEY);
-    return value === null ? 'automatic' : decodeAnalyticsPreference(value);
+    const previous = storage.getItem(ANALYTICS_PREFERENCE_KEY);
+    if (previous === 'denied') return 'denied';
+    return previous === null || previous === 'granted' ? 'automatic' : 'undecided';
   } catch {
+    // If a historical refusal cannot be read, do not assume it was absent.
     return 'undecided';
   }
 }
@@ -76,3 +27,11 @@ export function readAnalyticsMeasurementPreference(
 export function isAnalyticsMeasurementEligible(preference: AnalyticsMeasurementPreference): boolean {
   return preference === 'automatic' || preference === 'granted';
 }
+
+export const analyticsAdvertisingDefaults = {
+  ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
+} as const;
+
+export const analyticsOptOutSignals = {
+  ...analyticsAdvertisingDefaults, analytics_storage: 'denied',
+} as const;

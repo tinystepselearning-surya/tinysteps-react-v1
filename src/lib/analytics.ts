@@ -4,9 +4,9 @@ import { buildMarketingEventContext } from './analyticsClassification';
 import { analyticsPageContext, safeAnalyticsParameters } from './analyticsPrivacy';
 import { classifyPublicAcquisition, type PublicAcquisitionContext } from './publicAcquisitionMeasurement';
 import {
-  ANALYTICS_PREFERENCE_KEY, analyticsConsentSignals, isAnalyticsMeasurementEligible,
-  persistAnalyticsChoice, readAnalyticsMeasurementPreference,
-  type AnalyticsChoice, type AnalyticsMeasurementPreference,
+  ANALYTICS_PREFERENCE_KEY, analyticsAdvertisingDefaults, analyticsOptOutSignals,
+  isAnalyticsMeasurementEligible, readAnalyticsMeasurementPreference,
+  type AnalyticsMeasurementPreference,
 } from './analyticsConsent';
 
 // The approved candidate has one fixed web destination. Do not allow a stale
@@ -60,7 +60,6 @@ export function isAnalyticsPreferenceSurface() {
 
 
 let preference: AnalyticsMeasurementPreference | undefined;
-let explicitGrantApplied = false;
 let storageListenerInstalled = false;
 const preferenceListeners = new Set<() => void>();
 let initialized = false;
@@ -178,8 +177,7 @@ function suspendAnalytics() {
   // default on public -> private -> public navigation. Explicit refusal or
   // invalidated storage additionally revokes the tag's storage permission.
   if (!hasEligiblePreference()) {
-    explicitGrantApplied = false;
-    window.gtag?.('consent', 'update', analyticsConsentSignals('denied'));
+    window.gtag?.('consent', 'update', analyticsOptOutSignals);
   }
 }
 
@@ -196,26 +194,6 @@ export function syncAnalyticsRoute(path: string) {
   if (observedRouterPath !== undefined && observedRouterPath !== path) analyticsInteractionGeneration += 1;
   observedRouterPath = path;
   refreshAnalyticsBoundary();
-}
-
-export function setAnalyticsPreference(choice: AnalyticsChoice): boolean {
-  if (choice === 'granted' && navigator.globalPrivacyControl === true) return false;
-  if (!isAnalyticsPreferenceSurface() || (observedRouterPath !== undefined && !isAllowedPath(observedRouterPath)) || (choice !== 'granted' && choice !== 'denied')) return false;
-  const storage = getStorage();
-  const saved = persistAnalyticsChoice(storage, choice);
-  const effectiveChoice = choice === 'granted' && !saved ? 'undecided' : choice;
-  if (effectiveChoice !== getAnalyticsPreference()) analyticsInteractionGeneration += 1;
-  preference = effectiveChoice;
-  if (!saved && choice === 'denied') {
-    try { storage?.removeItem(ANALYTICS_PREFERENCE_KEY); } catch { /* in-memory denial remains effective */ }
-  }
-  refreshAnalyticsBoundary();
-  if (effectiveChoice === 'granted' && hasEligiblePreference()) {
-    initAnalytics();
-    trackPageView(location.pathname + location.search);
-  }
-  notifyPreference();
-  return saved;
 }
 
 function loadScript() {
@@ -247,12 +225,10 @@ export const initAnalytics = () => {
       if (!scriptLoaded) ownedCommands.add(arguments);
       window.dataLayer.push(arguments);
     };
-    window.gtag('consent', 'default', analyticsConsentSignals('denied'));
-    explicitGrantApplied = false;
-    if (getAnalyticsPreference() === 'granted') {
-      window.gtag('consent', 'update', analyticsConsentSignals('granted'));
-      explicitGrantApplied = true;
-    }
+    // Analytics storage belongs to the configured Google tag and any required
+    // native consent mechanism. Do not synthesise grants, including from old
+    // local choices. Keep advertising disabled for this education service.
+    window.gtag('consent', 'default', analyticsAdvertisingDefaults);
     window.gtag('js', new Date());
     window.gtag('config', PRODUCTION_GA_MEASUREMENT_ID, {
       send_page_view: false,
@@ -261,9 +237,6 @@ export const initAnalytics = () => {
       ...analyticsPageContext(window.location.href, document.referrer),
     });
     initialized = true;
-  } else if (getAnalyticsPreference() === 'granted' && !explicitGrantApplied) {
-    window.gtag('consent', 'update', analyticsConsentSignals('granted'));
-    explicitGrantApplied = true;
   }
   active = true;
   loadScript();
