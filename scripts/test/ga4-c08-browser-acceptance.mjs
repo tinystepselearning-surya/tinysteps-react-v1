@@ -61,9 +61,9 @@ try {
   await expect(section).toHaveCount(0);
   assert.equal(await page.evaluate(key => localStorage.getItem(key), preferenceKey), null);
   const initialCommands = await commands();
-  assert.ok(initialCommands.some(c => c[0] === 'consent' && c[1] === 'default' && c[2].analytics_storage === 'denied' && !c[2].region));
+  assert.ok(initialCommands.some(c => c[0] === 'consent' && c[1] === 'default' && !Object.hasOwn(c[2], 'analytics_storage') && c[2].ad_storage === 'denied' && c[2].ad_user_data === 'denied' && c[2].ad_personalization === 'denied' && !c[2].region));
   assert.equal(initialCommands.filter(c => c[0] === 'consent' && c[1] === 'default').length, 1);
-  assert.ok(!initialCommands.some(c => c[0] === 'consent' && c[1] === 'update' && c[2].analytics_storage === 'granted'));
+  assert.ok(!initialCommands.some(c => c[0] === 'consent' && Object.hasOwn(c[2], 'analytics_storage')));
   const collected = await events();
   assert.ok(collected.every(c => c[2]?.send_to === tagId));
   assert.ok(collected.some(c => c[1] === 'page_view' && c[2].acquisition_source === 'chatgpt'));

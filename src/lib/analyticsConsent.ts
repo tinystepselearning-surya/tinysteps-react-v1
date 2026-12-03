@@ -55,8 +55,8 @@ export function analyticsConsentSignals(preference: AnalyticsPreference) {
   } as const;
 }
 
-// Automatic measurement is not an affirmative user choice. Keep it distinct
-// from a stored grant; Google Consent Mode handles measurement without storage.
+// Automatic measurement is not an affirmative user choice. For eligible public
+// pages, the native tag/CMP must own the applicable analytics consent default.
 export type AnalyticsMeasurementPreference = AnalyticsPreference | 'automatic';
 
 export function readAnalyticsMeasurementPreference(
@@ -75,4 +75,14 @@ export function readAnalyticsMeasurementPreference(
 
 export function isAnalyticsMeasurementEligible(preference: AnalyticsMeasurementPreference): boolean {
   return preference === 'automatic' || preference === 'granted';
+}
+
+// Do not impose a global denied analytics-storage override on an automatic
+// visit, and do not manufacture an affirmative grant. The production Google
+// tag and any required consent mechanism must set the applicable defaults
+// before collection; this candidate is conditional on that configuration.
+// Advertising remains disabled for this children's education service.
+export function analyticsInitialConsentSignals(preference: AnalyticsMeasurementPreference) {
+  const { analytics_storage, ...advertising } = analyticsConsentSignals('denied');
+  return preference === 'automatic' ? advertising : { ...advertising, analytics_storage };
 }

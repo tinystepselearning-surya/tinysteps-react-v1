@@ -4,7 +4,7 @@ import { buildMarketingEventContext } from './analyticsClassification';
 import { analyticsPageContext, safeAnalyticsParameters } from './analyticsPrivacy';
 import { classifyPublicAcquisition, type PublicAcquisitionContext } from './publicAcquisitionMeasurement';
 import {
-  ANALYTICS_PREFERENCE_KEY, analyticsConsentSignals, isAnalyticsMeasurementEligible,
+  ANALYTICS_PREFERENCE_KEY, analyticsConsentSignals, analyticsInitialConsentSignals, isAnalyticsMeasurementEligible,
   persistAnalyticsChoice, readAnalyticsMeasurementPreference,
   type AnalyticsChoice, type AnalyticsMeasurementPreference,
 } from './analyticsConsent';
@@ -247,7 +247,9 @@ export const initAnalytics = () => {
       if (!scriptLoaded) ownedCommands.add(arguments);
       window.dataLayer.push(arguments);
     };
-    window.gtag('consent', 'default', analyticsConsentSignals('denied'));
+    // Automatic measurement delegates analytics storage to native tag/CMP
+    // configuration; explicit choices still use the existing consent API.
+    window.gtag('consent', 'default', analyticsInitialConsentSignals(getAnalyticsPreference()));
     explicitGrantApplied = false;
     if (getAnalyticsPreference() === 'granted') {
       window.gtag('consent', 'update', analyticsConsentSignals('granted'));

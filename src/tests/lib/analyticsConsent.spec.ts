@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   ANALYTICS_PREFERENCE_KEY,
   analyticsConsentSignals,
+  analyticsInitialConsentSignals,
   decodeAnalyticsPreference,
   isAnalyticsPermitted,
   persistAnalyticsChoice,
@@ -65,6 +66,15 @@ describe('analytics preference policy', () => {
     expect(persistAnalyticsChoice({
       getItem: () => null, setItem: () => { throw new Error('blocked'); },
     }, 'granted')).toBe(false);
+  });
+
+  it('delegates automatic analytics consent to the configured native policy without a synthetic grant or global denial', () => {
+    const signals = analyticsInitialConsentSignals('automatic');
+    expect(signals).toEqual({ ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
+    expect(signals).not.toHaveProperty('analytics_storage');
+    for (const choice of ['granted', 'denied', 'undecided'] as const) {
+      expect(analyticsInitialConsentSignals(choice)).toEqual(analyticsConsentSignals('denied'));
+    }
   });
 
   it('never enables advertising signals even with analytics permission', () => {
