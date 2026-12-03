@@ -1,6 +1,7 @@
 import * as admin from 'firebase-admin';
 import * as logger from 'firebase-functions/logger';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { isLeadAttributionPath, isPublicAnalyticsPath } from './leadAttributionPathPolicy';
 
 if (!admin.apps.length) admin.initializeApp();
 
@@ -59,7 +60,7 @@ function sanitize(value: unknown, maxLength: number): string | undefined {
 function sanitizePath(value: unknown): string | undefined {
   if (typeof value !== 'string' || value.length > 200 ||
       !/^(?:\/[A-Za-z0-9_-]+)*\/?$/.test(value) || !value.startsWith('/')) return undefined;
-  return value;
+  return isPublicAnalyticsPath(value) ? value : undefined;
 }
 
 function safeReferrer(value: unknown): string | undefined {
@@ -239,33 +240,37 @@ function classify(input: {
 }
 
 function sanitizeAttribution(raw: AttributionPayload | undefined) {
+  const landing = sanitizePath(raw?.landingPage);
+  const conversion = sanitizePath(raw?.conversionPage);
+  const pathUnavailable = !landing || !conversion || !isLeadAttributionPath(landing) || !isLeadAttributionPath(conversion);
   const expired = raw?.sourceEvidence === 'expired';
-  const referrer = expired ? undefined : safeReferrer(raw?.referrer);
-  const referrerDomain = expired ? undefined : referrer
+  const unavailable = expired || pathUnavailable;
+  const referrer = unavailable ? undefined : safeReferrer(raw?.referrer);
+  const referrerDomain = unavailable ? undefined : referrer
     ? safeReferrerDomain(deriveReferrerDomain(referrer))
     : raw?.referrer ? undefined : safeReferrerDomain(raw?.referrerDomain);
-  const landingPage = sanitizePath(raw?.landingPage) || '/';
-  const conversionPage = sanitizePath(raw?.conversionPage) || landingPage;
+  const landingPage = landing && isLeadAttributionPath(landing) ? landing : null;
+  const conversionPage = conversion || null;
 
   const attribution = {
     landingPage,
     conversionPage,
-    submittedFromUrl: safeSubmittedPath(raw?.submittedFromUrl) || null,
+    submittedFromUrl: safeSubmittedPath(raw?.submittedFromUrl) === conversion ? conversion : null,
     firstSeenAt: safeFirstSeen(raw?.firstSeenAt) || null,
-    ...(expired ? { sourceEvidence: 'expired' } : {}),
+    ...(expired ? { sourceEvidence: 'expired' } : pathUnavailable ? { sourceEvidence: 'path_unavailable' } : {}),
     referrer: referrer || null,
     referrerDomain: referrerDomain || null,
-    utm_source: expired ? null : safeCampaign(raw?.utm_source, 120) || null,
-    utm_medium: expired ? null : safeCampaign(raw?.utm_medium, 120) || null,
-    utm_campaign: expired ? null : safeCampaign(raw?.utm_campaign, 160) || null,
-    utm_content: expired ? null : safeCampaign(raw?.utm_content, 160) || null,
-    utm_term: expired ? null : safeCampaign(raw?.utm_term, 160) || null,
-    gclid: expired ? null : safeClickId(raw?.gclid) || null,
-    fbclid: expired ? null : safeClickId(raw?.fbclid) || null,
-    msclkid: expired ? null : safeClickId(raw?.msclkid) || null,
+    utm_source: unavailable ? null : safeCampaign(raw?.utm_source, 120) || null,
+    utm_medium: unavailable ? null : safeCampaign(raw?.utm_medium, 120) || null,
+    utm_campaign: unavailable ? null : safeCampaign(raw?.utm_campaign, 160) || null,
+    utm_content: unavailable ? null : safeCampaign(raw?.utm_content, 160) || null,
+    utm_term: unavailable ? null : safeCampaign(raw?.utm_term, 160) || null,
+    gclid: unavailable ? null : safeClickId(raw?.gclid) || null,
+    fbclid: unavailable ? null : safeClickId(raw?.fbclid) || null,
+    msclkid: unavailable ? null : safeClickId(raw?.msclkid) || null,
   };
 
-  const acquisition = expired ? { channel: 'unknown' as const, source: 'unknown' } : classify({
+  const acquisition = unavailable ? { channel: 'unknown' as const, source: 'unknown' } : classify({
     referrerDomain: referrerDomain || undefined,
     utmSource: attribution.utm_source || undefined,
     utmMedium: attribution.utm_medium || undefined,
@@ -411,6 +416,7 @@ export const enrichPublicLeadAttribution = onCall<EnrichmentRequest>(
       if (interaction.attributionEnrichedAt) {
         return { alreadyEnriched: true, redirected: true, canonicalLeadId };
       }
+      assertRecent(interaction.originalCreatedAt || interaction.requestedAt || interaction.receivedAt, 'Original enquiry timestamp is unavailable');
       tx.update(interactionRef, {
         landingPage: attribution.landingPage,
         conversionPage: attribution.conversionPage,

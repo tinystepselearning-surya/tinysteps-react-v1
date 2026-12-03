@@ -5,6 +5,9 @@ on:
     paths:
       - 'functions/test/seoReadingGrammarAttribution.emulator.spec.ts'
       - 'functions/src/enrichPublicLeadAttribution.ts'
+      - 'functions/src/leadAttributionPathPolicy.ts'
+      - 'functions/test/leadAttributionPathPolicy.spec.ts'
+      - 'src/lib/publicAnalyticsPathPolicy.js'
       - 'functions/src/websiteLeadDeduplication.ts'
       - 'functions/test/websiteLeadDeduplication.emulator.spec.ts'
       - 'functions/test/websiteLeadDeduplication.spec.ts'
@@ -91,4 +94,4 @@ jobs:
           npx --yes firebase-tools@15.30.0 emulators:exec \
             --project demo-tinysteps-seo-attribution \
             --only firestore \
-            'FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 GCLOUD_PROJECT=demo-tinysteps-seo-attribution GOOGLE_CLOUD_PROJECT=demo-tinysteps-seo-attribution npx vitest run --no-file-parallelism --config functions/vitest.config.ts functions/test/seoReadingGrammarAttribution.emulator.spec.ts functions/test/websiteLeadDeduplication.emulator.spec.ts functions/test/websiteLeadDeduplication.spec.ts'
+            'FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 GCLOUD_PROJECT=demo-tinysteps-seo-attribution GOOGLE_CLOUD_PROJECT=demo-tinysteps-seo-attribution npx vitest run --no-file-parallelism --config functions/vitest.config.ts functions/test/seoReadingGrammarAttribution.emulator.spec.ts functions/test/websiteLeadDeduplication.emulator.spec.ts functions/test/websiteLeadDeduplication.spec.ts functions/test/leadAttributionPathPolicy.spec.ts'

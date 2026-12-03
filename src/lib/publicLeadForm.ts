@@ -1,5 +1,6 @@
 import { classifyLeadAcquisition, type AcquisitionChannel } from './leadAcquisition';
 import { captureLeadAttribution } from './leadAttribution';
+import { safeCampaign } from './leadAttributionMinimization';
 
 export type InterestOption = 'Phonics' | 'Reading' | 'Grammar' | 'Speaking';
 export type ClassFormatPreference = 'one_to_one' | 'small_group' | 'unsure';
@@ -208,11 +209,11 @@ export function buildPublicLeadPayload(
     // Keep the anonymous Firestore create schema intentionally narrow.
     // Full first-touch attribution is written server-side after the lead is created.
     attribution: {
-      utm_source: attribution.utm_source || null,
-      utm_medium: attribution.utm_medium || null,
-      utm_campaign: attribution.utm_campaign || null,
-      utm_content: attribution.utm_content || null,
-      utm_term: attribution.utm_term || null,
+      utm_source: safeCampaign(attribution.utm_source, 120) || null,
+      utm_medium: safeCampaign(attribution.utm_medium, 120) || null,
+      utm_campaign: safeCampaign(attribution.utm_campaign, 160) || null,
+      utm_content: safeCampaign(attribution.utm_content, 160) || null,
+      utm_term: safeCampaign(attribution.utm_term, 160) || null,
     },
   };
 }

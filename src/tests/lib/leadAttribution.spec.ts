@@ -382,3 +382,15 @@ describe('L1-04 bounded session acquisition evidence', () => {
     Object.defineProperty(document, 'referrer', { configurable: true, value: '' });
   });
 });
+
+it('L3-03 drops obvious contact-like campaign values before persistence and submission', () => {
+  window.sessionStorage.clear();
+  window.history.replaceState({}, '', '/book-demo?utm_source=google&utm_term=private%40example.org&utm_campaign=12345678901&gclid=bad%20id');
+  const attribution = getPublicLeadAttribution();
+  expect(attribution.utm_source).toBe('google');
+  expect(attribution.utm_term).toBeUndefined();
+  expect(attribution.utm_campaign).toBeUndefined();
+  expect(attribution.gclid).toBeUndefined();
+  window.sessionStorage.clear();
+  window.history.replaceState({}, '', '/');
+});

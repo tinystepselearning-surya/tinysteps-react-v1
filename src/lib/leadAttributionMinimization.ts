@@ -11,3 +11,13 @@ export function externalAttributionOrigin(raw: unknown, currentOrigin: string): 
     return undefined;
   }
 }
+
+export function safeCampaign(value: unknown, maxLength: number): string | undefined {
+  if (typeof value !== 'string' || /[\x00-\x1f\x7f@]/.test(value) ||
+      /(?:https?:\/\/|\b\d{10,}\b)/i.test(value)) return undefined;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, maxLength) : undefined;
+}
+export function safeClickId(value: unknown): string | undefined {
+  return typeof value === 'string' && /^[A-Za-z0-9._~-]{1,200}$/.test(value) ? value : undefined;
+}

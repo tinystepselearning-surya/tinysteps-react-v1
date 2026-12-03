@@ -524,3 +524,22 @@ it('CR-02 expired observations are unknown even if a stale campaign is supplied'
     attribution:{sourceEvidence:'expired',gclid:null,referrer:null,utm_source:null},
   });
 });
+
+it('L3-04 removes passive evidence for non-public or child-play landing routes', async () => {
+  for (const path of ['/admin', '/free-letter-tracing-game-for-kids']) {
+    const id = db.collection('leads').doc().id;
+    const ref = await seedWebsiteEnquiry(id, 'Reading');
+    await enrich(id, path);
+    expect((await ref.get()).data()).toMatchObject({
+      landingPage:null, conversionPage:'/book-demo', acquisitionChannel:'unknown',
+      attribution:{sourceEvidence:'path_unavailable',referrer:null,utm_source:null},
+    });
+  }
+});
+it('L3-06 does not renew original receipt eligibility merely because it was recently merged', async () => {
+  const pair = await createMergePair(false);
+  const receipt = await pair.merge();
+  await receipt.update({originalCreatedAt:admin.firestore.Timestamp.fromMillis(Date.now() - 21*60000)});
+  await expect(enrich(pair.duplicateId, '/grammar')).rejects.toMatchObject({code:'failed-precondition'});
+  expect((await receipt.get()).data()?.attributionEnrichedAt).toBeFalsy();
+});

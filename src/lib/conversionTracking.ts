@@ -1,6 +1,6 @@
 import { trackEvent } from './analytics';
 import { isLeadAttributionPath } from './leadAttributionPathPolicy';
-import { externalAttributionOrigin } from './leadAttributionMinimization';
+import { externalAttributionOrigin, safeCampaign, safeClickId } from './leadAttributionMinimization';
 import { isUsableFirstSeenAt, isExpiredFirstSeenAt } from './leadAttributionLifetime';
 
 export type PageCluster =
@@ -181,10 +181,17 @@ function readLeadAttribution(): LeadAttribution | null {
       return null;
     }
     const referrer = externalAttributionOrigin(parsed.referrer, window.location.origin);
-    if (parsed.referrer !== referrer) {
+    const sanitized = {
+      ...parsed, referrer,
+      utmSource: safeCampaign(parsed.utmSource, 120), utmMedium: safeCampaign(parsed.utmMedium, 120),
+      utmCampaign: safeCampaign(parsed.utmCampaign, 160), utmTerm: safeCampaign(parsed.utmTerm, 160),
+      utmContent: safeCampaign(parsed.utmContent, 160), gclid: safeClickId(parsed.gclid),
+      fbclid: safeClickId(parsed.fbclid), msclkid: safeClickId(parsed.msclkid),
+    };
+    if (JSON.stringify(parsed) !== JSON.stringify(sanitized)) {
       // Narrowly redact old browser snapshots when they are legitimately read.
       // Preserve the acquisition fields and timestamp; never rewrite CRM history.
-      const minimized = { ...parsed, referrer };
+      const minimized = sanitized;
       writeLeadAttribution(minimized);
       return minimized;
     }
@@ -216,14 +223,14 @@ function collectAttributionPatch(pagePath: string): Partial<LeadAttribution> {
     firstSeenAt: new Date().toISOString(),
     referrer,
     referrerDomain: externalReferrer?.hostname,
-    utmSource: sanitizeField(params.get('utm_source')),
-    utmMedium: sanitizeField(params.get('utm_medium')),
-    utmCampaign: sanitizeField(params.get('utm_campaign')),
-    utmTerm: sanitizeField(params.get('utm_term')),
-    utmContent: sanitizeField(params.get('utm_content')),
-    gclid: sanitizeField(params.get('gclid')),
-    fbclid: sanitizeField(params.get('fbclid')),
-    msclkid: sanitizeField(params.get('msclkid')),
+    utmSource: safeCampaign(params.get('utm_source'), 120),
+    utmMedium: safeCampaign(params.get('utm_medium'), 120),
+    utmCampaign: safeCampaign(params.get('utm_campaign'), 160),
+    utmTerm: safeCampaign(params.get('utm_term'), 160),
+    utmContent: safeCampaign(params.get('utm_content'), 160),
+    gclid: safeClickId(params.get('gclid')),
+    fbclid: safeClickId(params.get('fbclid')),
+    msclkid: safeClickId(params.get('msclkid')),
   };
 }
 

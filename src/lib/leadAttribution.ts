@@ -1,6 +1,6 @@
 import { deriveReferrerDomain } from './leadAcquisition';
 import { isLeadAttributionPath } from './leadAttributionPathPolicy';
-import { externalAttributionOrigin } from './leadAttributionMinimization';
+import { externalAttributionOrigin, safeCampaign, safeClickId } from './leadAttributionMinimization';
 import { isUsableFirstSeenAt, isExpiredFirstSeenAt } from './leadAttributionLifetime';
 import { isPublicAnalyticsPath } from './publicAnalyticsPathPolicy.js';
 
@@ -116,14 +116,14 @@ export function captureLeadAttribution(): LeadAttributionCapture {
     sourceEvidence: existing?.sourceEvidence === 'expired' ? 'expired' : undefined,
     referrer: existing ? externalAttributionOrigin(existing.referrer, window.location.origin) : externalReferrer.referrer,
     referrerDomain: existing ? existing.referrerDomain : externalReferrer.referrerDomain,
-    utmSource: existing ? existing.utmSource : sanitizeValue(params.get('utm_source'), 120),
-    utmMedium: existing ? existing.utmMedium : sanitizeValue(params.get('utm_medium'), 120),
-    utmCampaign: existing ? existing.utmCampaign : sanitizeValue(params.get('utm_campaign'), 160),
-    utmTerm: existing ? existing.utmTerm : sanitizeValue(params.get('utm_term'), 160),
-    utmContent: existing ? existing.utmContent : sanitizeValue(params.get('utm_content'), 160),
-    gclid: existing ? existing.gclid : sanitizeValue(params.get('gclid'), 160),
-    fbclid: existing ? existing.fbclid : sanitizeValue(params.get('fbclid'), 160),
-    msclkid: existing ? existing.msclkid : sanitizeValue(params.get('msclkid'), 160),
+    utmSource: safeCampaign(existing ? existing.utmSource : params.get('utm_source'), 120),
+    utmMedium: safeCampaign(existing ? existing.utmMedium : params.get('utm_medium'), 120),
+    utmCampaign: safeCampaign(existing ? existing.utmCampaign : params.get('utm_campaign'), 160),
+    utmTerm: safeCampaign(existing ? existing.utmTerm : params.get('utm_term'), 160),
+    utmContent: safeCampaign(existing ? existing.utmContent : params.get('utm_content'), 160),
+    gclid: safeClickId(existing ? existing.gclid : params.get('gclid')),
+    fbclid: safeClickId(existing ? existing.fbclid : params.get('fbclid')),
+    msclkid: safeClickId(existing ? existing.msclkid : params.get('msclkid')),
   }) as LeadAttributionCapture;
 
   writeStoredAttribution(next);
