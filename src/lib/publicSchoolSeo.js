@@ -1,5 +1,6 @@
 import { SCHOOL_DIRECTORY_PATH, SCHOOL_SITE_ORIGIN, schoolCampusEntityId, getPublishedSchoolPaths } from './publicSchoolCampuses.js';
 import { getSchoolPreviewDirectory } from './publicSchoolPreviewModel.js';
+import { getSchoolDetailPage, getSchoolDetailPages } from './publicSchoolDetailPages.js';
 
 const SITE = SCHOOL_SITE_ORIGIN;
 const ORG_ID = SITE + '/#educational-organization';
@@ -104,6 +105,19 @@ export function buildSchoolCampusSeo(campus, { preview = true } = {}) {
   return { ...meta, jsonLd: [pageSchema(meta, schoolId), breadcrumbs(campus.path, campus.brandName), school, place] };
 }
 
+export function buildSchoolDetailSeo(campus, segment, { preview = true } = {}) {
+  const detail = getSchoolDetailPage(campus, segment);
+  if (!detail) throw new TypeError('Unknown school detail page');
+  const meta = metadata(detail.path, detail.title, detail.description, preview);
+  const crumb = breadcrumbs(campus.path, campus.brandName);
+  crumb['@id'] = meta.canonical + '#breadcrumb';
+  crumb.itemListElement.push({ '@type': 'ListItem', position: 4, name: detail.label, item: meta.canonical });
+  return { ...meta, jsonLd: [
+    { ...pageSchema(meta, schoolCampusEntityId(campus)), about: ref(schoolCampusEntityId(campus)) },
+    crumb,
+  ] };
+}
+
 // The publication registry must exactly match real, production-rendered routes.
 // This release intentionally has only development previews. A later activation
 // must add the actual production route components AND approve their paths.
@@ -120,19 +134,25 @@ export function assertSchoolPublicationParity(requestedPaths, renderedPaths) {
 
 export function createPublishedSchoolSeo({ requestedPaths, renderedPaths, campuses }) {
   assertSchoolPublicationParity(requestedPaths, renderedPaths);
-  const byPath = new Map(campuses.map(campus => [campus.path, campus]));
+  const byPath = new Map(campuses.flatMap(campus => [[campus.path, { campus, segment: null }], ...getSchoolDetailPages(campus).map(detail => [detail.path, { campus, segment: detail.segment }])]));
   if (requestedPaths.some(path => path !== SCHOOL_DIRECTORY_PATH && !byPath.has(path))) {
     throw new Error('School SEO missing a rendered page implementation.');
   }
   if (requestedPaths.length && !requestedPaths.includes(SCHOOL_DIRECTORY_PATH)) {
     throw new Error('School directory missing from published paths.');
   }
+  for (const path of requestedPaths) {
+    const entry = byPath.get(path);
+    if (entry?.segment && !requestedPaths.includes(entry.campus.path)) throw new Error('Published school detail requires its campus homepage.');
+  }
   const activeCampuses = campuses.filter(campus => requestedPaths.includes(campus.path));
   if (requestedPaths.length && !activeCampuses.length) throw new Error('Published directory has no active campus.');
   return Object.fromEntries(requestedPaths.map(path => {
     const meta = path === SCHOOL_DIRECTORY_PATH
       ? buildSchoolDirectorySeo({ preview: false, campuses: activeCampuses })
-      : buildSchoolCampusSeo(byPath.get(path), { preview: false });
+      : byPath.get(path).segment
+        ? buildSchoolDetailSeo(byPath.get(path).campus, byPath.get(path).segment, { preview: false })
+        : buildSchoolCampusSeo(byPath.get(path).campus, { preview: false });
     // Build-time registry is metadata only; JSON-LD is rendered by the page.
     return [path, { title: meta.title, description: meta.description, canonicalPath: meta.canonicalPath, ogType: meta.ogType, robots: meta.robots }];
   }));

@@ -16,6 +16,7 @@ export function toSchoolPreview(campus) {
   return {
     slug, path: schoolCampusPath(campus), brandName, managementName, locality, region, country, postalCode,
     offerings: campus.offerings.filter(item => item.availability === 'current').map(({ key, label }) => ({ key, label })),
+    detailSegments: campus.pages.filter(page => page.segment && ['draft', 'published'].includes(page.publication)).map(page => page.segment),
     address: campus.location.approvedPostalAddress || null,
     admissionsPhone: campus.location.approvedAdmissionsPhone || null,
     admissionsWhatsApp: campus.location.approvedAdmissionsWhatsApp || null,

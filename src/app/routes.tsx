@@ -628,6 +628,7 @@ const router = createBrowserRouter(
     ...(import.meta.env.DEV ? [
       { path: 'schools', element: <Suspense fallback={null}><SchoolWebsitePreviewPage /></Suspense> },
       { path: 'schools/:campusSlug', element: <Suspense fallback={null}><SchoolWebsitePreviewPage /></Suspense> },
+      { path: 'schools/:campusSlug/:section', element: <Suspense fallback={null}><SchoolWebsitePreviewPage /></Suspense> },
     ] : []),
     // Public chrome-less seasonal route (renders without main Layout/header)
     { path: 'seasonal/christmas-tree', element: <ChristmasTreeDecoratePublic /> },

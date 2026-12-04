@@ -8,6 +8,7 @@ export interface SchoolPreview {
   country: string;
   postalCode: string;
   offerings: { key: string; label: string }[];
+  detailSegments: string[];
   address: string | null;
   admissionsPhone: string | null;
   admissionsWhatsApp: string | null;
