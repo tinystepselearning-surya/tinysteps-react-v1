@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Button } from '@components/ui/button';
 import OwnedSchoolAcademicSetup from './OwnedSchoolAcademicSetup';
 import OwnedSchoolClassroomTeachers from './OwnedSchoolTeacherManagement';
+import {OwnedSchoolManagementAttendance} from './OwnedSchoolDailyAttendance';
 import OwnedSchoolIntake from './OwnedSchoolIntake';
 import OwnedSchoolStudentProfile from './OwnedSchoolStudentProfile';
 import { OwnedSchoolAdmissionForms, OwnedSchoolRegistrationForm } from './OwnedSchoolAdmissionForms';
@@ -68,6 +69,7 @@ function Roster({uid,mode,organisationId,yearId,onYearSaved}:{uid:string;mode:Ow
       {sections.filter(item=>item.sectionId===editSectionId).map(item=><OwnedSchoolAcademicSetup key={item.sectionId} kind="section" organisationId={organisationId} yearId={yearId} existing={item} onSaved={()=>{setEditSectionId('');refresh();}}/>)}
     </div>}
     <OwnedSchoolClassroomTeachers uid={uid} year={year} sections={sections}/>
+    <OwnedSchoolManagementAttendance uid={uid} year={year} sections={sections}/>
     <OwnedSchoolIntake uid={uid} mode={mode} year={year} sections={sections} onRegistrationSaved={refresh}/>
     <OwnedSchoolAdmissionForms mode={mode} year={year} sections={sections} onSaved={refresh}/>
     {year.status === 'open' && managedStudent && <OwnedSchoolRegistrationForm key={managedStudent.learnerPersonId+':'+(managedStudent.revision??0)} student={managedStudent} year={year} sections={sections} onSaved={refresh} onClose={() => setManagedId(null)}/>}

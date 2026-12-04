@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {Button} from '@components/ui/button';
+import OwnedSchoolDailyAttendance from './OwnedSchoolDailyAttendance';
 import {listMyTeacherCentres,listMyTeacherYears,listMyTeacherClassrooms,readMyTeacherRoster,type SchoolClassroomScope} from '../../services/ownedSchoolService';
 const opts={staleTime:0,gcTime:0,retry:false as const,refetchOnMount:'always' as const,refetchOnWindowFocus:'always' as const};
 const field='w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
@@ -41,7 +42,7 @@ function TeacherSections({uid,organisationId,yearId}:{uid:string;organisationId:
  if(!section)return <p className="text-sm text-slate-500">No classrooms assigned for this academic year.</p>;
  return <>
   <label className="block space-y-1 text-sm">Assigned classroom<select className={field} value={section.sectionId} onChange={e=>setSelected(e.target.value)}>{query.data.map(s=><option key={s.sectionId} value={s.sectionId}>{s.className} · {s.sectionName}</option>)}</select></label>
-  <TeacherRoster key={section.sectionId} uid={uid} scope={{organisationId,yearId,sectionId:section.sectionId}}/>
+  <ClassroomView key={section.sectionId} uid={uid} scope={{organisationId,yearId,sectionId:section.sectionId}}/>
  </>;
 }
 function TeacherRoster({uid,scope}:{uid:string;scope:SchoolClassroomScope}){
@@ -57,4 +58,10 @@ function TeacherRoster({uid,scope}:{uid:string;scope:SchoolClassroomScope}){
   {students.length?<ul className="divide-y rounded-md border">{students.map(s=><li key={s.learnerPersonId} className="p-3"><p className="font-medium">{s.displayName}</p><p className="text-xs text-slate-500">{s.admissionNumber??'Admission number not yet assigned'}</p></li>)}</ul>:<p className="text-sm text-slate-500">{nextCursor?'No active students in this batch. Continue to the next page.':'No further active students.'}</p>}
   <div className="flex gap-2"><Button type="button" variant="outline" disabled={cursors.length===1} onClick={()=>setCursors(v=>v.slice(0,-1))}>Previous</Button><Button type="button" variant="outline" disabled={!nextCursor} onClick={()=>{if(nextCursor)setCursors(v=>[...v,nextCursor]);}}>Next</Button></div>
  </div>;
+}
+
+function ClassroomView({uid,scope}:{uid:string;scope:SchoolClassroomScope}){
+ const [attendance,setAttendance]=useState(false);
+ return <div className="space-y-3"><div className="flex flex-wrap gap-2"><Button type="button" variant={!attendance?'default':'outline'} aria-pressed={!attendance} onClick={()=>setAttendance(false)}>Students</Button><Button type="button" variant={attendance?'default':'outline'} aria-pressed={attendance} onClick={()=>setAttendance(true)}>Daily attendance</Button></div>
+ {attendance?<OwnedSchoolDailyAttendance uid={uid} scope={{...scope,mode:'teacher'}}/>:<TeacherRoster uid={uid} scope={scope}/>}</div>;
 }

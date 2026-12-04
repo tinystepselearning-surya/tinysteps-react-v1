@@ -227,3 +227,18 @@ export async function readMyTeacherRoster(scope:SchoolClassroomScope,afterId:str
  if(!result||result.organisationId!==scope.organisationId||result.yearId!==scope.yearId||result.sectionId!==scope.sectionId||result.year?.organisationId!==scope.organisationId||result.year?.yearId!==scope.yearId||result.year?.status!=='open'||result.section?.organisationId!==scope.organisationId||result.section?.yearId!==scope.yearId||result.section?.sectionId!==scope.sectionId||!Array.isArray(result.students)||result.students.length>25||result.students.some(s=>typeof s.learnerPersonId!=='string'||typeof s.displayName!=='string')||(result.nextCursor!==null&&typeof result.nextCursor!=='string'))throw new Error('Invalid teacher roster');
  return result;
 }
+
+export type SchoolAttendanceStatus='present'|'absent';
+export type SchoolAttendanceScope=SchoolClassroomScope&{mode:'teacher'|'management'};
+export type SchoolAttendanceStudent=TeacherRosterStudent&{status:SchoolAttendanceStatus|null;revision:number;locked:boolean};
+export interface SchoolDailyAttendance extends SchoolClassroomScope {day:string;year:SchoolYearSummary;section:SchoolSectionSummary;students:SchoolAttendanceStudent[];nextCursor:string|null}
+export async function readOwnedSchoolAttendance(scope:SchoolAttendanceScope,afterId:string|null):Promise<SchoolDailyAttendance>{
+ const result=await callFunction<SchoolDailyAttendance>('ownedSchoolDailyAttendance',{action:'read',...scope,afterId});
+ if(!result||result.organisationId!==scope.organisationId||result.yearId!==scope.yearId||result.sectionId!==scope.sectionId||typeof result.day!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(result.day)||result.section?.sectionId!==scope.sectionId||!Array.isArray(result.students)||result.students.length>25||result.students.some(s=>typeof s.learnerPersonId!=='string'||typeof s.displayName!=='string'||(s.status!==null&&s.status!=='present'&&s.status!=='absent')||!Number.isSafeInteger(s.revision)||s.revision<0||typeof s.locked!=='boolean')||(result.nextCursor!==null&&typeof result.nextCursor!=='string'))throw new Error('Invalid attendance response');
+ return result;
+}
+export async function saveOwnedSchoolAttendance(scope:SchoolAttendanceScope,input:{day:string;changes:Array<{learnerPersonId:string;status:SchoolAttendanceStatus;expectedRevision:number}>;correctionReason:string|null}):Promise<{day:string;changed:number}>{
+ const result=await callFunction<{day:string;changed:number}>('ownedSchoolDailyAttendance',{action:'save',...scope,...input});
+ if(result?.day!==input.day||!Number.isSafeInteger(result.changed)||result.changed<0||result.changed>input.changes.length)throw new Error('Invalid attendance save response');
+ return result;
+}

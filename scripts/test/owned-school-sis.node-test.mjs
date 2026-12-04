@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createOwnedCentre, setCentreHead, getOwnedCentre, setSchoolTeacher, setClassroomTeacher, listTeacherCentres } from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
+import { createOwnedCentre, setCentreHead, getOwnedCentre, setSchoolTeacher, setClassroomTeacher, listTeacherCentres, requireSchoolTeacher, hasCurrentClassroomAssignment, requireClassroomTeacher } from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
 
 import { parseSisReadRequest } from '../../functions/src/schoolOS/ownedSchool/sisReadRequest.ts';
 import { parseSisFamilyRequest } from '../../functions/src/schoolOS/ownedSchool/sisFamilyRequest.ts';
 
 const keys = {auth: uid=>`auth_${uid}`, role:(p,r,o)=>`role_${p}_${r}_${o??'global'}`,membership:(p,o)=>`member_${p}_${o}`,teacherRole:(p,o)=>`teacher_${p}_${o}`,teacherMembership:(p,o)=>`teacher_member_${p}_${o}`};
+const teacherAuthority={...keys,requireSchoolTeacher,hasCurrentClassroomAssignment,requireClassroomTeacher,authorize:getOwnedCentre};
 const authority={keys,authorize:getOwnedCentre,guardianKey:(g,l,t)=>`guardian_${g}_${l}_${t}`,parentRoleKey:p=>keys.role(p,'parent')};
 const org='owned-school-c1', other='owned-school-c2', yearId='2026-27', sectionId='NUR-A';
 const base=`ownedSchoolCentres/${org}/academicYears/${yearId}`;
@@ -37,7 +38,7 @@ async function fixture() {
   for(const centreCode of ['C1','C2'])await run(tx=>createOwnedCentre(tx,keys,'admin',{centreCode,name:'Synthetic School'}));
   await run(tx=>setCentreHead(tx,keys,'admin',{organisationId:org,targetUid:'head',active:true}));
   const op=(fn,uid,input)=>run(tx=>fn(tx,authority,uid,input,'2026-12-04'));
-  return {data,guardianPath,op,staff:(fn,uid,input)=>run(tx=>fn(tx,keys,uid,input)),createYear:(uid='head',input=year)=>op(createSchoolYear,uid,input),createSection:(uid='head',input=section)=>op(createSchoolSection,uid,input),register:(uid='admin',input=admission)=>op(registerExistingLearner,uid,input),get:(uid='head',input=lookup)=>op(getRegisteredLearner,uid,input),close:(uid='head')=>op(closeSchoolYear,uid,{organisationId:org,yearId})};
+  return {data,guardianPath,op,staff:(fn,uid,input,today='2026-12-04')=>run(tx=>fn(tx,teacherAuthority,uid,input,today)),createYear:(uid='head',input=year)=>op(createSchoolYear,uid,input),createSection:(uid='head',input=section)=>op(createSchoolSection,uid,input),register:(uid='admin',input=admission)=>op(registerExistingLearner,uid,input),get:(uid='head',input=lookup)=>op(getRegisteredLearner,uid,input),close:(uid='head')=>op(closeSchoolYear,uid,{organisationId:org,yearId})};
 }
 async function ready(){const f=await fixture();await f.createYear();await f.createSection();return f;}
 test('assigned head creates a custom academic year and section; records carry canonical scope and actor audit',async()=>{const f=await ready();assert.equal(f.data.get(base).createdBy,'headP');assert.equal(f.data.get(`${base}/sections/${sectionId}`).className,'Nursery');assert.equal(f.data.get(`${base}/sections/${sectionId}`).organisationId,org);});
@@ -561,4 +562,73 @@ test('teacher roster pagination has no duplicate or cross-class students and rev
  await f.staff(setSchoolTeacher,'admin',teacherGrant);
  assert.deepEqual(await f.staff(listTeacherClassrooms,'outsider',{organisationId:org,yearId}),[]);
  await assert.rejects(f.staff(readTeacherRoster,'outsider',{...classroomScope,afterId:null}),denied);
+});
+
+const attendanceScope={...classroomScope,mode:'teacher'};
+const markPath='ownedSchoolCentres/'+org+'/attendanceDays/2026-12-04/records/child';
+const attendanceSave={...attendanceScope,day:'2026-12-04',changes:[{learnerPersonId:'child',status:'present',expectedRevision:0}],correctionReason:null};
+test('daily attendance starts unmarked and saves exactly one school-day mark with an immutable event',async()=>{
+ const f=await teacherReady();
+ const before=await f.staff(readDailyAttendance,'outsider',{...attendanceScope,afterId:null});
+ assert.equal(before.students[0].status,null);assert.equal(before.students[0].revision,0);
+ assert.deepEqual(await f.staff(saveDailyAttendance,'outsider',attendanceSave),{day:'2026-12-04',changed:1});
+ assert.equal(f.data.get(markPath).status,'present');
+ assert.equal(f.data.get(markPath+'/events/1').previousStatus,null);
+ assert.equal(f.data.get(markPath+'/events/1').createdBy,'outsiderP');
+ const after=await f.staff(readDailyAttendance,'head',{...attendanceScope,mode:'management',afterId:null});
+ assert.equal(after.students[0].status,'present');assert.equal(after.students[0].revision,1);
+ await assert.rejects(f.staff(saveDailyAttendance,'outsider',attendanceSave),failed);
+ assert.equal((await f.staff(saveDailyAttendance,'outsider',{...attendanceSave,changes:[{...attendanceSave.changes[0],expectedRevision:1}]})).changed,0);
+});
+test('attendance corrections require a reason and retain old values and actor history',async()=>{
+ const f=await teacherReady();await f.staff(saveDailyAttendance,'outsider',attendanceSave);
+ const correction={...attendanceSave,mode:'management',changes:[{learnerPersonId:'child',status:'absent',expectedRevision:1}]};
+ await assert.rejects(f.staff(saveDailyAttendance,'head',correction),invalid);
+ await f.staff(saveDailyAttendance,'head',{...correction,correctionReason:'Confirmed absence with family'});
+ assert.equal(f.data.get(markPath).revision,2);assert.equal(f.data.get(markPath).status,'absent');
+ assert.equal(f.data.get(markPath+'/events/1').status,'present');
+ const event=f.data.get(markPath+'/events/2');assert.equal(event.previousStatus,'present');assert.equal(event.reason,'Confirmed absence with family');assert.equal(event.createdBy,'headP');
+ await assert.rejects(f.staff(saveDailyAttendance,'head',{...correction,correctionReason:'stale'}),failed);
+});
+test('teacher attendance rechecks school and classroom scope, including forged management mode and revoked access',async()=>{
+ const f=await teacherReady();
+ await assert.rejects(f.staff(readDailyAttendance,'outsider',{...attendanceScope,mode:'management',afterId:null}),denied);
+ await assert.rejects(f.staff(saveDailyAttendance,'head',attendanceSave),denied);
+ await f.createSection('head',{...section,sectionId:'K2-A',className:'K2'});
+ await assert.rejects(f.staff(saveDailyAttendance,'outsider',{...attendanceSave,sectionId:'K2-A'}),denied);
+ await f.staff(setSchoolTeacher,'admin',{...teacherGrant,active:false});
+ await assert.rejects(f.staff(saveDailyAttendance,'outsider',attendanceSave),denied);
+ assert(!f.data.has(markPath));
+});
+test('attendance batch validates every current student before writing and rejects duplicate or future-day changes',async()=>{
+ const f=await teacherReady();
+ const before=structuredClone([...f.data]);
+ await assert.rejects(f.staff(saveDailyAttendance,'outsider',{...attendanceSave,changes:[attendanceSave.changes[0],{learnerPersonId:'unregistered',status:'absent',expectedRevision:0}]}),failed);
+ await assert.rejects(f.staff(saveDailyAttendance,'outsider',{...attendanceSave,changes:[attendanceSave.changes[0],attendanceSave.changes[0]]}),invalid);
+ await assert.rejects(f.staff(saveDailyAttendance,'outsider',{...attendanceSave,day:'2026-12-05'}),invalid);
+ assert.deepEqual([...f.data],before);
+ f.data.set(registrationDoc,{...f.data.get(registrationDoc),admissionDate:'2026-12-05'});
+ assert.deepEqual((await f.staff(readDailyAttendance,'outsider',{...attendanceScope,afterId:null})).students,[]);
+ await assert.rejects(f.staff(saveDailyAttendance,'outsider',attendanceSave),failed);
+});
+test('same-day classroom transfer cannot create a second attendance record or disclose the original classroom mark',async()=>{
+ const f=await teacherReady();await f.staff(saveDailyAttendance,'outsider',attendanceSave);
+ await f.createSection('head',{...section,sectionId:'K2-A',className:'K2'});
+ await f.staff(setClassroomTeacher,'head',{...teacherAssign,sectionId:'K2-A'});
+ f.data.set(registrationDoc,{...f.data.get(registrationDoc),sectionId:'K2-A'});
+ const newScope={...attendanceScope,sectionId:'K2-A'};
+ const result=await f.staff(readDailyAttendance,'outsider',{...newScope,afterId:null});
+ assert.equal(result.students[0].locked,true);assert.equal(result.students[0].status,null);
+ await assert.rejects(f.staff(saveDailyAttendance,'outsider',{...attendanceSave,...newScope}),failed);
+ assert.equal(f.data.get(markPath).status,'present');
+});
+test('attendance pages are bounded and closed or out-of-range academic years cannot receive marks',async()=>{
+ const f=await teacherReady();populateRoster(f,40);
+ const page=await f.staff(readDailyAttendance,'outsider',{...attendanceScope,afterId:null});
+ assert.equal(page.students.length,25);assert(page.nextCursor);
+ const next=await f.staff(readDailyAttendance,'outsider',{...attendanceScope,afterId:page.nextCursor});
+ assert.equal(next.students.length,16);assert.equal(next.nextCursor,null);
+ await assert.rejects(f.staff(saveDailyAttendance,'outsider',attendanceSave,'2027-05-01'),failed);
+ await f.close();
+ await assert.rejects(f.staff(saveDailyAttendance,'head',{...attendanceSave,mode:'management'}),failed);
 });

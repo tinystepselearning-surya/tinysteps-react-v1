@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import {requireSchoolTeacher,hasCurrentClassroomAssignment,requireClassroomTeacher,type StaffKeys,type ClassroomScope,type CentreTransaction,type IdentityKeys,type RecordData,type OwnedCentreSummary} from './centreFoundation';
+import type {StaffKeys,ClassroomScope,CentreTransaction,IdentityKeys,RecordData,OwnedCentreSummary,requireSchoolTeacher,hasCurrentClassroomAssignment,requireClassroomTeacher} from './centreFoundation';
 
 /** School-year placement, not a second canonical Person, guardian relationship or course enrollment. */
 export class SisError extends Error {
@@ -783,12 +783,18 @@ export async function importSchoolIntakes(tx:CentreTransaction,authority:SisAuth
  return {preview:input.preview,newCount:plans.filter(p=>p.outcome==='new').length,existingCount:plans.filter(p=>p.outcome==='existing').length,rows:plans.map(p=>({sourceReference:p.sourceReference,intakeId:p.intake.intakeId,outcome:p.outcome}))};
 }
 
+export interface TeacherAuthority extends StaffKeys {
+ requireSchoolTeacher:typeof requireSchoolTeacher;
+ hasCurrentClassroomAssignment:typeof hasCurrentClassroomAssignment;
+ requireClassroomTeacher:typeof requireClassroomTeacher;
+ authorize:SisAuthority['authorize'];
+}
 /** Teacher workspace uses the same authoritative registration data, with no family/contact projection. */
 export interface TeacherRosterTransaction extends SisReadTransaction {
  listSectionRegistrations(path:string,sectionId:string,afterId:string|null,limit:number):Promise<Array<{id:string;data:RecordData}>>;
 }
-export async function listTeacherYears(tx:SisReadTransaction,keys:StaffKeys,uid:string,organisationId:string):Promise<SchoolYear[]>{
- await requireSchoolTeacher(tx,keys,uid,organisationId);
+export async function listTeacherYears(tx:SisReadTransaction,keys:TeacherAuthority,uid:string,organisationId:string):Promise<SchoolYear[]>{
+ await keys.requireSchoolTeacher(tx,keys,uid,organisationId);
  const rows=await boundedChildren(tx,root(organisationId)+'/academicYears',MAX_YEARS);
  const years:SchoolYear[]=[];
  for(const {id,data} of rows){
@@ -797,22 +803,22 @@ export async function listTeacherYears(tx:SisReadTransaction,keys:StaffKeys,uid:
  }
  return years.sort((a,b)=>b.startDate.localeCompare(a.startDate)||a.yearId.localeCompare(b.yearId));
 }
-export async function listTeacherClassrooms(tx:SisReadTransaction,keys:StaffKeys,uid:string,input:{organisationId:string;yearId:string}):Promise<SchoolSection[]>{
+export async function listTeacherClassrooms(tx:SisReadTransaction,keys:TeacherAuthority,uid:string,input:{organisationId:string;yearId:string}):Promise<SchoolSection[]>{
  const {organisationId,yearId}=input;
- const p=await requireSchoolTeacher(tx,keys,uid,organisationId);
+ const p=await keys.requireSchoolTeacher(tx,keys,uid,organisationId);
  await readYear(tx,organisationId,yearId,true);
  const rows=await boundedChildren(tx,yearPath(organisationId,yearId)+'/sections',MAX_SECTIONS);
  const sections:SchoolSection[]=[];
  for(const {id,data} of rows){
   const sectionId=code(id);
   state(matches(data,{schemaVersion:1,organisationId,yearId,sectionId,status:'active'}));
-  if(await hasCurrentClassroomAssignment(tx,keys,p,{organisationId,yearId,sectionId}))sections.push(await readSection(tx,organisationId,yearId,sectionId));
+  if(await keys.hasCurrentClassroomAssignment(tx,keys,p,{organisationId,yearId,sectionId}))sections.push(await readSection(tx,organisationId,yearId,sectionId));
  }
  return sections.sort((a,b)=>a.className.localeCompare(b.className)||a.sectionName.localeCompare(b.sectionName));
 }
-export async function readTeacherRoster(tx:TeacherRosterTransaction,keys:StaffKeys,uid:string,input:ClassroomScope&{afterId:string|null}){
+export async function readTeacherRoster(tx:TeacherRosterTransaction,keys:TeacherAuthority,uid:string,input:ClassroomScope&{afterId:string|null}){
  const {organisationId,yearId,sectionId}=input;
- await requireClassroomTeacher(tx,keys,uid,{organisationId,yearId,sectionId});
+ await keys.requireClassroomTeacher(tx,keys,uid,{organisationId,yearId,sectionId});
  const year=await readYear(tx,organisationId,yearId,true);
  const section=await readSection(tx,organisationId,yearId,sectionId);
  const cursor=input.afterId===null?null:requireId(input.afterId);
@@ -836,4 +842,96 @@ export async function readTeacherRoster(tx:TeacherRosterTransaction,keys:StaffKe
   if(students.length===25)break;
  }
  return {organisationId,yearId,sectionId,year,section,students,nextCursor:scanned>0&&rows.length>scanned?rows[scanned-1].id:null};
+}
+
+/** One mark per centre, school-local day and canonical learner. No default absence. */
+export type AttendanceStatus='present'|'absent';
+export type AttendanceScope=ClassroomScope&{mode:'teacher'|'management'};
+export type AttendanceChange={learnerPersonId:string;status:AttendanceStatus;expectedRevision:number};
+type AttendanceRecord={status:AttendanceStatus;revision:number;sectionId:string;yearId:string};
+function attendancePath(o:string,day:string,p:string){return root(o)+'/attendanceDays/'+date(day)+'/records/'+requireId(p);}
+async function attendanceActor(tx:CentreTransaction,keys:TeacherAuthority,uid:string,scope:AttendanceScope){
+ if(scope.mode==='teacher')return keys.requireClassroomTeacher(tx,keys,uid,{organisationId:scope.organisationId,yearId:scope.yearId,sectionId:scope.sectionId});
+ if(scope.mode!=='management')throw new SisError('invalid-argument');
+ const centre=await keys.authorize(tx,keys,uid,scope.organisationId);
+ if(centre.status!=='active'||centre.organisationId!==scope.organisationId)throw new SisError('permission-denied');
+ const auth=await tx.get('authIdentities/'+keys.auth(uid));state(auth!==null);
+ return requireId(auth.personId);
+}
+async function attendanceContext(tx:CentreTransaction,keys:TeacherAuthority,uid:string,scope:AttendanceScope,today:string){
+ const actorId=await attendanceActor(tx,keys,uid,scope);
+ const year=await readYear(tx,scope.organisationId,scope.yearId,true);
+ const section=await readSection(tx,scope.organisationId,scope.yearId,scope.sectionId);
+ const day=date(today);
+ state(day>=year.startDate&&day<=year.endDate);
+ return {actorId,year,section,day};
+}
+function existingMark(raw:RecordData|null,organisationId:string,day:string,learnerPersonId:string):AttendanceRecord|null{
+ if(!raw)return null;
+ state(matches(raw,{schemaVersion:1,organisationId,day,learnerPersonId}));
+ state(raw.status==='present'||raw.status==='absent');
+ state(typeof raw.revision==='number'&&Number.isSafeInteger(raw.revision)&&raw.revision>=1&&raw.revision<Number.MAX_SAFE_INTEGER);
+ return {status:raw.status,revision:raw.revision as number,sectionId:code(raw.sectionId),yearId:code(raw.yearId)};
+}
+async function eligibleAttendanceStudent(tx:CentreTransaction,scope:AttendanceScope,day:string,learnerPersonId:string,reg:RecordData|null){
+ state(matches(reg,{schemaVersion:1,organisationId:scope.organisationId,yearId:scope.yearId,sectionId:scope.sectionId,learnerPersonId}));
+ state(reg.status==='registered'||reg.status==='withdrawn');
+ if(reg.status!=='registered'||date(reg.admissionDate)>day)return null;
+ const person=await tx.get('people/'+learnerPersonId);
+ state(matches(person,{schemaVersion:1,personId:learnerPersonId,kind:'learner'}));
+ state(person.status==='active'||person.status==='suspended'||person.status==='archived');
+ if(person.status!=='active')return null;
+ return {learnerPersonId,displayName:name(person.displayName),...(reg.admissionNumber===undefined?{}:{admissionNumber:admissionNumberCode(reg.admissionNumber)})};
+}
+export async function readDailyAttendance(tx:TeacherRosterTransaction,keys:TeacherAuthority,uid:string,input:AttendanceScope&{afterId:string|null},today:string){
+ const {day,year,section}=await attendanceContext(tx,keys,uid,input,today);
+ const {organisationId,yearId,sectionId}=input;
+ const cursor=input.afterId===null?null:requireId(input.afterId);
+ const records=await tx.listSectionRegistrations(yearPath(organisationId,yearId)+'/yearRegistrations',sectionId,cursor,101);
+ state(records.length<=101);
+ const students:Array<{learnerPersonId:string;displayName:string;admissionNumber?:string;status:AttendanceStatus|null;revision:number;locked:boolean}>=[];
+ let scanned=0;
+ for(const {id,data} of records.slice(0,100)){
+  scanned++;
+  const student=await eligibleAttendanceStudent(tx,input,day,requireId(id),data);
+  if(!student)continue;
+  const mark=existingMark(await tx.get(attendancePath(organisationId,day,id)),organisationId,day,id);
+  const locked=mark!==null&&(mark.sectionId!==sectionId||mark.yearId!==yearId);
+  students.push({...student,status:locked?null:mark?.status??null,revision:locked?0:mark?.revision??0,locked});
+  if(students.length===25)break;
+ }
+ return {organisationId,yearId,sectionId,day,year,section,students,nextCursor:scanned>0&&records.length>scanned?records[scanned-1].id:null};
+}
+export async function saveDailyAttendance(tx:CentreTransaction,keys:TeacherAuthority,uid:string,input:AttendanceScope&{day:string;changes:AttendanceChange[];correctionReason:string|null},today:string){
+ const {day,actorId}=await attendanceContext(tx,keys,uid,input,today);
+ if(date(input.day)!==day||!Array.isArray(input.changes)||input.changes.length<1||input.changes.length>25)throw new SisError('invalid-argument');
+ const reason=input.correctionReason===null?null:name(input.correctionReason);
+ const seen=new Set<string>();
+ const plans=[];
+ for(const change of input.changes){
+  const p=requireId(change.learnerPersonId);
+  if(seen.has(p)||(change.status!=='present'&&change.status!=='absent')||!Number.isSafeInteger(change.expectedRevision)||change.expectedRevision<0||change.expectedRevision>=Number.MAX_SAFE_INTEGER)throw new SisError('invalid-argument');
+  seen.add(p);
+  const reg=await tx.get(registrationPath(input.organisationId,input.yearId,p));
+  state(await eligibleAttendanceStudent(tx,input,day,p,reg)!==null);
+  const path=attendancePath(input.organisationId,day,p);
+  const prior=existingMark(await tx.get(path),input.organisationId,day,p);
+  state(prior===null||(prior.yearId===input.yearId&&prior.sectionId===input.sectionId));
+  state((prior?.revision??0)===change.expectedRevision);
+  if(prior?.status===change.status)continue;
+  if(prior&&reason===null)throw new SisError('invalid-argument');
+  const revision=(prior?.revision??0)+1;
+  const eventPath=path+'/events/'+String(revision);
+  state(await tx.get(eventPath)===null);
+  plans.push({p,path,prior,revision,eventPath,status:change.status});
+ }
+ const fields=audit(tx,actorId);
+ for(const plan of plans){
+  const identity={organisationId:input.organisationId,yearId:input.yearId,sectionId:input.sectionId,day,learnerPersonId:plan.p};
+  const mark={...identity,status:plan.status,revision:plan.revision,updatedAt:fields.updatedAt,updatedBy:actorId};
+  if(plan.prior)tx.update(plan.path,mark);
+  else tx.create(plan.path,{...fields,...mark});
+  tx.create(plan.eventPath,{...fields,...identity,revision:plan.revision,previousStatus:plan.prior?.status??null,status:plan.status,reason:plan.prior?reason:null,actorMode:input.mode});
+ }
+ return {day,changed:plans.length};
 }

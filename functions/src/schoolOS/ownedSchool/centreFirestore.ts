@@ -1,9 +1,9 @@
 import type * as admin from 'firebase-admin';
 import { FieldValue, FieldPath } from 'firebase-admin/firestore';
 import { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId, buildGuardianRelationshipId } from '../identity/idStrategy';
-import { createOwnedCentre, getOwnedCentre, setCentreHead, listOwnedCentres, requireAdmin, setSchoolTeacher, setClassroomTeacher, listSchoolTeachers, listTeacherCentres, type StaffKeys, type CentreDirectoryMode, type CentreDirectoryTransaction } from './centreFoundation';
+import { createOwnedCentre, getOwnedCentre, setCentreHead, listOwnedCentres, requireAdmin, setSchoolTeacher, setClassroomTeacher, listSchoolTeachers, listTeacherCentres, requireSchoolTeacher, hasCurrentClassroomAssignment, requireClassroomTeacher, type StaffKeys, type CentreDirectoryMode, type CentreDirectoryTransaction } from './centreFoundation';
 
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, type TeacherRosterTransaction, type AcademicEditTransaction, type SchoolProfileTransaction, type SisIntakeTransaction, type SisFamilyTransaction, type SisFamilyAuthority, type SisReadTransaction } from './sisFoundation';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, type TeacherAuthority, type TeacherRosterTransaction, type AcademicEditTransaction, type SchoolProfileTransaction, type SisIntakeTransaction, type SisFamilyTransaction, type SisFamilyAuthority, type SisReadTransaction } from './sisFoundation';
 
 const keys: StaffKeys = {
   auth: uid => buildAuthIdentityId('firebase', uid),
@@ -63,12 +63,19 @@ function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirec
     timestamp: () => FieldValue.serverTimestamp(),
   }));
 }
+const teacherAuthority:TeacherAuthority={...keys,requireSchoolTeacher,hasCurrentClassroomAssignment,requireClassroomTeacher,authorize:getOwnedCentre};
+export function ownedSchoolAttendanceService(db:admin.firestore.Firestore){
+ return {
+  read:(uid:string,input:Parameters<typeof readDailyAttendance>[3])=>transaction(db,tx=>readDailyAttendance(tx,teacherAuthority,uid,input,schoolLocalDate())),
+  save:(uid:string,input:Parameters<typeof saveDailyAttendance>[3])=>transaction(db,tx=>saveDailyAttendance(tx,teacherAuthority,uid,input,schoolLocalDate())),
+ };
+}
 export function ownedSchoolTeacherService(db:admin.firestore.Firestore){
  return {
   centres:(uid:string)=>transaction(db,tx=>listTeacherCentres(tx,keys,uid)),
-  years:(uid:string,o:string)=>transaction(db,tx=>listTeacherYears(tx,keys,uid,o)),
-  classrooms:(uid:string,input:Parameters<typeof listTeacherClassrooms>[3])=>transaction(db,tx=>listTeacherClassrooms(tx,keys,uid,input)),
-  roster:(uid:string,input:Parameters<typeof readTeacherRoster>[3])=>transaction(db,tx=>readTeacherRoster(tx,keys,uid,input)),
+  years:(uid:string,o:string)=>transaction(db,tx=>listTeacherYears(tx,teacherAuthority,uid,o)),
+  classrooms:(uid:string,input:Parameters<typeof listTeacherClassrooms>[3])=>transaction(db,tx=>listTeacherClassrooms(tx,teacherAuthority,uid,input)),
+  roster:(uid:string,input:Parameters<typeof readTeacherRoster>[3])=>transaction(db,tx=>readTeacherRoster(tx,teacherAuthority,uid,input)),
  };
 }
 export function ownedSchoolStaffService(db:admin.firestore.Firestore){
