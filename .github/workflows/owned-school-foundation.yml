@@ -23,6 +23,7 @@ on:
       - 'src/tests/components/OwnedSchoolPortalPage.spec.tsx'
       - 'src/tests/components/OwnedSchoolParentOnboarding.spec.tsx'
       - 'src/tests/services/ownedSchoolParentOnboarding.spec.ts'
+      - 'src/tests/services/ownedSchoolImportCsv.spec.ts'
       - 'src/tests/pages/LoginPage.spec.tsx'
       - 'firestore.rules'
       - 'firebase.json'
@@ -76,6 +77,6 @@ jobs:
           npm --prefix functions run build
           npm run typecheck
       - name: Login and portal regression
-        run: npx vitest run src/tests/components/RoleGate.spec.tsx src/tests/components/OwnedSchoolPortalPage.spec.tsx src/tests/pages/LoginPage.spec.tsx src/tests/components/OwnedSchoolParentOnboarding.spec.tsx src/tests/services/ownedSchoolParentOnboarding.spec.ts
+        run: npx vitest run src/tests/components/RoleGate.spec.tsx src/tests/components/OwnedSchoolPortalPage.spec.tsx src/tests/pages/LoginPage.spec.tsx src/tests/components/OwnedSchoolParentOnboarding.spec.tsx src/tests/services/ownedSchoolParentOnboarding.spec.ts src/tests/services/ownedSchoolImportCsv.spec.ts
       - name: Real centre transactions against isolated Firestore
         run: npx --yes firebase-tools@15.30.0 emulators:exec --project demo-tinysteps-owned-school --only firestore 'node --test scripts/test/owned-school-centre.emulator.mjs'

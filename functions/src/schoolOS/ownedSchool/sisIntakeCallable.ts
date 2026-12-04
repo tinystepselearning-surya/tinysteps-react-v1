@@ -18,6 +18,7 @@ export const ownedSchoolManageIntake=onCall({region:'asia-south1',memory:'256MiB
   const service=ownedSchoolSisService(admin.firestore());
   switch(input.action){
    case 'submit':return await service.submitIntake(uid,input);
+   case 'import':return await service.importIntakes(uid,input);
    case 'list':return await service.listIntakes(uid,input);
    case 'cancel':return await service.cancelIntake(uid,input);
    case 'approve':return await service.approveIntake(uid,input);

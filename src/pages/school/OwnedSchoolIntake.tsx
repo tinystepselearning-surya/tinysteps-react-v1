@@ -3,6 +3,7 @@ import type {FormEvent} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {Button} from '@components/ui/button';
 import OwnedSchoolFamilyReview,{type ReviewedFamilySelection} from './OwnedSchoolFamilyReview';
+import OwnedSchoolBulkImport from './OwnedSchoolBulkImport';
 import {listOwnedSchoolIntakes,submitOwnedSchoolIntake,cancelOwnedSchoolIntake,approveOwnedSchoolIntake,completeOwnedSchoolAdmission,revokeOwnedSchoolAdmission,type OwnedSchoolIntakeRow,type OwnedSchoolMode,type SchoolYearSummary,type SchoolSectionSummary} from '../../services/ownedSchoolService';
 const field='w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
 const labels={submitted:'Awaiting central review',cancelled:'Cancelled',approved:'Approved — ready to complete',consumed:'Admission completed',revoked:'Approval revoked'};
@@ -24,6 +25,7 @@ function useOperation(){
 }
 export default function OwnedSchoolIntake({uid,mode,year,sections,onRegistrationSaved}:Props){
  const [open,setOpen]=useState(false);
+ const [importOpen,setImportOpen]=useState(false);
  const [cursors,setCursors]=useState<Array<string|null>>([null]);
  const [reviewId,setReviewId]=useState<string|null>(null);
  const [action,setAction]=useState<{id:string;kind:'cancel'|'complete'|'revoke'}|null>(null);
@@ -49,8 +51,9 @@ export default function OwnedSchoolIntake({uid,mode,year,sections,onRegistration
   <p className="text-xs text-slate-500">Submit a family request for central identity review. An intake does not create a login, learner profile or enrolment.</p>
   {year.status==='open'&&sections.length>0&&<Button type="button" variant="outline" onClick={()=>setOpen(!open)} disabled={pending}>{open?'Close intake form':'New admission request'}</Button>}
   {open&&year.status==='open'&&<IntakeForm year={year} sections={sections} onSaved={()=>{setOpen(false);refresh();}}/>}
+  {mode==='admin'&&year.status==='open'&&sections.length>0&&!query.isFetching&&!query.isError&&<div className="space-y-2"><Button type="button" variant="outline" disabled={pending} onClick={()=>setImportOpen(v=>!v)}>{importOpen?'Hide existing student import':'Bulk import existing students'}</Button>{importOpen&&<OwnedSchoolBulkImport year={year} sections={sections} onImported={refresh}/>}</div>}
   {query.isFetching?<p role="status" className="text-sm">Verifying admission requests…</p>:query.isError?<p role="alert" className="text-sm">Admission requests could not be verified. Refresh to try again.</p>:rows.length===0?<p className="text-sm text-slate-500">No requests on this page.</p>:<ul className="space-y-2">{rows.map(row=><li key={row.intakeId} className="space-y-2 rounded border p-3">
-   <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0"><p className="break-words font-medium">{row.learnerName??'Admission request'}</p><p className="text-xs text-slate-500 break-all">Reference: {row.intakeId}</p><p className="text-sm">{sections.find(s=>s.sectionId===row.sectionId)?.className??row.sectionId} · {sections.find(s=>s.sectionId===row.sectionId)?.sectionName??''} · {row.admissionDate}</p>{row.status==='submitted'&&<p className="break-words text-sm">{row.guardianName} · {row.guardianEmail}</p>}</div><span className="rounded bg-slate-100 px-2 py-1 text-xs text-slate-700">{labels[row.status]}</span></div>
+   <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0"><p className="break-words font-medium">{row.learnerName??'Admission request'}</p><p className="text-xs text-slate-500 break-all">Reference: {row.sourceReference??row.intakeId}</p><p className="text-sm">{sections.find(s=>s.sectionId===row.sectionId)?.className??row.sectionId} · {sections.find(s=>s.sectionId===row.sectionId)?.sectionName??''} · {row.admissionDate}</p>{row.status==='submitted'&&<p className="break-words text-sm">{row.guardianName} · {row.guardianEmail}</p>}</div><span className="rounded bg-slate-100 px-2 py-1 text-xs text-slate-700">{labels[row.status]}</span></div>
    <div className="flex flex-wrap gap-2">
     {row.status==='submitted'&&mode==='admin'&&year.status==='open'&&<Button type="button" variant="outline" disabled={pending} onClick={()=>{setReviewId(row.intakeId);setAction(null);}}>Review family</Button>}
     {row.status==='submitted'&&<Button type="button" variant="outline" disabled={pending} onClick={()=>{setReviewId(null);setAction({id:row.intakeId,kind:'cancel'});}}>Cancel request</Button>}

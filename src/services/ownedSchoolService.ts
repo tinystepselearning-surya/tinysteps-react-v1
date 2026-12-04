@@ -105,7 +105,7 @@ export async function setOwnedSchoolHead(input:{organisationId:string;targetUid:
 export interface OwnedSchoolIntakeRow {
   intakeId:string;organisationId:string;yearId:string;sectionId:string;admissionDate:string;
   status:'submitted'|'cancelled'|'approved'|'consumed'|'revoked';
-  learnerName?:string;guardianName?:string;guardianEmail?:string;approvalId?:string;
+  learnerName?:string;guardianName?:string;guardianEmail?:string;approvalId?:string;sourceReference?:string;
 }
 export async function listOwnedSchoolIntakes(organisationId:string,yearId:string,afterId:string|null):Promise<{rows:OwnedSchoolIntakeRow[];nextCursor:string|null}>{
  const response=await callFunction<{rows:OwnedSchoolIntakeRow[];nextCursor:string|null}>('ownedSchoolManageIntake',{action:'list',organisationId,yearId,afterId});
@@ -177,4 +177,12 @@ export async function editOwnedSchoolSection(input:{organisationId:string;yearId
  const response=await callFunction<{section:SchoolSectionSummary}>('ownedSchoolSetupSis',{...input,action:'editSection'});
  if(!response?.section||response.section.organisationId!==input.organisationId||response.section.yearId!==input.yearId||response.section.sectionId!==input.sectionId)throw new Error('Invalid academic correction response');
  return response.section;
+}
+
+export type SchoolImportRow={sourceReference:string;learnerName:string;guardianName:string;guardianEmail:string;sectionId:string;admissionDate:string};
+export interface SchoolImportResult {preview:boolean;newCount:number;existingCount:number;rows:Array<{sourceReference:string;intakeId:string;outcome:'new'|'existing'}>}
+export async function importOwnedSchoolIntakes(input:{organisationId:string;yearId:string;rows:SchoolImportRow[];contactPermissionConfirmed:true;preview:boolean}):Promise<SchoolImportResult>{
+ const response=await callFunction<SchoolImportResult>('ownedSchoolManageIntake',{action:'import',...input});
+ if(!response||response.preview!==input.preview||!Array.isArray(response.rows)||response.rows.length!==input.rows.length||!Number.isInteger(response.newCount)||!Number.isInteger(response.existingCount)||response.newCount<0||response.existingCount<0||response.newCount+response.existingCount!==input.rows.length||response.rows.some((row,i)=>row.sourceReference!==input.rows[i].sourceReference||!/^M-[A-F0-9]{30}$/.test(row.intakeId)||(row.outcome!=='new'&&row.outcome!=='existing'))||response.newCount!==response.rows.filter(r=>r.outcome==='new').length)throw new Error('Invalid import result');
+ return response;
 }

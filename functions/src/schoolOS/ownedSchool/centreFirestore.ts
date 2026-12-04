@@ -3,7 +3,7 @@ import { FieldValue, FieldPath } from 'firebase-admin/firestore';
 import { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId, buildGuardianRelationshipId } from '../identity/idStrategy';
 import { createOwnedCentre, getOwnedCentre, setCentreHead, listOwnedCentres, requireAdmin, type CentreDirectoryMode, type CentreDirectoryTransaction, type IdentityKeys } from './centreFoundation';
 
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, type AcademicEditTransaction, type SchoolProfileTransaction, type SisIntakeTransaction, type SisFamilyTransaction, type SisFamilyAuthority, type SisReadTransaction } from './sisFoundation';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, type AcademicEditTransaction, type SchoolProfileTransaction, type SisIntakeTransaction, type SisFamilyTransaction, type SisFamilyAuthority, type SisReadTransaction } from './sisFoundation';
 
 const keys: IdentityKeys = {
   auth: uid => buildAuthIdentityId('firebase', uid),
@@ -84,6 +84,7 @@ export function ownedSchoolSisService(db: admin.firestore.Firestore) {
     readProfile: (uid:string,input:Parameters<typeof readSchoolStudentProfile>[3])=>transaction(db,tx=>readSchoolStudentProfile(tx,sisAuthority,uid,input)),
     updateProfile: (uid:string,input:Parameters<typeof updateSchoolStudentDetails>[3])=>transaction(db,tx=>updateSchoolStudentDetails(tx,sisAuthority,uid,input)),
     nominateGuardian: (uid:string,input:Parameters<typeof nominateSchoolGuardian>[3])=>transaction(db,tx=>nominateSchoolGuardian(tx,sisAuthority,uid,input)),
+    importIntakes:(uid:string,input:Parameters<typeof importSchoolIntakes>[3])=>transaction(db,tx=>importSchoolIntakes(tx,sisAuthority,uid,input)),
     submitIntake: (uid:string,input:Parameters<typeof submitSchoolIntake>[3])=>transaction(db,tx=>submitSchoolIntake(tx,sisAuthority,uid,input)),
     cancelIntake: (uid:string,input:Parameters<typeof cancelSchoolIntake>[3])=>transaction(db,tx=>cancelSchoolIntake(tx,sisAuthority,uid,input)),
     approveIntake: (uid:string,input:Parameters<typeof approveSchoolIntake>[3])=>transaction(db,tx=>approveSchoolIntake(tx,sisAuthority,uid,input)),

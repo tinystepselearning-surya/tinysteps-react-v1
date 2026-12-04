@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { CentreTransaction, IdentityKeys, RecordData, OwnedCentreSummary } from './centreFoundation';
 
 /** School-year placement, not a second canonical Person, guardian relationship or course enrollment. */
@@ -482,7 +483,7 @@ export interface SchoolIntakeInput {
 export interface SchoolIntakeRow {
   intakeId:string; organisationId:string; yearId:string; sectionId:string; admissionDate:string;
   status:'submitted'|'cancelled'|'approved'|'consumed'|'revoked';
-  learnerName?:string; guardianName?:string; guardianEmail?:string; approvalId?:string;
+  learnerName?:string; guardianName?:string; guardianEmail?:string; approvalId?:string; sourceReference?:string;
 }
 export interface SisIntakeTransaction extends CentreTransaction {
   listOrderedChildren(path:string, afterId:string|null, limit:number):Promise<Array<{id:string;data:RecordData}>>;
@@ -558,7 +559,7 @@ export async function listSchoolIntakes(tx:SisIntakeTransaction,authority:SisAut
     state(matches(data,{schemaVersion:1,organisationId:input.organisationId,yearId:input.yearId,intakeId}));
     const sectionId=code(data.sectionId),admissionDate=date(data.admissionDate);
     state(admissionDate>=year.startDate&&admissionDate<=year.endDate);
-    const common={intakeId,organisationId:input.organisationId,yearId:input.yearId,sectionId,admissionDate};
+    const common={intakeId,organisationId:input.organisationId,yearId:input.yearId,sectionId,admissionDate,...(data.sourceReference===undefined?{}:{sourceReference:importReference(data.sourceReference)})};
     if(data.status==='submitted'){
       const intake=intakeFields(data as unknown as SchoolIntakeInput);
       rows.push({...common,status:'submitted',learnerName:intake.learnerName,guardianName:intake.guardianName,guardianEmail:intake.guardianEmail});
@@ -723,4 +724,61 @@ export async function editSchoolSection(tx:CentreTransaction,authority:SisAuthor
   tx.update(sectionPath(organisationId,yearId,sectionId),{className,sectionName,updatedAt:tx.timestamp(),updatedBy:actorId});
  }
  return {...prior,className,sectionName};
+}
+
+/** Existing school migration: stage reviewed source rows, not identity writes. */
+export interface SchoolImportRow {
+ sourceReference:string;learnerName:string;guardianName:string;guardianEmail:string;sectionId:string;admissionDate:string;
+}
+export interface SchoolImportInput {
+ organisationId:string;yearId:string;rows:SchoolImportRow[];contactPermissionConfirmed:true;preview:boolean;
+}
+function importReference(value:unknown):string{
+ if(typeof value!=='string'||!/^[A-Z0-9][A-Z0-9_-]{0,63}$/.test(value))throw new SisError('invalid-argument');
+ return value;
+}
+function importIntakeId(organisationId:string,yearId:string,reference:string):string{
+ return 'M-'+createHash('sha256').update(JSON.stringify([organisationId,yearId,reference])).digest('hex').slice(0,30).toUpperCase();
+}
+export async function importSchoolIntakes(tx:CentreTransaction,authority:SisAuthority,uid:string,input:SchoolImportInput){
+ const {organisationId,yearId}=input;
+ const actorId=await adminActor(tx,authority,uid,organisationId);
+ if(input.contactPermissionConfirmed!==true||typeof input.preview!=='boolean'||!Array.isArray(input.rows)||input.rows.length<1||input.rows.length>100)throw new SisError('invalid-argument');
+ const year=await readYear(tx,organisationId,yearId,true);
+ const refs=new Set<string>(),familyKeys=new Set<string>();
+ const normalized=input.rows.map(row=>{
+  const sourceReference=importReference(row.sourceReference);
+  const intakeId=importIntakeId(organisationId,yearId,sourceReference);
+  const intake=intakeFields({organisationId,yearId,intakeId,sectionId:row.sectionId,admissionDate:row.admissionDate,learnerName:row.learnerName,guardianName:row.guardianName,guardianEmail:row.guardianEmail,contactPermissionConfirmed:true});
+  const familyKey=JSON.stringify([intake.learnerName.toLowerCase().replace(/\s+/g,' '),intake.guardianEmail]);
+  if(refs.has(sourceReference)||familyKeys.has(familyKey))throw new SisError('already-exists');
+  refs.add(sourceReference);familyKeys.add(familyKey);
+  state(intake.admissionDate>=year.startDate&&intake.admissionDate<=year.endDate);
+  return {sourceReference,intake};
+ });
+ // All reads precede writes. A failed row rejects the entire batch.
+ for(const sectionId of new Set(normalized.map(row=>row.intake.sectionId)))await readSection(tx,organisationId,yearId,sectionId);
+ const plans=await Promise.all(normalized.map(async({sourceReference,intake})=>{
+  const path=intakePath(organisationId,yearId,intake.intakeId);
+  const existing=await tx.get(path);
+  const approval=await tx.get(approvalPath(organisationId,intake.intakeId));
+  if(!existing){
+   if(approval)throw new SisError('already-exists');
+   return {sourceReference,intake,path,outcome:'new' as const};
+  }
+  state(matches(existing,{schemaVersion:1,organisationId,yearId,intakeId:intake.intakeId,sourceReference,importSource:'existing-school'}));
+  if(existing.status==='submitted'){
+   if(!matches(existing,{...intake,status:'submitted'})||approval)throw new SisError('already-exists');
+  }else if(existing.status==='linked'){
+   state(existing.approvalId===intake.intakeId&&matches(approval,{schemaVersion:1,organisationId,yearId,intakeId:intake.intakeId,approvalId:intake.intakeId})&&(approval.status==='approved'||approval.status==='consumed'||approval.status==='revoked'));
+  }else{
+   state(existing.status==='cancelled'&&approval===null);
+  }
+  return {sourceReference,intake,path,outcome:'existing' as const};
+ }));
+ if(!input.preview){
+  const fields=audit(tx,actorId);
+  for(const plan of plans)if(plan.outcome==='new')tx.create(plan.path,{...fields,...plan.intake,sourceReference:plan.sourceReference,importSource:'existing-school',status:'submitted'});
+ }
+ return {preview:input.preview,newCount:plans.filter(p=>p.outcome==='new').length,existingCount:plans.filter(p=>p.outcome==='existing').length,rows:plans.map(p=>({sourceReference:p.sourceReference,intakeId:p.intake.intakeId,outcome:p.outcome}))};
 }

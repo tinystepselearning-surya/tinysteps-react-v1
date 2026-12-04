@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createOwnedCentre, setCentreHead, getOwnedCentre } from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
 
 import { parseSisReadRequest } from '../../functions/src/schoolOS/ownedSchool/sisReadRequest.ts';
 import { parseSisFamilyRequest } from '../../functions/src/schoolOS/ownedSchool/sisFamilyRequest.ts';
@@ -449,4 +449,55 @@ test('academic corrections reject unauthorized scope, closed years and malformed
  await f.close();
  await assert.rejects(f.op(editSchoolYear,'admin',yearCorrection),failed);
  await assert.rejects(f.op(editSchoolSection,'head',sectionCorrection),failed);
+});
+
+const importedRow={sourceReference:'OLD-001',learnerName:'Synthetic Learner',guardianName:'Synthetic Guardian',guardianEmail:'guardian@example.test',sectionId,admissionDate:'2026-12-04'};
+const importInput={organisationId:org,yearId,rows:[importedRow],contactPermissionConfirmed:true,preview:true};
+test('migration preview is read-only and staging creates intake only; exact retries skip existing source rows',async()=>{
+ const f=await ready(),before=structuredClone([...f.data]);
+ const preview=await f.op(importSchoolIntakes,'admin',importInput);
+ assert.equal(preview.newCount,1);assert.equal(preview.preview,true);assert.deepEqual([...f.data],before);
+ const result=await f.op(importSchoolIntakes,'admin',{...importInput,preview:false});
+ assert.equal(result.rows[0].intakeId,preview.rows[0].intakeId);assert.equal(result.newCount,1);
+ const added=[...f.data].filter(([path])=>!new Map(before).has(path));
+ assert.equal(added.length,1);assert.equal(added[0][1].sourceReference,'OLD-001');assert.equal(added[0][1].status,'submitted');
+ const after=structuredClone([...f.data]);
+ const retry=await f.op(importSchoolIntakes,'admin',{...importInput,preview:false});
+ assert.equal(retry.existingCount,1);assert.equal(retry.newCount,0);assert.deepEqual([...f.data],after);
+ assert.equal((await f.op(listSchoolIntakes,'head',{organisationId:org,yearId,afterId:null})).rows[0].sourceReference,'OLD-001');
+});
+test('migration staging rejects changed source rows and duplicates atomically, permits distinct siblings',async()=>{
+ const f=await ready();
+ const sibling={...importedRow,sourceReference:'OLD-002',learnerName:'Synthetic Sibling'};
+ await f.op(importSchoolIntakes,'admin',{...importInput,rows:[importedRow,sibling],preview:false});
+ const before=structuredClone([...f.data]),newRow={...sibling,sourceReference:'OLD-003',learnerName:'Another learner'};
+ for(const rows of [[newRow,{...importedRow,learnerName:'Changed'}],[newRow,newRow],[newRow,{...newRow,sourceReference:'OLD-004'}]])await assert.rejects(f.op(importSchoolIntakes,'admin',{...importInput,rows,preview:false}),duplicate);
+ assert.deepEqual([...f.data],before);
+});
+test('migration enforces central admin, school scope, open year, placement, dates and confirmation',async()=>{
+ const f=await ready(),before=structuredClone([...f.data]);
+ await assert.rejects(f.op(importSchoolIntakes,'head',importInput),denied);
+ await assert.rejects(f.op(importSchoolIntakes,'outsider',importInput),denied);
+ await assert.rejects(f.op(importSchoolIntakes,'admin',{...importInput,contactPermissionConfirmed:false}),invalid);
+ for(const changed of [{sectionId:'MISSING'},{admissionDate:'2027-05-01'}])await assert.rejects(f.op(importSchoolIntakes,'admin',{...importInput,rows:[importedRow,{...importedRow,sourceReference:'OLD-002',learnerName:'Sibling',...changed}],preview:false}),failed);
+ assert.deepEqual([...f.data],before);
+ await f.close();await assert.rejects(f.op(importSchoolIntakes,'admin',importInput),failed);
+});
+test('imported rows follow existing approval and registration flow with permanent automatic number and source replay protection',async()=>{
+ const f=await ready();
+ const staged=await f.op(importSchoolIntakes,'admin',{...importInput,preview:false});
+ const intakeId=staged.rows[0].intakeId;
+ await f.op(approveSchoolIntake,'admin',{organisationId:org,yearId,intakeId,learnerPersonId:'child',guardianPersonId:'guardian',relationshipType:'parent',reviewConfirmed:true});
+ const registered=await f.op(completeSchoolAdmission,'head',{organisationId:org,approvalId:intakeId});
+ assert.equal(registered.admissionNumber,'TS-C1-0001');
+ const replay=await f.op(importSchoolIntakes,'admin',{...importInput,preview:false});assert.equal(replay.existingCount,1);
+ const listed=await f.op(listSchoolIntakes,'head',{organisationId:org,yearId,afterId:null});
+ assert.equal(listed.rows[0].status,'consumed');assert.equal(listed.rows[0].sourceReference,'OLD-001');assert.equal(listed.rows[0].guardianEmail,undefined);
+});
+test('cancelled migration source references are never silently revived',async()=>{
+ const f=await ready(),result=await f.op(importSchoolIntakes,'admin',{...importInput,preview:false});
+ const intakeId=result.rows[0].intakeId;
+ await f.op(cancelSchoolIntake,'head',{organisationId:org,yearId,intakeId});
+ const retry=await f.op(importSchoolIntakes,'admin',{...importInput,preview:false});
+ assert.equal(retry.existingCount,1);assert.equal((await f.op(listSchoolIntakes,'head',{organisationId:org,yearId,afterId:null})).rows[0].status,'cancelled');
 });

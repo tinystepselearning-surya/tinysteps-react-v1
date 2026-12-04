@@ -1,5 +1,6 @@
-import type { SchoolIntakeInput } from './sisFoundation';
+import type { SchoolIntakeInput, SchoolImportInput, SchoolImportRow } from './sisFoundation';
 export type SisIntakeRequest=({action:'submit'}&SchoolIntakeInput)
+ | ({action:'import'}&SchoolImportInput)
  | {action:'list';organisationId:string;yearId:string;afterId:string|null}
  | {action:'cancel';organisationId:string;yearId:string;intakeId:string}
  | {action:'approve';organisationId:string;yearId:string;intakeId:string;learnerPersonId:string;guardianPersonId:string;relationshipType:'parent'|'guardian';reviewConfirmed:true};
@@ -18,6 +19,18 @@ export function parseSisIntakeRequest(value:unknown):SisIntakeRequest|null{
  const exact=(keys:string[])=>Object.keys(d).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(d,k));
  const base=['action','organisationId','yearId'];
  if(action==='list'&&exact([...base,'afterId'])&&(d.afterId===null||code(d.afterId)))return {action,organisationId,yearId,afterId:d.afterId};
+ if(action==='import'&&exact([...base,'rows','contactPermissionConfirmed','preview'])&&d.contactPermissionConfirmed===true&&typeof d.preview==='boolean'&&Array.isArray(d.rows)&&d.rows.length>=1&&d.rows.length<=100){
+  const rows:SchoolImportRow[]=[];
+  for(const value of d.rows){
+   if(!value||typeof value!=='object'||Array.isArray(value))return null;
+   const row=value as Record<string,unknown>;
+   const keys=['sourceReference','learnerName','guardianName','guardianEmail','sectionId','admissionDate'];
+   if(Object.keys(row).length!==keys.length||!keys.every(key=>Object.prototype.hasOwnProperty.call(row,key)))return null;
+   if(typeof row.sourceReference!=='string'||! /^[A-Z0-9][A-Z0-9_-]{0,63}$/.test(row.sourceReference)||!text(row.learnerName)||!text(row.guardianName)||!email(row.guardianEmail)||!code(row.sectionId)||!date(row.admissionDate))return null;
+   rows.push({sourceReference:row.sourceReference,learnerName:row.learnerName.trim(),guardianName:row.guardianName.trim(),guardianEmail:row.guardianEmail.trim().toLowerCase(),sectionId:row.sectionId,admissionDate:row.admissionDate});
+  }
+  return {action,organisationId,yearId,rows,contactPermissionConfirmed:true,preview:d.preview};
+ }
  if(!code(d.intakeId))return null;
  const common={organisationId,yearId,intakeId:d.intakeId};
  if(action==='cancel'&&exact([...base,'intakeId']))return {...common,action};

@@ -14,3 +14,13 @@ test('intake parser rejects injected authority, arbitrary canonical identity fie
 test('intake parser requires confirmation and valid identity, date and contact fields',()=>{
  for(const value of [{...intake,contactPermissionConfirmed:false},{...intake,guardianEmail:'invalid'},{...intake,learnerName:' '},{...intake,guardianName:'x'.repeat(121)},{...intake,admissionDate:'2026-02-30'},{...approve,reviewConfirmed:false},{...approve,learnerPersonId:'guardian'},{...approve,relationshipType:'other'}])assert.equal(parseSisIntakeRequest(value),null);
 });
+
+const imported={sourceReference:'OLD-001',learnerName:'Learner',guardianName:'Guardian',guardianEmail:'guardian@example.test',sectionId:'NUR-A',admissionDate:'2026-12-04'};
+const importRequest={...scope,action:'import',rows:[imported],contactPermissionConfirmed:true,preview:true};
+test('migration request accepts exact batch shapes and normalizes family fields',()=>{
+ assert.deepEqual(parseSisIntakeRequest(importRequest),importRequest);
+ assert.deepEqual(parseSisIntakeRequest({...importRequest,rows:[{...imported,guardianEmail:' GUARDIAN@EXAMPLE.TEST '}],preview:false}),{...importRequest,preview:false});
+});
+test('migration request rejects identity and numbering overrides, oversized or malformed batches',()=>{
+ for(const value of [{...importRequest,rows:[]},{...importRequest,rows:Array(101).fill(imported)},{...importRequest,rows:[{...imported,admissionNumber:'TS-C1-0001'}]},{...importRequest,rows:[{...imported,learnerPersonId:'x'}]},{...importRequest,rows:[{...imported,sourceReference:'../bad'}]},{...importRequest,rows:[null]},{...importRequest,preview:'true'},{...importRequest,contactPermissionConfirmed:false},{...importRequest,uid:'admin'}])assert.equal(parseSisIntakeRequest(value),null);
+});
