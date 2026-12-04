@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createOwnedCentre, setCentreHead, getOwnedCentre, setSchoolTeacher, setClassroomTeacher, listTeacherCentres, requireSchoolTeacher, hasCurrentClassroomAssignment, requireClassroomTeacher, resolvePublicOwnedCentre } from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance, createSchoolFeePlan, listSchoolFeePlans, readSchoolFeeAssessment, assignSchoolFeePlan, readSchoolFeeLedger, postSchoolFeeEntry, reverseSchoolFeePayment, readSchoolPaymentReceipt, readSchoolFeeReport, readSchoolFeeSummary, prepareSchoolFeeOpening, recordSchoolFeeRefund, setSchoolParentAccess, readSchoolParentChild, listSchoolParentChildren, listSchoolParentApprovals, readSchoolParentAttendance } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance, createSchoolFeePlan, listSchoolFeePlans, readSchoolFeeAssessment, assignSchoolFeePlan, readSchoolFeeLedger, postSchoolFeeEntry, reverseSchoolFeePayment, readSchoolPaymentReceipt, readSchoolFeeReport, readSchoolFeeSummary, prepareSchoolFeeOpening, recordSchoolFeeRefund, setSchoolParentAccess, readSchoolParentChild, listSchoolParentChildren, listSchoolParentApprovals, readSchoolParentAttendance, readSchoolParentFees, readSchoolParentReceipt } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
 
 import { parseSisReadRequest } from '../../functions/src/schoolOS/ownedSchool/sisReadRequest.ts';
 import { parseSisFamilyRequest } from '../../functions/src/schoolOS/ownedSchool/sisFamilyRequest.ts';
@@ -37,7 +37,7 @@ async function fixture() {
   };
   for(const centreCode of ['C1','C2'])await run(tx=>createOwnedCentre(tx,keys,'admin',{centreCode,name:'Synthetic School'}));
   await run(tx=>setCentreHead(tx,keys,'admin',{organisationId:org,targetUid:'head',active:true}));
-  const op=(fn,uid,input)=>run(tx=>fn(tx,authority,uid,input,'2026-12-04'));
+  const op=(fn,uid,input,today='2026-12-04')=>run(tx=>fn(tx,authority,uid,input,today));
   return {data,guardianPath,op,staff:(fn,uid,input,today='2026-12-04')=>run(tx=>fn(tx,teacherAuthority,uid,input,today)),createYear:(uid='head',input=year)=>op(createSchoolYear,uid,input),createSection:(uid='head',input=section)=>op(createSchoolSection,uid,input),register:(uid='admin',input=admission)=>op(registerExistingLearner,uid,input),get:(uid='head',input=lookup)=>op(getRegisteredLearner,uid,input),close:(uid='head')=>op(closeSchoolYear,uid,{organisationId:org,yearId})};
 }
 async function ready(){const f=await fixture();await f.createYear();await f.createSection();return f;}
@@ -1227,4 +1227,34 @@ test('parent attendance rejects unrelated scope, invalid month and revoked appro
  await assert.rejects(f.op(readSchoolParentAttendance,'head',input),denied);
  await f.op(setSchoolParentAccess,'admin',{...parentGrant,active:false});
  await assert.rejects(f.op(readSchoolParentAttendance,'parent',input),denied);
+});
+
+test('approved parent fee statement separates historical, new, refunded and outstanding amounts and excludes internal details',async()=>{
+ const f=await parentReady();await f.op(setSchoolParentAccess,'admin',parentGrant);
+ assert.equal((await f.op(readSchoolParentFees,'parent',lookup)).statement,null);
+ await f.op(createSchoolFeePlan,'admin',feePlan);await f.op(assignSchoolFeePlan,'head',feeAssignment);
+ await f.op((tx,a,u,i,t)=>prepareSchoolFeeOpening(tx,a,u,i,t,true),'admin',openingInput);
+ await f.op((tx,a,u,i,t)=>postSchoolFeeEntry(tx,a,u,i,t,true,true,true),'head',payment);
+ await f.op(recordSchoolFeeRefund,'admin',refundInput);
+ const before=structuredClone([...f.data]),s=(await f.op(readSchoolParentFees,'parent',lookup)).statement;
+ assert.equal(s.historicalPaidPaise,160000);assert.equal(s.grossValidCollectionsPaise,40000);assert.equal(s.refundedPaise,15000);assert.equal(s.paidPaise,25000);assert.equal(s.balancePaise,115000);
+ assert.equal(s.payments.length,1);assert.equal(s.payments[0].netRetainedPaise,25000);
+ const r=await f.op(readSchoolParentReceipt,'parent',{...lookup,operationId:payment.operationId});
+ assert.equal(r.payment.refundedPaise,15000);assert.deepEqual(r.allocations,[{label:'Admission',amountPaise:40000}]);
+ for(const privateField of ['REFUND-001','HANDOVER-001','Verified refund to family','updatedBy','createdBy'])assert(!JSON.stringify([s,r]).includes(privateField));
+ assert.deepEqual([...f.data],before);
+});
+test('parent fee and receipt access fails closed for unrelated child, revoked grant and tampered receipt',async()=>{
+ const f=await parentReady();await f.op(createSchoolFeePlan,'admin',feePlan);await f.op(assignSchoolFeePlan,'head',feeAssignment);await f.op(postSchoolFeeEntry,'head',payment);
+ const receipt={...lookup,operationId:payment.operationId};
+ await assert.rejects(f.op(readSchoolParentFees,'parent',lookup),denied);
+ await f.op(setSchoolParentAccess,'admin',parentGrant);
+ await assert.rejects(f.op(readSchoolParentReceipt,'parent',{...receipt,learnerPersonId:'unapproved'}),denied);
+ await assert.rejects(f.op(readSchoolParentFees,'head',lookup),denied);
+ const path='ownedSchoolCentres/'+org+'/feeReceipts/TS-C1-R-000001',prior=f.data.get(path);
+ f.data.set(path,{...prior,amountPaise:1});await assert.rejects(f.op(readSchoolParentReceipt,'parent',receipt),failed);f.data.set(path,prior);
+ await f.op(reverseSchoolFeePayment,'admin',reversal);
+ const voided=await f.op(readSchoolParentReceipt,'parent',receipt);assert.equal(voided.payment.status,'void');assert.equal(voided.payment.netRetainedPaise,0);
+ await f.op(setSchoolParentAccess,'admin',{...parentGrant,active:false});
+ await assert.rejects(f.op(readSchoolParentFees,'parent',lookup),denied);await assert.rejects(f.op(readSchoolParentReceipt,'parent',receipt),denied);
 });

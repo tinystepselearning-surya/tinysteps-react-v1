@@ -5,9 +5,9 @@ import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {beforeEach,afterEach,describe,it,expect,vi} from 'vitest';
 import useAuthStore from '../../store/useAuthStore';
 import OwnedSchoolParentWorkspace from '../../pages/school/OwnedSchoolParentWorkspace';
-import {listOwnedSchoolParentChildren,readOwnedSchoolParentChild,readOwnedSchoolParentAttendance} from '../../services/ownedSchoolService';
+import {listOwnedSchoolParentChildren,readOwnedSchoolParentChild,readOwnedSchoolParentAttendance,readOwnedSchoolParentFees} from '../../services/ownedSchoolService';
 vi.mock('../../components/common/TinyStepsBrand',()=>({default:()=> <div>Brand</div>}));
-vi.mock('../../services/ownedSchoolService',()=>({listOwnedSchoolParentChildren:vi.fn(),readOwnedSchoolParentChild:vi.fn(),readOwnedSchoolParentAttendance:vi.fn()}));
+vi.mock('../../services/ownedSchoolService',()=>({listOwnedSchoolParentChildren:vi.fn(),readOwnedSchoolParentChild:vi.fn(),readOwnedSchoolParentAttendance:vi.fn(),readOwnedSchoolParentFees:vi.fn(),readOwnedSchoolParentReceipt:vi.fn()}));
 const child=(id:string)=>({child:{organisationId:'owned-school-c1',yearId:'2026-27',learnerPersonId:id,displayName:id,admissionNumber:'TS-C1-0001',admissionDate:'2026-12-04',sectionId:'K1-A',className:'K1',sectionName:'A'},schoolName:'Synthetic school',academicYearLabel:'2026–27',asOf:'2026-12-04'});
 function mount(){return render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><MemoryRouter><OwnedSchoolParentWorkspace/></MemoryRouter></QueryClientProvider>);}
 describe('school parent workspace',()=>{
@@ -25,4 +25,12 @@ it('loads attendance only on demand and never counts an unrecorded day as absent
  expect(screen.getByLabelText('2026-12-04: Present')).toBeInTheDocument();expect(screen.getByLabelText('2026-12-05: Outside reporting period')).toBeInTheDocument();
  expect(readOwnedSchoolParentAttendance).toHaveBeenCalledWith({organisationId:'owned-school-c1',yearId:'2026-27',learnerPersonId:'Child A'},'2026-12');
  cleanup();
+});
+
+it('loads fee records only on demand and distinguishes no assessment from a zero balance',async()=>{
+ vi.mocked(listOwnedSchoolParentChildren).mockResolvedValue([child('Child A')]);vi.mocked(readOwnedSchoolParentChild).mockResolvedValue(child('Child A'));
+ vi.mocked(readOwnedSchoolParentFees).mockResolvedValue({organisationId:'owned-school-c1',yearId:'2026-27',learnerPersonId:'Child A',currency:'INR',asOf:'2026-12-04',statement:null});
+ mount();expect(await screen.findByRole('heading',{name:'Child A'})).toBeInTheDocument();expect(readOwnedSchoolParentFees).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'View fees'}));expect(await screen.findByText(/No fee assessment has been assigned/)).toBeInTheDocument();
+ expect(readOwnedSchoolParentFees).toHaveBeenCalledWith({organisationId:'owned-school-c1',yearId:'2026-27',learnerPersonId:'Child A'});cleanup();
 });

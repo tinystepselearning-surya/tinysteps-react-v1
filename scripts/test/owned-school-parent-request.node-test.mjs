@@ -7,3 +7,9 @@ test('parent attendance accepts only the child scope and valid month, never staf
  const input={action:'attendance',...scope,month:'2026-12'};assert.deepEqual(parseParentRequest(input),input);
  for(const raw of [{...input,month:'2026-13'},{...input,month:'2026-2'},{...input,guardianPersonId:'guardian'},{...input,role:'admin'},{...input,day:'2026-12-04'}])assert.equal(parseParentRequest(raw),null);
 });
+
+test('parent finance reads accept only scoped statement or receipt requests',()=>{
+ const fee={action:'fees',...scope},receipt={action:'receipt',...scope,operationId:'PAY-01'};
+ assert.deepEqual(parseParentRequest(fee),fee);assert.deepEqual(parseParentRequest(receipt),receipt);
+ for(const r of [{...fee,guardianPersonId:'guardian'},{...receipt,operationId:'../bad'},{...receipt,role:'admin'},{...receipt,amountPaise:1},{...fee,operationId:'PAY-01'}])assert.equal(parseParentRequest(r),null);
+});

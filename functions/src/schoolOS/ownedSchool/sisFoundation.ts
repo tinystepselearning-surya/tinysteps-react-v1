@@ -1676,3 +1676,39 @@ export async function readSchoolParentAttendance(tx:SisReadTransaction,authority
  const r=await monthlyAttendanceMarks(tx,input,year,child.admissionDate,asOf);
  return {organisationId:child.organisationId,yearId:child.yearId,learnerPersonId:child.learnerPersonId,month,asOf,present:r.present,absent:r.absent,recordedDays:r.recordedDays,days:r.days.map(d=>({day:d.day,status:d.status}))};
 }
+
+/** SMS-06D — financial records projected only after a current guardian grant. */
+async function parentFeeContext(tx:SisReadTransaction,authority:SchoolParentAuthority,uid:string,scope:SchoolProfileScope,today:string){
+ const profile=await readSchoolParentChild(tx,authority,uid,scope,today);
+ const year=await readYear(tx,scope.organisationId,scope.yearId);
+ const assessment=feeAssessmentFrom(await tx.get(feeAccountPath(scope)),scope,year);
+ if(assessment)state(assessment.admissionNumber===profile.child.admissionNumber);
+ return {profile,assessment,year};
+}
+function parentPaymentSummary(payment:Extract<FeeLedgerEntry,{kind:'payment'}>,entries:FeeLedgerEntry[]){
+ const reversed=entries.find(e=>e.kind==='reversal'&&e.originalOperationId===payment.operationId);
+ const refundedPaise=entries.reduce((sum,e)=>sum+(e.kind==='refund'&&e.originalOperationId===payment.operationId?e.amountPaise:0),0);
+ return {operationId:payment.operationId,receiptNumber:payment.receiptNumber,receivedDate:payment.entryDate,amountPaise:payment.amountPaise,status:reversed?'void' as const:'recorded' as const,refundedPaise,netRetainedPaise:reversed?0:payment.amountPaise-refundedPaise};
+}
+export async function readSchoolParentFees(tx:SisReadTransaction,authority:SchoolParentAuthority,uid:string,scope:SchoolProfileScope,today:string){
+ const {profile,assessment,year}=await parentFeeContext(tx,authority,uid,scope,today);
+ const identity={...feeIdentity(scope),asOf:profile.asOf,currency:'INR' as const};
+ if(!assessment)return {...identity,statement:null};
+ const l=await ledgerFor(tx,scope,assessment,year,profile.asOf);
+ return {...identity,statement:{
+ totalPaise:assessment.totalPaise,historicalPaidPaise:l.historicalPaidPaise,historicalConcessionPaise:l.historicalConcessionPaise,paidPaise:l.paidPaise,concessionPaise:l.concessionPaise,grossValidCollectionsPaise:l.grossValidCollectionsPaise,refundedPaise:l.refundedPaise,balancePaise:l.balancePaise,overduePaise:l.overduePaise,
+ items:l.items.map(i=>({itemId:i.itemId,label:i.label,dueDate:i.dueDate,amountPaise:i.amountPaise,historicalPaidPaise:i.historicalPaidPaise,historicalConcessionPaise:i.historicalConcessionPaise,paidPaise:i.paidPaise,concessionPaise:i.concessionPaise,balancePaise:i.balancePaise})),
+ payments:l.entries.flatMap(e=>e.kind==='payment'?[parentPaymentSummary(e,l.entries)]:[]).reverse()
+ }};
+}
+export async function readSchoolParentReceipt(tx:SisReadTransaction,authority:SchoolParentAuthority,uid:string,input:SchoolProfileScope&{operationId:string},today:string){
+ const {profile,assessment,year}=await parentFeeContext(tx,authority,uid,input,today);
+ if(!assessment)throw new SisError('not-found');
+ const l=await ledgerFor(tx,input,assessment,year,profile.asOf);
+ const payment=l.entries.find(e=>e.operationId===code(input.operationId));
+ if(payment?.kind!=='payment')throw new SisError('not-found');
+ const receipt=await tx.get(receiptPath(input.organisationId,payment.receiptNumber));
+ state(matches(receipt,{schemaVersion:1,...feeIdentity(input),operationId:payment.operationId,receiptNumber:payment.receiptNumber,admissionNumber:assessment.admissionNumber,currency:'INR',itemId:payment.itemId,amountPaise:payment.amountPaise,receivedDate:payment.entryDate})&&sameFeeAllocations(receipt.allocations,payment.allocations));
+ const paymentSummary=parentPaymentSummary(payment,l.entries);
+ return {...feeIdentity(input),asOf:profile.asOf,currency:'INR' as const,schoolName:profile.schoolName,academicYearLabel:profile.academicYearLabel,studentName:profile.child.displayName,admissionNumber:profile.child.admissionNumber,payment:paymentSummary,method:payment.method,allocations:entryAllocations(payment).map(a=>({label:assessment.items.find(i=>i.itemId===a.itemId)!.label,amountPaise:a.amountPaise}))};
+}

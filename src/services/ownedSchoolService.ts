@@ -469,3 +469,30 @@ export async function readOwnedSchoolParentAttendance(scope:OwnedSchoolProfileSc
  if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.learnerPersonId!==scope.learnerPersonId||r.month!==month||typeof r.asOf!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(r.asOf)||!Array.isArray(r.days)||r.days.length>31||!r.days.every((d,i)=>!!d&&typeof d.day==='string'&&d.day.startsWith(month+'-')&&/^20\d{2}-\d{2}-(0[1-9]|[12]\d|3[01])$/.test(d.day)&&d.day<=r.asOf&&(i===0||r.days[i-1].day<d.day)&&(d.status===null||d.status==='present'||d.status==='absent'))||r.present!==r.days.filter(d=>d.status==='present').length||r.absent!==r.days.filter(d=>d.status==='absent').length||r.recordedDays!==r.present+r.absent)throw new Error('Invalid school parent attendance response');
  return r;
 }
+
+export interface SchoolParentPayment {operationId:string;receiptNumber:string;receivedDate:string;amountPaise:number;status:'recorded'|'void';refundedPaise:number;netRetainedPaise:number}
+export type SchoolParentFeeItem={itemId:string;label:string;dueDate:string;amountPaise:number;historicalPaidPaise:number;historicalConcessionPaise:number;paidPaise:number;concessionPaise:number;balancePaise:number};
+export interface SchoolParentFeeStatement extends SchoolFeeReportAmounts {items:SchoolParentFeeItem[];payments:SchoolParentPayment[]}
+export interface SchoolParentFees extends OwnedSchoolProfileScope {asOf:string;currency:'INR';statement:SchoolParentFeeStatement|null}
+export interface SchoolParentReceipt extends OwnedSchoolProfileScope {asOf:string;currency:'INR';schoolName:string;academicYearLabel:string;studentName:string;admissionNumber:string;payment:SchoolParentPayment;method:SchoolFeePaymentMethod;allocations:Array<{label:string;amountPaise:number}>}
+function validParentMoney(n:unknown){return typeof n==='number'&&Number.isSafeInteger(n)&&n>=0;}
+function validParentPayment(p:SchoolParentPayment){
+ return !!p&&typeof p.operationId==='string'&&/^[A-Z0-9][A-Z0-9-]{0,31}$/.test(p.operationId)&&typeof p.receiptNumber==='string'&&typeof p.receivedDate==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(p.receivedDate)&&validParentMoney(p.amountPaise)&&p.amountPaise>0&&validParentMoney(p.refundedPaise)&&p.refundedPaise<=p.amountPaise&&(p.status==='recorded'||p.status==='void')&&p.netRetainedPaise===(p.status==='void'?0:p.amountPaise-p.refundedPaise)&&(p.status!=='void'||p.refundedPaise===0);
+}
+function validParentFinanceScope(r:OwnedSchoolProfileScope&{asOf:string;currency:string},s:OwnedSchoolProfileScope){
+ return !!r&&r.organisationId===s.organisationId&&r.yearId===s.yearId&&r.learnerPersonId===s.learnerPersonId&&r.currency==='INR'&&typeof r.asOf==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(r.asOf);
+}
+export async function readOwnedSchoolParentFees(scope:OwnedSchoolProfileScope):Promise<SchoolParentFees>{
+ const r=await callFunction<SchoolParentFees>('ownedSchoolParentWorkspace',{action:'fees',...scope});
+ if(!validParentFinanceScope(r,scope))throw new Error('Invalid parent fee scope');
+ const s=r.statement;if(s===null)return r;
+ if(!s||!validFeeReportAmounts(s)||!Array.isArray(s.items)||s.items.length<1||s.items.length>24||!s.items.every(i=>!!i&&typeof i.itemId==='string'&&typeof i.label==='string'&&typeof i.dueDate==='string'&&[i.amountPaise,i.historicalPaidPaise,i.historicalConcessionPaise,i.paidPaise,i.concessionPaise,i.balancePaise].every(validParentMoney)&&i.amountPaise===i.historicalPaidPaise+i.historicalConcessionPaise+i.paidPaise+i.concessionPaise+i.balancePaise)||new Set(s.items.map(i=>i.itemId)).size!==s.items.length||!Array.isArray(s.payments)||s.payments.length>200||!s.payments.every(validParentPayment)||new Set(s.payments.map(p=>p.operationId)).size!==s.payments.length||s.payments.reduce((a,p)=>a+p.netRetainedPaise,0)!==s.paidPaise||s.payments.reduce((a,p)=>a+p.refundedPaise,0)!==s.refundedPaise)throw new Error('Invalid parent fee statement');
+ for(const k of ['historicalPaidPaise','historicalConcessionPaise','paidPaise','concessionPaise','balancePaise'] as const)if(s.items.reduce((a,i)=>a+i[k],0)!==s[k])throw new Error('Fee amounts do not reconcile');
+ if(s.items.reduce((a,i)=>a+i.amountPaise,0)!==s.totalPaise||s.items.filter(i=>i.dueDate<r.asOf).reduce((a,i)=>a+i.balancePaise,0)!==s.overduePaise)throw new Error('Fee totals do not reconcile');
+ return r;
+}
+export async function readOwnedSchoolParentReceipt(scope:OwnedSchoolProfileScope,operationId:string):Promise<SchoolParentReceipt>{
+ const r=await callFunction<SchoolParentReceipt>('ownedSchoolParentWorkspace',{action:'receipt',...scope,operationId});
+ if(!validParentFinanceScope(r,scope)||!validParentPayment(r.payment)||r.payment.operationId!==operationId||![r.schoolName,r.academicYearLabel,r.studentName,r.admissionNumber].every(v=>typeof v==='string'&&v.length>0)||!['cash','upi','bank-transfer'].includes(r.method)||!Array.isArray(r.allocations)||r.allocations.length<1||r.allocations.length>24||!r.allocations.every(a=>!!a&&typeof a.label==='string'&&validParentMoney(a.amountPaise)&&a.amountPaise>0)||r.allocations.reduce((sum,a)=>sum+a.amountPaise,0)!==r.payment.amountPaise)throw new Error('Invalid parent receipt');
+ return r;
+}

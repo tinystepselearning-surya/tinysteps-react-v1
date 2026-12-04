@@ -144,6 +144,9 @@ test('real Firestore concurrent admissions allocate distinct sequential numbers 
   assert.equal((await parents.list(parentUid)).children.length,1);
   assert.equal((await parents.child(parentUid,studentScope)).child.learnerPersonId,learners[0]);
   await assert.rejects(parents.child(parentUid,{...studentScope,learnerPersonId:learners[1]}),{code:'permission-denied'});
+  const parentFees=await parents.fees(parentUid,studentScope);assert.equal(parentFees.statement.refundedPaise,10000);assert.equal(parentFees.statement.balancePaise,80000);
+  const parentReceipt=await parents.receipt(parentUid,{...studentScope,operationId:newPayment.operationId});assert.equal(parentReceipt.payment.netRetainedPaise,20000);assert.equal(parentReceipt.allocations.length,2);
+  await assert.rejects(parents.fees(parentUid,{...studentScope,learnerPersonId:learners[1]}),{code:'permission-denied'});
   const schoolDay=(await parents.child(parentUid,studentScope)).asOf,month=schoolDay.slice(0,7);
   const attendance=ownedSchoolAttendanceService(db);
   await attendance.save(adminUid,{...feeScope,sectionId,mode:'management',day:schoolDay,changes:[{learnerPersonId:learners[0],status:'present',expectedRevision:0},{learnerPersonId:learners[1],status:'absent',expectedRevision:0}],correctionReason:null});
@@ -153,6 +156,7 @@ test('real Firestore concurrent admissions allocate distinct sequential numbers 
   await assert.rejects(parents.attendance(parentUid,{...studentScope,learnerPersonId:learners[1],month}),{code:'permission-denied'});
   await parents.set(adminUid,{...grant,active:false});
   await assert.rejects(parents.attendance(parentUid,{...studentScope,month}),{code:'permission-denied'});
+  await assert.rejects(parents.receipt(parentUid,{...studentScope,operationId:newPayment.operationId}),{code:'permission-denied'});
   assert.deepEqual(await parents.list(parentUid),{children:[]});
   const next='2027-28';
   await sis.createYear(adminUid,{...year,yearId:next,label:next,startDate:'2027-06-01',endDate:'2028-03-31'});
