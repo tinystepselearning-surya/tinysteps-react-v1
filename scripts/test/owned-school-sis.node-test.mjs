@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createOwnedCentre, setCentreHead, getOwnedCentre, setSchoolTeacher, setClassroomTeacher, listTeacherCentres, requireSchoolTeacher, hasCurrentClassroomAssignment, requireClassroomTeacher } from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
 
 import { parseSisReadRequest } from '../../functions/src/schoolOS/ownedSchool/sisReadRequest.ts';
 import { parseSisFamilyRequest } from '../../functions/src/schoolOS/ownedSchool/sisFamilyRequest.ts';
@@ -631,4 +631,71 @@ test('attendance pages are bounded and closed or out-of-range academic years can
  await assert.rejects(f.staff(saveDailyAttendance,'outsider',attendanceSave,'2027-05-01'),failed);
  await f.close();
  await assert.rejects(f.staff(saveDailyAttendance,'head',{...attendanceSave,mode:'management'}),failed);
+});
+
+const reportScope={organisationId:org,yearId};
+const reportDayInput={...reportScope,day:'2026-12-04',sectionId:null,afterId:null};
+const reportStudentScope={...reportScope,learnerPersonId:'child'};
+const reportHistoryInput={...reportStudentScope,day:'2026-12-04'};
+test('centre-wide historical report counts only recorded marks and preserves original section after transfer',async()=>{
+ const f=await teacherReady();await f.staff(saveDailyAttendance,'outsider',attendanceSave);
+ await f.createSection('head',{...section,sectionId:'K2-A',className:'K2'});
+ f.data.set(registrationDoc,{...f.data.get(registrationDoc),sectionId:'K2-A'});
+ const report=await f.staff(readSchoolAttendanceDay,'head',reportDayInput,'2026-12-05');
+ assert.equal(report.present,1);assert.equal(report.absent,0);assert.equal(report.marks.length,1);
+ assert.equal(report.marks[0].sectionId,sectionId);
+ assert.equal(report.sections.find(s=>s.sectionId==='K2-A').present,0);
+ assert.equal((await f.staff(readSchoolAttendanceDay,'head',{...reportDayInput,sectionId:'K2-A'},'2026-12-05')).marks.length,0);
+ const empty=await f.staff(readSchoolAttendanceDay,'head',{...reportDayInput,day:'2026-12-05'},'2026-12-05');
+ assert.equal(empty.present+empty.absent,0);assert.deepEqual(empty.marks,[]);
+});
+test('monthly report distinguishes missing records from absence and excludes future/pre-admission days',async()=>{
+ const f=await teacherReady();await f.staff(saveDailyAttendance,'outsider',attendanceSave);
+ await f.staff(saveDailyAttendance,'outsider',{...attendanceSave,day:'2026-12-05',changes:[{learnerPersonId:'child',status:'absent',expectedRevision:0}]},'2026-12-05');
+ const r=await f.staff(readStudentAttendanceMonth,'head',{...reportStudentScope,month:'2026-12'},'2026-12-06');
+ assert.equal(r.present,1);assert.equal(r.absent,1);assert.equal(r.recordedDays,2);
+ assert.deepEqual(r.days.map(d=>[d.day,d.status]),[['2026-12-04','present'],['2026-12-05','absent'],['2026-12-06',null]]);
+});
+test('historical corrections preserve original classroom and complete revision chain; stale writes fail',async()=>{
+ const f=await teacherReady();await f.staff(saveDailyAttendance,'outsider',attendanceSave);
+ await f.createSection('head',{...section,sectionId:'K2-A',className:'K2'});
+ f.data.set(registrationDoc,{...f.data.get(registrationDoc),sectionId:'K2-A'});
+ const change={...reportHistoryInput,status:'absent',expectedRevision:1,reason:'Verified historical correction'};
+ assert.deepEqual(await f.staff(correctHistoricalAttendance,'head',change,'2026-12-06'),{day:'2026-12-04',revision:2,changed:true});
+ const history=await f.staff(readAttendanceHistory,'admin',reportHistoryInput,'2026-12-06');
+ assert.equal(history.sectionId,sectionId);assert.equal(history.status,'absent');
+ assert.deepEqual(history.events.map(e=>[e.revision,e.previousStatus,e.status,e.actorPersonId]),[[1,null,'present','outsiderP'],[2,'present','absent','headP']]);
+ assert.equal(history.events[1].reason,change.reason);
+ await assert.rejects(f.staff(correctHistoricalAttendance,'head',change,'2026-12-06'),failed);
+});
+test('historical reporting is management scoped and closed years allow read but not correction',async()=>{
+ const f=await teacherReady();await f.staff(saveDailyAttendance,'outsider',attendanceSave);
+ await assert.rejects(f.staff(readSchoolAttendanceDay,'outsider',reportDayInput),denied);
+ await assert.rejects(f.staff(readStudentAttendanceMonth,'head',{...reportStudentScope,organisationId:other,month:'2026-12'}),denied);
+ await assert.rejects(f.staff(readSchoolAttendanceDay,'head',{...reportDayInput,day:'2026-12-05'}),invalid);
+ await f.close();
+ assert.equal((await f.staff(readSchoolAttendanceDay,'head',reportDayInput)).yearOpen,false);
+ assert.equal((await f.staff(readAttendanceHistory,'head',reportHistoryInput)).yearOpen,false);
+ await assert.rejects(f.staff(correctHistoricalAttendance,'head',{...reportHistoryInput,status:'absent',expectedRevision:1,reason:'Review'}),failed);
+});
+test('historical correction cannot invent a missing mark or overwrite a corrupt revision event',async()=>{
+ const f=await teacherReady();
+ const correction={...reportHistoryInput,status:'absent',expectedRevision:1,reason:'Review'};
+ await assert.rejects(f.staff(correctHistoricalAttendance,'head',correction),failed);
+ await f.staff(saveDailyAttendance,'outsider',attendanceSave);
+ f.data.set(markPath+'/events/2',{schemaVersion:1});
+ await assert.rejects(f.staff(correctHistoricalAttendance,'head',correction),failed);
+ assert.equal(f.data.get(markPath).status,'present');
+});
+test('daily report totals cover all recorded marks independently of paged student list',async()=>{
+ const f=await teacherReady();populateRoster(f,40);
+ const regs=[...f.data].filter(([path])=>path.startsWith(base+'/yearRegistrations/'));
+ for(const [path] of regs){
+  const p=path.split('/').at(-1);
+  await f.staff(saveDailyAttendance,'outsider',{...attendanceSave,changes:[{learnerPersonId:p,status:'present',expectedRevision:0}]});
+ }
+ const first=await f.staff(readSchoolAttendanceDay,'head',reportDayInput);
+ const second=await f.staff(readSchoolAttendanceDay,'head',{...reportDayInput,afterId:first.nextCursor});
+ assert.equal(first.present,41);assert.equal(second.present,41);assert.equal(first.marks.length,25);assert.equal(second.marks.length,16);assert.equal(second.nextCursor,null);
+ assert.equal(new Set([...first.marks,...second.marks].map(m=>m.learnerPersonId)).size,41);
 });

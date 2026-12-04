@@ -242,3 +242,38 @@ export async function saveOwnedSchoolAttendance(scope:SchoolAttendanceScope,inpu
  if(result?.day!==input.day||!Number.isSafeInteger(result.changed)||result.changed<0||result.changed>input.changes.length)throw new Error('Invalid attendance save response');
  return result;
 }
+
+export type SchoolAttendanceReportScope={organisationId:string;yearId:string};
+export interface SchoolAttendanceDayReport extends SchoolAttendanceReportScope {
+ day:string;sectionId:string|null;present:number;absent:number;yearOpen:boolean;nextCursor:string|null;
+ sections:Array<{sectionId:string;className:string;sectionName:string;present:number;absent:number}>;
+ marks:Array<TeacherRosterStudent&{sectionId:string;className:string;sectionName:string;status:SchoolAttendanceStatus;revision:number}>;
+}
+export interface SchoolAttendanceMonthReport extends SchoolAttendanceReportScope {
+ month:string;student:TeacherRosterStudent&{admissionDate:string};present:number;absent:number;recordedDays:number;
+ days:Array<{day:string;status:SchoolAttendanceStatus|null;sectionId:string|null}>;
+}
+export interface SchoolAttendanceHistory extends SchoolAttendanceReportScope {
+ learnerPersonId:string;day:string;sectionId:string;status:SchoolAttendanceStatus;revision:number;yearOpen:boolean;
+ events:Array<{revision:number;status:SchoolAttendanceStatus;previousStatus:SchoolAttendanceStatus|null;reason:string|null;actorMode:'teacher'|'management';actorPersonId:string}>;
+}
+export async function readSchoolAttendanceDay(scope:SchoolAttendanceReportScope,day:string,sectionId:string|null,afterId:string|null):Promise<SchoolAttendanceDayReport>{
+ const r=await callFunction<SchoolAttendanceDayReport>('ownedSchoolDailyAttendance',{action:'day',...scope,day,sectionId,afterId});
+ if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.day!==day||r.sectionId!==sectionId||!Array.isArray(r.sections)||!Array.isArray(r.marks)||r.marks.length>25||(r.nextCursor!==null&&typeof r.nextCursor!=='string'))throw new Error('Invalid attendance report');
+ return r;
+}
+export async function readSchoolAttendanceMonth(scope:OwnedSchoolProfileScope,month:string):Promise<SchoolAttendanceMonthReport>{
+ const r=await callFunction<SchoolAttendanceMonthReport>('ownedSchoolDailyAttendance',{action:'month',...scope,month});
+ if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.month!==month||r.student?.learnerPersonId!==scope.learnerPersonId||!Array.isArray(r.days)||r.days.length>31||r.recordedDays!==r.present+r.absent)throw new Error('Invalid monthly attendance');
+ return r;
+}
+export async function readSchoolAttendanceHistory(scope:OwnedSchoolProfileScope,day:string):Promise<SchoolAttendanceHistory>{
+ const r=await callFunction<SchoolAttendanceHistory>('ownedSchoolDailyAttendance',{action:'history',...scope,day});
+ if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.learnerPersonId!==scope.learnerPersonId||r.day!==day||!Array.isArray(r.events)||r.events.length!==r.revision)throw new Error('Invalid attendance history');
+ return r;
+}
+export async function correctSchoolAttendance(scope:OwnedSchoolProfileScope,input:{day:string;status:SchoolAttendanceStatus;expectedRevision:number;reason:string}){
+ const r=await callFunction<{day:string;revision:number;changed:boolean}>('ownedSchoolDailyAttendance',{action:'correct',...scope,...input});
+ if(!r||r.day!==input.day||typeof r.changed!=='boolean'||r.revision!==input.expectedRevision+(r.changed?1:0))throw new Error('Invalid correction response');
+ return r;
+}

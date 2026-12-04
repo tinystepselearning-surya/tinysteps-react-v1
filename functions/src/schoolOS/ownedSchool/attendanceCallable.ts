@@ -15,7 +15,14 @@ export const ownedSchoolDailyAttendance=onCall({region:'asia-south1',memory:'256
   const caller=await admin.auth().getUser(uid);
   if(!isCurrentDirectorySession(request.auth.token.auth_time,caller))throw new HttpsError('permission-denied','Access unavailable. Sign in again.');
   const service=ownedSchoolAttendanceService(admin.firestore());
-  return input.action==='read'?await service.read(uid,input):await service.save(uid,input);
+  switch(input.action){
+   case 'read':return await service.read(uid,input);
+   case 'save':return await service.save(uid,input);
+   case 'day':return await service.day(uid,input);
+   case 'month':return await service.month(uid,input);
+   case 'history':return await service.history(uid,input);
+   case 'correct':return await service.correct(uid,input);
+  }
  }catch(error){
   if(error instanceof HttpsError)throw error;
   if(error instanceof CentreError||error instanceof SisError){

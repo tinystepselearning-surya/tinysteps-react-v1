@@ -69,6 +69,8 @@ jobs:
               docs/architecture/OWNED_SCHOOL_SMS_03A_STAFF_ASSIGNMENT.md|\
               docs/architecture/OWNED_SCHOOL_SMS_03B_TEACHER_WORKSPACE.md|\
               docs/architecture/OWNED_SCHOOL_SMS_04A_DAILY_ATTENDANCE.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_04B_ATTENDANCE_REPORTING.md|\
+              src/pages/school/OwnedSchoolAttendanceReports.tsx|\
               functions/src/schoolOS/ownedSchool/attendanceCallable.ts|\
               functions/src/schoolOS/ownedSchool/attendanceRequest.ts|\
               src/pages/school/OwnedSchoolDailyAttendance.tsx|\

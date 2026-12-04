@@ -3,7 +3,7 @@ import { FieldValue, FieldPath } from 'firebase-admin/firestore';
 import { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId, buildGuardianRelationshipId } from '../identity/idStrategy';
 import { createOwnedCentre, getOwnedCentre, setCentreHead, listOwnedCentres, requireAdmin, setSchoolTeacher, setClassroomTeacher, listSchoolTeachers, listTeacherCentres, requireSchoolTeacher, hasCurrentClassroomAssignment, requireClassroomTeacher, type StaffKeys, type CentreDirectoryMode, type CentreDirectoryTransaction } from './centreFoundation';
 
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, type TeacherAuthority, type TeacherRosterTransaction, type AcademicEditTransaction, type SchoolProfileTransaction, type SisIntakeTransaction, type SisFamilyTransaction, type SisFamilyAuthority, type SisReadTransaction } from './sisFoundation';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance, type TeacherAuthority, type TeacherRosterTransaction, type AcademicEditTransaction, type SchoolProfileTransaction, type SisIntakeTransaction, type SisFamilyTransaction, type SisFamilyAuthority, type SisReadTransaction } from './sisFoundation';
 
 const keys: StaffKeys = {
   auth: uid => buildAuthIdentityId('firebase', uid),
@@ -68,6 +68,10 @@ export function ownedSchoolAttendanceService(db:admin.firestore.Firestore){
  return {
   read:(uid:string,input:Parameters<typeof readDailyAttendance>[3])=>transaction(db,tx=>readDailyAttendance(tx,teacherAuthority,uid,input,schoolLocalDate())),
   save:(uid:string,input:Parameters<typeof saveDailyAttendance>[3])=>transaction(db,tx=>saveDailyAttendance(tx,teacherAuthority,uid,input,schoolLocalDate())),
+  day:(uid:string,input:Parameters<typeof readSchoolAttendanceDay>[3])=>transaction(db,tx=>readSchoolAttendanceDay(tx,teacherAuthority,uid,input,schoolLocalDate())),
+  month:(uid:string,input:Parameters<typeof readStudentAttendanceMonth>[3])=>transaction(db,tx=>readStudentAttendanceMonth(tx,teacherAuthority,uid,input,schoolLocalDate())),
+  history:(uid:string,input:Parameters<typeof readAttendanceHistory>[3])=>transaction(db,tx=>readAttendanceHistory(tx,teacherAuthority,uid,input,schoolLocalDate())),
+  correct:(uid:string,input:Parameters<typeof correctHistoricalAttendance>[3])=>transaction(db,tx=>correctHistoricalAttendance(tx,teacherAuthority,uid,input,schoolLocalDate())),
  };
 }
 export function ownedSchoolTeacherService(db:admin.firestore.Firestore){
