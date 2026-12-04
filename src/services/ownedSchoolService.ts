@@ -50,3 +50,31 @@ export async function createOwnedSchoolSection(input: {organisationId: string; y
   if (!response?.section || response.section.organisationId !== input.organisationId || response.section.yearId !== input.yearId || response.section.sectionId !== input.sectionId) throw new Error('Invalid setup response');
   return response.section;
 }
+
+export type OwnedSchoolAdmissionApproval = {
+  organisationId: string; yearId: string; sectionId: string; learnerPersonId: string;
+  guardianPersonId: string; relationshipType: 'parent' | 'guardian'; admissionDate: string;
+  approvalId: string; admissionNumber: string;
+};
+export type OwnedSchoolRegistrationChange = {
+  organisationId: string; yearId: string; learnerPersonId: string; expectedRevision: number;
+  effectiveDate: string; reason: string;
+} & ({action: 'transfer'; targetSectionId: string} | {action: 'withdraw'});
+export async function approveOwnedSchoolAdmission(input: OwnedSchoolAdmissionApproval): Promise<string> {
+  const result = await callFunction<{approvalId: string}>('ownedSchoolManageAdmission', {...input, action: 'approve'});
+  if (result?.approvalId !== input.approvalId) throw new Error('Invalid approval response');
+  return result.approvalId;
+}
+export async function completeOwnedSchoolAdmission(organisationId: string, approvalId: string): Promise<{yearId: string; admissionNumber: string}> {
+  const result = await callFunction<{yearId: string; admissionNumber: string}>('ownedSchoolManageAdmission', {action: 'complete', organisationId, approvalId});
+  if (!result || typeof result.yearId !== 'string' || typeof result.admissionNumber !== 'string') throw new Error('Invalid admission response');
+  return result;
+}
+export async function revokeOwnedSchoolAdmission(organisationId: string, approvalId: string): Promise<void> {
+  const result = await callFunction<{changed: boolean}>('ownedSchoolManageAdmission', {action: 'revoke', organisationId, approvalId});
+  if (typeof result?.changed !== 'boolean') throw new Error('Invalid revocation response');
+}
+export async function changeOwnedSchoolRegistration(input: OwnedSchoolRegistrationChange): Promise<void> {
+  const result = await callFunction<{revision: number; status: string; sectionId: string}>('ownedSchoolManageAdmission', input);
+  if (result?.revision !== input.expectedRevision + 1 || result.status !== (input.action === 'withdraw' ? 'withdrawn' : 'registered') || (input.action === 'transfer' && result.sectionId !== input.targetSectionId)) throw new Error('Invalid registration response');
+}

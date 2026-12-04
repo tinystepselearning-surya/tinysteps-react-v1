@@ -142,6 +142,7 @@ export {
 export { ownedSchoolListCentres } from './schoolOS/ownedSchool/directoryCallable';
 export { ownedSchoolReadSis } from './schoolOS/ownedSchool/sisReadCallable';
 export { ownedSchoolSetupSis } from './schoolOS/ownedSchool/sisSetupCallable';
+export { ownedSchoolManageAdmission } from './schoolOS/ownedSchool/sisAdmissionCallable';
 
 // Admin / school management
 export {
