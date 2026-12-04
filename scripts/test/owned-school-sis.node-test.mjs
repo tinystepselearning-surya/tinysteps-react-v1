@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createOwnedCentre, setCentreHead, getOwnedCentre, setSchoolTeacher, setClassroomTeacher, listTeacherCentres, requireSchoolTeacher, hasCurrentClassroomAssignment, requireClassroomTeacher } from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance, createSchoolFeePlan, listSchoolFeePlans, readSchoolFeeAssessment, assignSchoolFeePlan, readSchoolFeeLedger, postSchoolFeeEntry, reverseSchoolFeePayment, readSchoolPaymentReceipt, readSchoolFeeReport, readSchoolFeeSummary } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance, createSchoolFeePlan, listSchoolFeePlans, readSchoolFeeAssessment, assignSchoolFeePlan, readSchoolFeeLedger, postSchoolFeeEntry, reverseSchoolFeePayment, readSchoolPaymentReceipt, readSchoolFeeReport, readSchoolFeeSummary, prepareSchoolFeeOpening } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
 
 import { parseSisReadRequest } from '../../functions/src/schoolOS/ownedSchool/sisReadRequest.ts';
 import { parseSisFamilyRequest } from '../../functions/src/schoolOS/ownedSchool/sisFamilyRequest.ts';
@@ -1009,4 +1009,39 @@ test('legacy finance clients fail closed on allocated payment records, with no w
   await assert.rejects(f.op((tx,authority,uid,command,today)=>fn(tx,authority,uid,command,today,false),'admin',input),failed);
  }
  assert.deepEqual([...f.data],before);
+});
+
+const openingInput={...lookup,cutoffDate:'2026-12-03',sourceReference:'HANDOVER-001',reviewConfirmed:true,items:[{itemId:'F-02',historicalPaidPaise:100000,historicalConcessionPaise:50050},{itemId:'F-01',historicalPaidPaise:60000,historicalConcessionPaise:0}]};
+test('opening migration preview reconciles historical amounts and never writes or issues a receipt',async()=>{
+ const f=await feeReady(),before=structuredClone([...f.data]);
+ const r=await f.op(prepareSchoolFeeOpening,'admin',openingInput);
+ assert.equal(r.totalPaise,350050);assert.equal(r.historicalPaidPaise,160000);assert.equal(r.historicalConcessionPaise,50050);assert.equal(r.openingOutstandingPaise,140000);
+ assert.equal(r.changed,false);assert.equal(r.alreadyRecorded,false);assert.equal(r.items[0].itemId,'F-01');assert.deepEqual([...f.data],before);
+});
+test('opening migration rejects unreviewed, unauthorized, invalid date and mismatched item amounts',async()=>{
+ const f=await feeReady(),before=structuredClone([...f.data]);
+ await assert.rejects(f.op(prepareSchoolFeeOpening,'head',openingInput),denied);
+ await assert.rejects(f.op(prepareSchoolFeeOpening,'outsider',openingInput),denied);
+ for(const input of [{...openingInput,reviewConfirmed:false},{...openingInput,cutoffDate:'2026-12-05'},{...openingInput,cutoffDate:'2026-05-31'},{...openingInput,sourceReference:'../bad'},{...openingInput,items:[openingInput.items[0]]},{...openingInput,items:[openingInput.items[0],openingInput.items[0]]},{...openingInput,items:[openingInput.items[0],{...openingInput.items[1],historicalPaidPaise:100001}]},{...openingInput,items:[openingInput.items[0],{...openingInput.items[1],historicalConcessionPaise:40001}]},{...openingInput,items:[openingInput.items[0],{...openingInput.items[1],historicalPaidPaise:1.5}]}])await assert.rejects(f.op(prepareSchoolFeeOpening,'admin',input),invalid);
+ assert.deepEqual([...f.data],before);
+});
+test('opening migration cannot be prepared after live ledger postings or for a closed year',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',payment);
+ await assert.rejects(f.op(prepareSchoolFeeOpening,'admin',openingInput),failed);
+ const g=await feeReady();await g.close();await assert.rejects(g.op(prepareSchoolFeeOpening,'admin',openingInput),failed);
+});
+test('opening snapshot commit is immutable, canonical and idempotent; legacy finance fails closed',async()=>{
+ const f=await feeReady(),commit=(tx,authority,uid,input,today)=>prepareSchoolFeeOpening(tx,authority,uid,input,today,true);
+ const before=structuredClone([...f.data]);
+ const r=await f.op(commit,'admin',openingInput);assert.equal(r.changed,true);
+ const snapshotPath=registrationDoc+'/finance/openingBalance';
+ const persisted=f.data.get(snapshotPath);assert.equal(persisted.sourceReference,'HANDOVER-001');assert.equal(persisted.fingerprint,r.fingerprint);
+ assert.deepEqual([...f.data].filter(([k])=>k!==snapshotPath),before);
+ const retry=await f.op(commit,'admin',{...openingInput,items:[...openingInput.items].reverse()});assert.equal(retry.changed,false);assert.equal(retry.alreadyRecorded,true);assert.equal(retry.fingerprint,r.fingerprint);
+ await assert.rejects(f.op(commit,'admin',{...openingInput,sourceReference:'HANDOVER-002'}),duplicate);
+ await assert.rejects(f.op(readSchoolFeeLedger,'head',lookup),failed);
+ await assert.rejects(f.op(postSchoolFeeEntry,'head',payment),failed);
+ await assert.rejects(f.op(readSchoolFeeReport,'head',feeReportScope),failed);
+ await assert.rejects(f.op(readSchoolFeeSummary,'head',feeScope),failed);
+ assert.deepEqual(f.data.get(snapshotPath),persisted);
 });

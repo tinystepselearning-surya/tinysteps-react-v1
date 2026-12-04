@@ -1172,8 +1172,62 @@ function ledgerStatePath(scope:FeeStudentScope){return feeAccountPath(scope)+'/c
 function feeIdentity(scope:FeeStudentScope){return {organisationId:scope.organisationId,yearId:scope.yearId,learnerPersonId:scope.learnerPersonId};}
 function feeOperationPath(scope:FeeStudentScope,op:string){return root(scope.organisationId)+'/feeOperations/'+code(op);}
 function receiptPath(o:string,r:string){return root(o)+'/feeReceipts/'+admissionNumberCode(r);}
+function openingBalancePath(scope:FeeStudentScope){return registrationPath(scope.organisationId,scope.yearId,scope.learnerPersonId)+'/finance/openingBalance';}
+export type FeeOpeningItem={itemId:string;historicalPaidPaise:number;historicalConcessionPaise:number};
+export type FeeOpeningInput=FeeStudentScope&{cutoffDate:string;sourceReference:string;items:FeeOpeningItem[];reviewConfirmed:true};
+function openingItems(value:unknown,assessment:SchoolFeeAssessment):FeeOpeningItem[]{
+ if(!Array.isArray(value)||value.length!==assessment.items.length)throw new SisError('invalid-argument');
+ const seen=new Set<string>();
+ const items=value.map(raw=>{
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).length!==3||!Object.prototype.hasOwnProperty.call(raw,'itemId')||!Object.prototype.hasOwnProperty.call(raw,'historicalPaidPaise')||!Object.prototype.hasOwnProperty.call(raw,'historicalConcessionPaise'))throw new SisError('invalid-argument');
+  const itemId=code(raw.itemId),item=assessment.items.find(i=>i.itemId===itemId);
+  const paid=raw.historicalPaidPaise,concession=raw.historicalConcessionPaise;
+  if(!item||seen.has(itemId)||typeof paid!=='number'||typeof concession!=='number'||!Number.isSafeInteger(paid)||!Number.isSafeInteger(concession)||paid<0||concession<0||paid>item.amountPaise||concession>item.amountPaise-paid)throw new SisError('invalid-argument');
+  seen.add(itemId);return {itemId,historicalPaidPaise:paid,historicalConcessionPaise:concession};
+ });
+ return items.sort((a,b)=>a.itemId<b.itemId?-1:a.itemId>b.itemId?1:0);
+}
+function openingDetails(value:Pick<FeeOpeningInput,'cutoffDate'|'sourceReference'|'items'>,assessment:SchoolFeeAssessment,year:SchoolYear,today:string){
+ const cutoffDate=date(value.cutoffDate),sourceReference=code(value.sourceReference);
+ if(cutoffDate<year.startDate||cutoffDate>year.endDate||cutoffDate>today)throw new SisError('invalid-argument');
+ return {cutoffDate,sourceReference,items:openingItems(value.items,assessment)};
+}
+function openingSnapshot(raw:RecordData|null,scope:FeeStudentScope,assessment:SchoolFeeAssessment,year:SchoolYear,today:string){
+ if(!raw)return null;
+ state(matches(raw,{schemaVersion:1,...feeIdentity(scope),admissionNumber:assessment.admissionNumber,planId:assessment.planId,currency:'INR',totalPaise:assessment.totalPaise}));
+ const details=openingDetails({cutoffDate:raw.cutoffDate as string,sourceReference:raw.sourceReference as string,items:raw.items as FeeOpeningItem[]},assessment,year,today);
+ state(Array.isArray(raw.items)&&raw.items.every((v,i)=>v.itemId===details.items[i]?.itemId&&v.historicalPaidPaise===details.items[i]?.historicalPaidPaise&&v.historicalConcessionPaise===details.items[i]?.historicalConcessionPaise));
+ state(raw.fingerprint===openingFingerprint(scope,assessment,details));
+ return details;
+}
+function openingFingerprint(scope:FeeStudentScope,assessment:SchoolFeeAssessment,details:ReturnType<typeof openingDetails>){
+ return createHash('sha256').update(JSON.stringify([feeIdentity(scope),assessment.admissionNumber,assessment.planId,assessment.totalPaise,details])).digest('hex');
+}
+/** Central-admin-only, one immutable reviewed snapshot before any recorded ledger entry.
+ * Not exposed to callable clients until migration/reporting UI is versioned.
+ */
+export async function prepareSchoolFeeOpening(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeOpeningInput,today:string,commit=false){
+ const actorId=await adminActor(tx,authority,uid,input.organisationId);
+ if(input.reviewConfirmed!==true)throw new SisError('invalid-argument');
+ const now=date(today),year=await readYear(tx,input.organisationId,input.yearId,true);
+ const r=await readSchoolFeeAssessment(tx,authority,uid,input);
+ state(r.assessment!==null&&r.student.status==='registered');
+ const assessment=r.assessment,details=openingDetails(input,assessment,year,now);
+ const fingerprint=openingFingerprint(input,assessment,details),path=openingBalancePath(input);
+ const [existing,rows,control]=await Promise.all([tx.get(path),tx.listChildren(ledgerPath(input),1),tx.get(ledgerStatePath(input))]);
+ const snapshot=openingSnapshot(existing,input,assessment,year,now);
+ if(snapshot&&existing?.fingerprint!==fingerprint)throw new SisError('already-exists');
+ if(!snapshot)state(rows.length===0&&control===null);
+ const historicalPaidPaise=details.items.reduce((sum,i)=>sum+i.historicalPaidPaise,0),historicalConcessionPaise=details.items.reduce((sum,i)=>sum+i.historicalConcessionPaise,0);
+ const totals={totalPaise:assessment.totalPaise,historicalPaidPaise,historicalConcessionPaise,openingOutstandingPaise:assessment.totalPaise-historicalPaidPaise-historicalConcessionPaise};
+ if(commit&&!snapshot)tx.create(path,{...audit(tx,actorId),...feeIdentity(input),admissionNumber:assessment.admissionNumber,planId:assessment.planId,currency:'INR',totalPaise:assessment.totalPaise,...details,fingerprint});
+ return {...feeIdentity(input),admissionNumber:assessment.admissionNumber,...details,...totals,fingerprint,changed:commit&&!snapshot,alreadyRecorded:!!snapshot};
+}
 async function ledgerFor(tx:SisReadTransaction,scope:FeeStudentScope,assessment:SchoolFeeAssessment,year:SchoolYear,today:string){
- const [rows,control]=await Promise.all([tx.listChildren(ledgerPath(scope),201),tx.get(ledgerStatePath(scope))]);
+ const [rows,control,opening]=await Promise.all([tx.listChildren(ledgerPath(scope),201),tx.get(ledgerStatePath(scope)),tx.get(openingBalancePath(scope))]);
+ // Fail closed until the allocation-aware historical reporting contract is implemented.
+ // This prevents any legacy consumer from presenting a pre-takeover payment as new revenue.
+ state(opening===null);
  state(rows.length<=200);
  if(control)state(matches(control,{schemaVersion:1,...feeIdentity(scope),revision:rows.length}));
  else state(rows.length===0);
