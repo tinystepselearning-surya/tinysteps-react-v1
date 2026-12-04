@@ -8,7 +8,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc } from 'firebase/firestore';
 import { afterAll, afterEach, beforeAll, describe, it } from 'vitest';
 import { PUBLIC_MAIN_CONCERN_OPTIONS } from '../../lib/publicLeadForm';
 
@@ -135,6 +135,15 @@ suite('public leads firestore rules', () => {
   it('rejects unexpected extra fields for unauthenticated create', async () => {
     const db = testEnv.unauthenticatedContext().firestore();
     await assertFails(addDoc(collection(db, 'leads'), buildPublicLeadPayload({ extraField: true })));
+  });
+
+  it('L3-01 allows a first fixed-id create but denies a second setDoc after a committed response is lost', async () => {
+    const db = testEnv.unauthenticatedContext().firestore();
+    const ref = doc(collection(db, 'leads'));
+    const payload = buildPublicLeadPayload();
+    await assertSucceeds(setDoc(ref, payload));
+    await assertFails(setDoc(ref, payload));
+    await assertFails(getDoc(ref));
   });
 
   it('denies unauthenticated read, list, update, and delete on the public leads collection', async () => {
