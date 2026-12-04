@@ -74,3 +74,10 @@ test('publication fails closed until rendering and approval agree', () => {
   assert.doesNotMatch(metadata[path].title,/Preview/);
   assert.equal(metadata[path].canonicalPath,path);
 });
+
+test('campus class FAQ reflects confirmed age ranges without inventing eligibility rules', () => {
+  const answer=schoolCampusFaq(campus).find(([question])=>question.includes('Early Years Programme'))?.[1];
+  assert.match(answer,/Pre-K \(Nursery, ages 3–4\).*K1 \(Kindergarten 1, ages 4–5\).*K2 \(Kindergarten 2, ages 5–6\)/);
+  assert.match(answer,/Confirm.*age cut-off/);
+  assert.equal(schoolCampusFaq({...campus,offerings:campus.offerings.filter(item=>item.key!=='pre-primary')}).some(([question])=>question.includes('Early Years Programme')),false);
+});

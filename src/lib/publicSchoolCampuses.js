@@ -21,6 +21,14 @@ export const PUBLIC_SCHOOL_CAMPUSES = freeze([{
   country: 'India',
   postalCode: '500043',
   media: [], // Add actual campus photos only after rights and content approval.
+  earlyYears: {
+    title: 'Early Years Programme',
+    classes: [
+      { key: 'pre-k', name: 'Pre-K', familiarName: 'Nursery', minAge: 3, maxAge: 4, theme: 'Discover & Explore' },
+      { key: 'k1', name: 'K1', familiarName: 'Kindergarten 1', minAge: 4, maxAge: 5, theme: 'Think & Create' },
+      { key: 'k2', name: 'K2', familiarName: 'Kindergarten 2', minAge: 5, maxAge: 6, theme: 'Apply & Grow' },
+    ],
+  },
   offerings: [
     { key: 'pre-primary', label: 'Preschool / Pre-primary', availability: 'current' },
     { key: 'daycare', label: 'Daycare', availability: 'current' },

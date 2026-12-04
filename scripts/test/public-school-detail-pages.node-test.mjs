@@ -46,3 +46,16 @@ test('preview routes and inquiry reuse stay behind development gate',()=>{
   assert.match(page,/SchoolAdmissionsActions campus=\{campus\}/);
   assert.match(page,/getSchoolDetailPages\(campus\)/);
 });
+
+test('Early Years pathway is shared by education and admissions, not daycare',()=>{
+  assert.equal(campus.earlyYears.classes.length,3);
+  for(const segment of ['pre-primary','admissions']){
+    const detail=getSchoolDetailPage(campus,segment);
+    assert.match(detail.faq.find(([q])=>q.includes('Early Years classes'))[1],/Pre-K.*3–4.*K1.*4–5.*K2.*5–6/);
+  }
+  assert.equal(getSchoolDetailPage(campus,'daycare').faq.some(([q])=>q.includes('Early Years classes')),false);
+  const page=readFileSync(new URL('../../src/pages/public/schools/SchoolWebsitePreviewPage.tsx',import.meta.url),'utf8');
+  assert.equal((page.match(/<EarlyYearsPathway programme=\{campus.earlyYears\}/g)||[]).length,2);
+  assert.match(page,/\['pre-primary', 'curriculum', 'admissions'\]\.includes\(detail.segment\)/);
+  assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,[]);
+});

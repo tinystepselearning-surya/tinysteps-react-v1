@@ -1,5 +1,5 @@
-// Finite editorial catalogue for physical school pages. No inferred classes,
- // hours, pricing, facilities or other operational facts.
+// Finite editorial catalogue for physical school pages. Confirmed class facts
+// are read from the campus configuration; no inferred operational facts.
 const definitions = Object.freeze({
   'pre-primary': Object.freeze({
     label: 'Pre-primary', heading: 'Preschool and pre-primary education',
@@ -98,6 +98,13 @@ export function getSchoolDetailPage(campus, segment) {
   if (definition.programme !== 'not-sure' && !campus.offerings.some(item => item.key === definition.programme)) return null;
   return {
     ...definition,
+    faq: [
+      ...definition.faq,
+      ...(['pre-primary', 'admissions'].includes(segment) && campus.offerings.some(item => item.key === 'pre-primary') && campus.earlyYears?.classes?.length ? [[
+        'Which Early Years classes are available?',
+        campus.earlyYears.classes.map(level => level.name + ' (' + level.familiarName + '), ages ' + level.minAge + '–' + level.maxAge + ' years — ' + level.theme).join('; ') + '. Confirm the age cut-off and class placement with the school.',
+      ]] : []),
+    ],
     segment,
     path: campus.path + '/' + segment,
     title: definition.title + ' in ' + campus.locality + ' | ' + campus.brandName,

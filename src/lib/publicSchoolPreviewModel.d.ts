@@ -1,3 +1,4 @@
+import type { EarlyYearsProgramme } from './publicSchoolCampuses.js';
 import type { SchoolMediaAsset } from './publicSchoolMedia.js';
 
 export interface SchoolPreview {
@@ -11,6 +12,7 @@ export interface SchoolPreview {
   postalCode: string;
   offerings: { key: string; label: string }[];
   detailSegments: string[];
+  earlyYears: EarlyYearsProgramme | null;
   media: SchoolMediaAsset[];
   address: string | null;
   admissionsPhone: string | null;

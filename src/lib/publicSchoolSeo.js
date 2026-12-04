@@ -13,6 +13,8 @@ const ref = id => ({ '@id': id });
 const hasOffering = (campus, key) => campus.offerings.some(item => item.key === key);
 const currentLabels = campus => campus.offerings.map(item => item.key === 'pre-primary' ? 'Preschool & Pre-primary' : item.label);
 const locationText = campus => [campus.locality, campus.region, campus.country].filter(Boolean).join(', ');
+const earlyYearsClasses = campus => hasOffering(campus, 'pre-primary') ? campus.earlyYears?.classes ?? [] : [];
+const earlyYearsAnswer = campus => earlyYearsClasses(campus).map(level => level.name + ' (' + level.familiarName + ', ages ' + level.minAge + '–' + level.maxAge + ')').join('; ');
 
 export function schoolCampusSummary(campus) {
   const labels = currentLabels(campus).join(' and ');
@@ -25,8 +27,9 @@ export function schoolCampusFaq(campus) {
     ['Who manages ' + campus.brandName + '?', campus.brandName + ' is managed by ' + campus.managementName + '.'],
     ['What does the school offer?', currentLabels(campus).join(' and ') + '.'],
     ...(hasOffering(campus, 'pre-primary') ? [['Are preschool and pre-primary separate offerings?', 'At this campus, preschool and pre-primary describe the early childhood education offering. Confirm age eligibility and class placement with the school.']] : []),
+    ...(earlyYearsClasses(campus).length ? [['What classes are available in the Early Years Programme?', earlyYearsAnswer(campus) + '. Confirm the appropriate class and admission age cut-off with the school.']] : []),
     ...(hasOffering(campus, 'daycare') ? [['Is daycare available?', 'Daycare is a current service at ' + campus.brandName + '. Confirm care hours, age eligibility and availability with the school.']] : []),
-    ['How can I find out about eligibility and fees?', 'Age criteria, fees and admission availability will be confirmed by the school.'],
+    ['How can I find out about eligibility and fees?', 'Confirm the admission age cut-off, class placement, fees and admission availability with the school.'],
     ['Can I visit the campus?', 'Use the location section to find the campus and confirm visit arrangements with the school.'],
     ['How can I check my commute to the school?', 'Use the Google Maps directions link to check the route from your home to the ' + campus.locality + ' campus at your usual travel times. Confirm school timings separately.'],
   ];
