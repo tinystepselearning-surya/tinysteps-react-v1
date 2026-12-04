@@ -12,12 +12,12 @@ export function trackSchoolContact(campus: SchoolPreview, programme: string, int
   if (event) trackEvent(event.name, event.params);
 }
 
-export default function SchoolAdmissionsActions({ campus, programme, onProgrammeChange }: { campus: SchoolPreview; programme: string; onProgrammeChange: (value: string) => void }) {
-  const [intent, setIntent] = useState<SchoolEnquiryIntent>('admissions');
+export default function SchoolAdmissionsActions({ campus, programme, onProgrammeChange, initialIntent = 'admissions' }: { campus: SchoolPreview; programme: string; onProgrammeChange: (value: string) => void; initialIntent?: SchoolEnquiryIntent }) {
+  const [intent, setIntent] = useState<SchoolEnquiryIntent>(initialIntent);
   const actions = buildSchoolContactActions(campus, programme, intent);
   const options = getSchoolEnquiryOptions(campus);
   const track = (channel: SchoolContactChannel) => trackSchoolContact(campus, programme, intent, channel, 'admissions');
-  return <div className="mt-8 rounded-3xl border border-[#dce6df] bg-white p-6 shadow-sm sm:p-8">
+  return <div className="mt-5 rounded-[1.75rem] border border-[#dce6df] bg-white p-5 sm:p-7">
     <h3 className="text-2xl font-bold">How can we help your family?</h3>
     <p className="mt-3">Choose a programme and what you would like to discuss with the school.</p>
     <div className="mt-6 grid gap-5 sm:grid-cols-2">
@@ -42,6 +42,6 @@ export default function SchoolAdmissionsActions({ campus, programme, onProgramme
       {actions.phoneHref && <a className={outlined} href={actions.phoneHref} onClick={() => track('phone')}>Call the school</a>}
       {actions.directionsHref && <a className={outlined} href={actions.directionsHref} target="_blank" rel="noopener noreferrer" onClick={() => track('directions')}>Get directions</a>}
     </div>
-    {!actions.phoneHref && !actions.whatsappHref ? <p role="status" className="mt-4 text-sm">School admissions contact details are pending approval. Directions are available; no enquiry has been submitted.</p> : <p className="mt-4 text-sm">Contact the school to confirm availability and arrange a visit. Selecting a programme does not reserve a seat or confirm a booking.</p>}
+    {!actions.phoneHref && !actions.whatsappHref ? <p role="status" className="mt-4 text-sm">School admissions contact details are being confirmed. {actions.directionsHref ? 'You can use the directions link. ' : ''}No enquiry has been submitted.</p> : <p className="mt-4 text-sm">Contact the school to confirm availability and arrange a visit. Selecting a programme does not reserve a seat or confirm a booking.</p>}
   </div>;
 }

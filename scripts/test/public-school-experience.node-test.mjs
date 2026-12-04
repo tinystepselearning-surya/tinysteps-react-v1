@@ -48,3 +48,17 @@ test('photo-free layout never displays a fake or placeholder campus photograph',
   assert.doesNotMatch(visuals,/https?:\/\/|placeholder\.jpg|unsplash/);
   assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,[]);
 });
+
+test('premium refinement gives each page a specific editorial treatment without changing transport',()=>{
+  const page=readFileSync(new URL('../../src/pages/public/schools/SchoolWebsitePreviewPage.tsx',import.meta.url),'utf8');
+  const visuals=readFileSync(new URL('../../src/pages/public/schools/SchoolVisuals.tsx',import.meta.url),'utf8');
+  const actions=readFileSync(new URL('../../src/pages/public/schools/SchoolAdmissionsActions.tsx',import.meta.url),'utf8');
+  assert.match(page,/SchoolDetailVisual segment=\{detail.segment\}/);
+  assert.match(page,/SchoolDetailContent detail=\{detail\}/);
+  assert.match(page,/initialIntent=\{detail.segment === 'contact' \? 'campus-visit' : 'admissions'\}/);
+  assert.match(visuals,/isCurriculum \?/);
+  assert.match(visuals,/isJourney \?/);
+  assert.match(actions,/useState<SchoolEnquiryIntent>\(initialIntent\)/);
+  assert.match(actions,/if \(event\) trackEvent\(event.name, event.params\)/);
+  assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,[]);
+});

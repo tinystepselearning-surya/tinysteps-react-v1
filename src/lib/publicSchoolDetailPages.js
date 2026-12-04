@@ -6,12 +6,12 @@ const definitions = Object.freeze({
     title: 'Preschool & Pre-primary',
     description: 'Explore early childhood education, learning priorities and questions about class placement',
     programme: 'pre-primary',
-    introduction: 'The pre-primary years are a time to build confidence, develop language and discover how the world works. Our educational vision is to make early learning purposeful, joyful and suited to young children.',
+    introduction: 'The early years shape how children see themselves as learners. Our vision is to nurture curious minds, confident voices and growing independence through purposeful early learning.',
     sections: [
-      ['Language and expression', 'Conversation, stories, listening and describing experiences help young children develop vocabulary and confidence.'],
-      ['Thinking and discovery', 'Sorting, matching, comparing and exploring everyday materials are ways to encourage early mathematical thinking and curiosity.'],
+      ['Language and expression', 'Through stories, conversation and listening, children can discover new words, express their ideas and find the confidence to speak.'],
+      ['Thinking and discovery', 'Sorting, comparing, counting and exploring everyday objects turn early maths into something children can discover and understand.'],
       ['Independence and social development', 'Choosing activities, taking turns, looking after materials and expressing needs can help children become more independent.'],
-      ['Preparing for the next stage', 'Discuss your child’s readiness, age eligibility and class placement with the school before making an admission decision.'],
+      ['Preparing for the next stage', 'School readiness is more than knowing letters and numbers. Confidence, curiosity and a willingness to try are important foundations too.'],
     ],
     faq: [
       ['Are preschool and pre-primary separate programmes?', 'These terms describe the early education offering at this campus. Ask the school which classes are available and appropriate for your child.'],
@@ -24,11 +24,11 @@ const definitions = Object.freeze({
     title: 'Daycare & Childcare',
     description: 'Explore childcare and questions about routines, care hours and eligibility',
     programme: 'daycare',
-    introduction: 'Daycare is a separate childcare service for families at this campus. We encourage parents to discuss the arrangements that will suit their child before choosing care.',
+    introduction: 'Choosing childcare is a deeply personal decision. Little Champs offers daycare as a distinct service, with the aim of helping families find care that fits their child’s needs and everyday routine.',
     sections: [
-      ['Daily care arrangements', 'Ask about available care hours, age eligibility, supervision and how the daily routine is organised.'],
-      ['Your child’s routine', 'Discuss your child’s rest, food, comfort and individual care needs with the school to understand what arrangements are available.'],
-      ['Safety and handover', 'Ask about pickup authorisation, emergency contacts and the school’s procedures for handing children over to guardians.'],
+      ['Daily care arrangements', 'A predictable rhythm can help children feel comfortable. Explore the available care hours, supervision and daily arrangements when choosing daycare.'],
+      ['Your child’s routine', 'Every child has different needs. Rest, food, comfort and personal routines are important parts of the conversation when planning care.'],
+      ['Safety and handover', 'Clear communication about authorised pickup, emergency contacts and handover procedures helps families make informed care decisions.'],
       ['Choosing care alongside education', 'Daycare and pre-primary education serve different needs. Discuss whether the available arrangements fit your family’s schedule.'],
     ],
     faq: [
@@ -42,13 +42,13 @@ const definitions = Object.freeze({
     title: 'Early Childhood Learning Approach',
     description: 'Understand the educational vision of purposeful play, independence, language and curiosity',
     programme: 'not-sure',
-    introduction: 'Our educational vision puts children’s curiosity, confidence and growing independence at the centre of learning. The examples below explain the principles we aim to develop, rather than a promise of a particular daily timetable or curriculum accreditation.',
+    introduction: 'We believe early education should begin with a child’s curiosity. Our vision is to encourage children to explore, communicate, make choices and discover ideas for themselves. These examples illustrate the learning principles we aim to develop.',
     sections: [
       ['Purposeful play', 'A child building a tower can explore balance, size and problem-solving. Thoughtful questions encourage observation rather than simply giving an answer.'],
       ['Language and communication', 'Talking about a story, asking questions and explaining an idea are ways to build expression and listening.'],
       ['Growing independence', 'Small everyday choices and manageable responsibilities can help children develop confidence and self-direction.'],
       ['Learning with others', 'Cooperative activities, turn-taking and respectful conversation support social development.'],
-      ['Observing progress', 'When visiting, ask how teachers observe children’s strengths, emerging skills and next steps and communicate progress to families.'],
+      ['Observing progress', 'Meaningful observation starts with what a child can do, what they are beginning to understand and where they may need guidance. Progress should reflect the child, not just a completed worksheet.'],
     ],
     faq: [
       ['What is the school’s educational vision?', 'We aim to encourage purposeful play, curiosity, language, independence and confidence.'],
@@ -61,14 +61,14 @@ const definitions = Object.freeze({
     title: 'School Admissions & Campus Visits',
     description: 'Explore preschool and daycare enquiries, class eligibility and campus visits',
     programme: 'not-sure',
-    introduction: 'Choosing a school begins with understanding your child’s needs. Explore the current offerings and speak with the school about eligibility, availability and the next steps.',
+    introduction: 'Every child deserves a thoughtful beginning. Explore our preschool and daycare offerings, prepare for a campus visit and discuss the right next step for your family.',
     sections: [
       ['Choose a programme', 'Consider pre-primary education, daycare or ask the school for guidance about your family’s needs.'],
-      ['Visit the campus', 'Use the campus location page for directions and discuss visit arrangements with the school.'],
-      ['Confirm admission details', 'Ask about class placement, fees, required documents, timings and availability before making a decision.'],
+      ['Visit the campus', 'See where the school is located and arrange a suitable time to visit.'],
+      ['Confirm admission details', 'Review eligibility, class placement, available places, fees and required documents before enrolment.'],
     ],
     faq: [
-      ['How do I enquire about admission?', 'Choose a programme and enquiry purpose below. Use an approved contact option when available.'],
+      ['How do I enquire about admission?', 'Choose a programme and enquiry purpose below. Contact the school using the available contact options.'],
       ['Does an enquiry reserve a seat?', 'No. An enquiry or contact click does not reserve a place or confirm a booking.'],
       ['How can I confirm eligibility and fees?', 'Contact the school to confirm the current terms and availability before enrolling.'],
     ],
@@ -78,7 +78,7 @@ const definitions = Object.freeze({
     title: 'Contact, Location & Directions',
     description: 'Find the campus location, Google Maps directions and contact options',
     programme: 'not-sure',
-    introduction: 'Find the campus using the linked Google Maps listing. Ask the school to confirm visit arrangements before travelling.',
+    introduction: 'A visit is a meaningful way to get to know a school. Find our campus in Dundigal, plan your journey and bring the questions that matter most to your family.',
     sections: [
       ['Plan your visit', 'Discuss a suitable time with the school and use the location information below for directions.'],
       ['What to ask when you visit', 'Explore the learning environment, ask about the available programmes and discuss your child’s needs.'],
@@ -86,7 +86,7 @@ const definitions = Object.freeze({
     faq: [
       ['Where is the school?', 'The campus locality and Google Maps listing are displayed below.'],
       ['How do I check my travel time?', 'Use Google Maps to check the route from your home during your usual travel hours. Confirm school timings and visit arrangements separately.'],
-      ['How can I arrange a visit?', 'Use an approved school contact option when available. Directions alone do not confirm a visit appointment.'],
+      ['How can I arrange a visit?', 'Contact the school to arrange a suitable time. Directions alone do not confirm a visit appointment.'],
     ],
   }),
 });
