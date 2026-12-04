@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import SchoolEnquiryForm from './SchoolEnquiryForm';
-import type { SubmitSchoolEnquiry } from '../../../lib/publicSchoolEnquiryForm.js';
+import { schoolEnquiryChoices, schoolEnquiryContactGroup, type SubmitSchoolEnquiry } from '../../../lib/publicSchoolEnquiryForm.js';
 import type { SchoolPreview } from '../../../lib/publicSchoolPreviewModel.js';
-import { buildSchoolContactActions, buildSchoolContactEvent, getSchoolEnquiryOptions, type SchoolEnquiryIntent, type SchoolContactChannel } from '../../../lib/publicSchoolAdmissions.js';
+import { buildSchoolContactActions, buildSchoolContactEvent, type SchoolEnquiryIntent, type SchoolContactChannel } from '../../../lib/publicSchoolAdmissions.js';
 import { trackEvent } from '../../../lib/analytics';
 
 const action = 'inline-flex min-h-12 items-center justify-center rounded-full px-5 py-3 font-semibold motion-safe:transition-colors motion-safe:duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ts-sunrise-purple)]';
@@ -14,11 +14,14 @@ export function trackSchoolContact(campus: SchoolPreview, programme: string, int
   if (event) trackEvent(event.name, event.params);
 }
 
-export default function SchoolAdmissionsActions({ campus, programme, onProgrammeChange, initialIntent = 'admissions', submitEnquiry }: { campus: SchoolPreview; programme: string; onProgrammeChange: (value: string) => void; initialIntent?: SchoolEnquiryIntent; submitEnquiry?: SubmitSchoolEnquiry }) {
-  const [intent, setIntent] = useState<SchoolEnquiryIntent>(initialIntent);
-  const actions = buildSchoolContactActions(campus, programme, intent);
-  const options = getSchoolEnquiryOptions(campus);
-  const track = (channel: SchoolContactChannel) => trackSchoolContact(campus, programme, intent, channel, 'admissions');
+export default function SchoolAdmissionsActions({ campus, programme, onProgrammeChange, initialIntent = 'admissions', intent: selectedIntent, onIntentChange, submitEnquiry }: { campus: SchoolPreview; programme: string; onProgrammeChange: (value: string) => void; initialIntent?: SchoolEnquiryIntent; intent?: SchoolEnquiryIntent; onIntentChange?: (intent: SchoolEnquiryIntent) => void; submitEnquiry?: SubmitSchoolEnquiry }) {
+  const [localIntent, setLocalIntent] = useState<SchoolEnquiryIntent>(initialIntent);
+  const intent = selectedIntent ?? localIntent;
+  const setIntent = onIntentChange ?? setLocalIntent;
+  const contactGroup = schoolEnquiryContactGroup(campus, programme);
+  const actions = buildSchoolContactActions(campus, contactGroup, intent);
+  const options = schoolEnquiryChoices(campus);
+  const track = (channel: SchoolContactChannel) => trackSchoolContact(campus, contactGroup, intent, channel, 'admissions');
   const showForm = import.meta.env.DEV || Boolean(submitEnquiry);
   const hasContact = Boolean(actions.phoneHref || actions.whatsappHref);
   return <div className="mt-5 ts-sunrise-card rounded-[1.75rem] p-4 sm:p-6">
@@ -28,7 +31,8 @@ export default function SchoolAdmissionsActions({ campus, programme, onProgramme
     {hasContact && <div className="mt-4 grid gap-3 sm:grid-cols-2">
       <div>
         <label htmlFor="school-enquiry-programme" className="mb-2 block font-semibold">Programme of interest</label>
-        <select id="school-enquiry-programme" value={programme} onChange={event => onProgrammeChange(event.target.value)} className="min-h-12 w-full rounded-xl border border-[var(--ts-sunrise-text-ocean)] bg-white px-3 py-2 text-base text-[var(--ts-sunrise-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
+        <select id="school-enquiry-programme" value={options.some(option => option.key === programme) ? programme : ''} onChange={event => onProgrammeChange(event.target.value)} className="min-h-12 w-full rounded-xl border border-[var(--ts-sunrise-text-ocean)] bg-white px-3 py-2 text-base text-[var(--ts-sunrise-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
+          {!options.some(option => option.key === programme) && <option value="">Choose a class</option>}
           {options.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
         </select>
       </div>
@@ -43,7 +47,7 @@ export default function SchoolAdmissionsActions({ campus, programme, onProgramme
       </fieldset>
     </div>}
     </>}
-    <div className="mt-4 flex flex-wrap gap-2">
+    <div className="mt-4 grid gap-2 sm:flex sm:flex-wrap">
       {actions.whatsappHref && <a className={filled} href={actions.whatsappHref} target="_blank" rel="noopener noreferrer" onClick={() => track('whatsapp')}>Enquire on WhatsApp</a>}
       {actions.phoneHref && <a className={outlined} href={actions.phoneHref} onClick={() => track('phone')}>Call the school</a>}
       {actions.directionsHref && <a className={outlined} href={actions.directionsHref} target="_blank" rel="noopener noreferrer" onClick={() => track('directions')}>Get directions</a>}

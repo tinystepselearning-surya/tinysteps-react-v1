@@ -31,6 +31,7 @@ on:
       - 'tests/homepage-seo-runtime-network.spec.ts'
       - 'tests/homepage-gateway-destinations.spec.ts'
       - 'tests/assessment-booking-ux.spec.ts'
+      - 'tests/school-enquiry-journey.spec.ts'
       - 'src/app/routes.tsx'
       - 'src/components/forms/PublicAssessmentForm.tsx'
       - '.github/workflows/homepage-mobile-release-gate.yml'
@@ -98,6 +99,7 @@ jobs:
           tests/homepage-seo-runtime-network.spec.ts
           tests/homepage-gateway-destinations.spec.ts
           tests/assessment-booking-ux.spec.ts
+          tests/school-enquiry-journey.spec.ts
       - name: Build the production Hosting artifact
         run: npm run build:deploy
       - name: Verify production browser SEO requests

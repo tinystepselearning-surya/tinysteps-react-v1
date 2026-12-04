@@ -19,3 +19,9 @@ export function normalizeSchoolEnquiryPhone(value) {
   if (compact.startsWith('+91')) return null;
   return /^\+[1-9]\d{7,14}$/.test(compact) ? compact : null;
 }
+
+/** Keep class-specific form selections separate from existing broad contact event programmes. */
+export function schoolEnquiryContactGroup(campus, selection) {
+  if (selection === 'pre-primary' && campus.offerings.some(item => item.key === 'pre-primary')) return 'pre-primary';
+  return schoolEnquiryChoices(campus).find(item => item.key === selection)?.group ?? 'not-sure';
+}

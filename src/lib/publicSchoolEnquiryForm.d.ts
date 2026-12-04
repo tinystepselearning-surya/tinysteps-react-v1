@@ -16,3 +16,5 @@ export interface SchoolEnquiryReceipt { enquiryId: string }
 export type SubmitSchoolEnquiry = (payload: SchoolEnquirySubmission) => Promise<SchoolEnquiryReceipt>;
 export function schoolEnquiryChoices(campus: SchoolPreview): SchoolEnquiryChoice[];
 export function normalizeSchoolEnquiryPhone(value: unknown): string | null;
+
+export function schoolEnquiryContactGroup(campus: SchoolPreview, selection: string): string;

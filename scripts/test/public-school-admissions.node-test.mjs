@@ -114,3 +114,11 @@ test('new public form is adapter-gated and cannot report simulated success',()=>
   assert.match(form,/setReceipt\(result.enquiryId\)/);
   assert.doesNotMatch(form,/localStorage|sessionStorage|fetch\(|trackEvent\(|firebase/);
 });
+
+import { schoolEnquiryContactGroup } from '../../src/lib/publicSchoolEnquiryForm.js';
+test('class-specific form selection preserves broad existing contact semantics',()=>{
+  for(const key of ['pre-k','k1','k2','pre-primary']) assert.equal(schoolEnquiryContactGroup(campus,key),'pre-primary');
+  assert.equal(schoolEnquiryContactGroup(campus,'daycare'),'daycare');
+  assert.equal(schoolEnquiryContactGroup(campus,'primary'),'not-sure');
+  assert.equal(schoolEnquiryContactGroup({...campus,offerings:[]},'k1'),'not-sure');
+});

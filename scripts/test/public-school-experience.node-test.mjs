@@ -56,7 +56,7 @@ test('premium refinement gives each page a specific editorial treatment without 
   const actions=readFileSync(new URL('../../src/pages/public/schools/SchoolAdmissionsActions.tsx',import.meta.url),'utf8');
   assert.match(page,/SchoolDetailVisual segment=\{detail.segment\}/);
   assert.match(page,/SchoolDetailContent detail=\{detail\}/);
-  assert.match(page,/initialIntent=\{detail.segment === 'contact' \? 'campus-visit' : 'admissions'\}/);
+  assert.match(page,/useState<SchoolEnquiryIntent>\(detail.segment === 'contact' \? 'campus-visit' : 'admissions'\)/);
   assert.match(visuals,/isCurriculum \?/);
   assert.match(visuals,/isJourney \?/);
   assert.match(actions,/useState<SchoolEnquiryIntent>\(initialIntent\)/);
