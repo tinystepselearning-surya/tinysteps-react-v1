@@ -86,7 +86,7 @@ function ReviewForm({row,onSaved,onClose}:{row:OwnedSchoolIntakeRow;onSaved:()=>
  const {pending,notice,run}=useOperation();
  function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault();const data=new FormData(event.currentTarget);if(!selection||!data.has('confirm'))return;
-  void run(async()=>{await approveOwnedSchoolIntake({organisationId:row.organisationId,yearId:row.yearId,intakeId:row.intakeId,learnerPersonId:selection.learnerPersonId,guardianPersonId:selection.guardianPersonId,relationshipType:selection.relationshipType,admissionNumber:String(data.get('admissionNumber')??'').trim().toUpperCase(),reviewConfirmed:true});onSaved();});
+  void run(async()=>{await approveOwnedSchoolIntake({organisationId:row.organisationId,yearId:row.yearId,intakeId:row.intakeId,learnerPersonId:selection.learnerPersonId,guardianPersonId:selection.guardianPersonId,relationshipType:selection.relationshipType,reviewConfirmed:true});onSaved();});
  }
  return <div className="space-y-3 rounded-md border p-3"><div className="flex justify-between gap-2"><h5 className="font-medium">Review request for {row.learnerName}</h5><Button type="button" variant="outline" disabled={pending} onClick={onClose}>Close</Button></div>
   <p className="text-sm">Submitted guardian: {row.guardianName} · {row.guardianEmail}. Placement: {row.sectionId} · {row.admissionDate}.</p>
@@ -94,7 +94,7 @@ function ReviewForm({row,onSaved,onClose}:{row:OwnedSchoolIntakeRow;onSaved:()=>
   {!pending&&<OwnedSchoolFamilyReview organisationId={row.organisationId} initialEmail={row.guardianEmail??''} initialGuardianName={row.guardianName??''} onSelect={setSelection}/>}
   {selection&&<form onSubmit={submit} className="space-y-3"><fieldset disabled={pending} className="space-y-3">
    <p className="text-sm">Selected: {selection.learnerName} · {selection.guardianName} ({selection.relationshipType})</p>
-   <label className="block space-y-1 text-sm">Admission number<input name="admissionNumber" required maxLength={32} pattern="[A-Za-z0-9][A-Za-z0-9\\-]{0,31}" className={field} autoComplete="off"/></label>
+   <p className="text-sm text-slate-500">Admission number assigned automatically when the student is registered.</p>
    <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="confirm" required className="mt-1"/><span>I have verified the selected identities, guardian relationship, consent and requested school placement.</span></label>
    <Button type="submit" disabled={pending}>{pending?'Approving…':'Approve reviewed request'}</Button>
   </fieldset></form>}

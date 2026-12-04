@@ -137,9 +137,13 @@ export async function registerExistingLearner(tx: CentreTransaction, authority: 
   const path = registrationPath(organisationId, yearId, learnerPersonId);
   if (await tx.get(path)) throw new SisError('already-exists');
   const registration: SchoolRegistration = {organisationId, yearId, sectionId, learnerPersonId, admissionDate, status: 'registered'};
+  const allocation=await prepareStudentNumber(tx,organisationId,learnerPersonId);
+  const fields=audit(tx,actorId);
+  commitStudentNumber(tx,organisationId,learnerPersonId,allocation,fields);
+  const result={...registration,admissionNumber:allocation.admissionNumber};
   // Do not duplicate guardian identity/relationship or treat admission-time verification as a continuing grant.
-  tx.create(path, {...audit(tx, actorId), ...registration});
-  return registration;
+  tx.create(path, {...fields,...result,revision:0});
+  return result;
 }
 /** Administrative student lookup only. Closed years remain readable; no teacher/guardian permission implied. */
 export async function getRegisteredLearner(tx: CentreTransaction, authority: SisAuthority, callerUid: string, input: {organisationId: string; yearId: string; learnerPersonId: string}): Promise<SchoolRegistration & {displayName: string; className: string; sectionName: string; admissionNumber?: string; revision?: number}> {
@@ -160,7 +164,7 @@ export async function getRegisteredLearner(tx: CentreTransaction, authority: Sis
   const revision = data.revision;
   state(revision === undefined || (typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0));
   return {organisationId, yearId, sectionId, learnerPersonId, admissionDate, status: data.status, displayName: name(person.displayName), className: section.className, sectionName: section.sectionName,
-    ...(data.admissionNumber === undefined ? {} : {admissionNumber: code(data.admissionNumber)}),
+    ...(data.admissionNumber === undefined ? {} : {admissionNumber: admissionNumberCode(data.admissionNumber)}),
     ...(typeof revision === 'number' ? {revision} : {})};
 }
 
@@ -168,13 +172,13 @@ export async function getRegisteredLearner(tx: CentreTransaction, authority: Sis
 interface AdmissionInput {
   organisationId: string; yearId: string; sectionId: string; learnerPersonId: string;
   guardianPersonId: string; relationshipType: 'parent' | 'guardian'; admissionDate: string;
-  approvalId: string; admissionNumber: string;
+  approvalId: string;
 }
 function approvalPath(organisationId: string, approvalId: string) {
   return `${root(organisationId)}/admissionApprovals/${code(approvalId)}`;
 }
 function numberPath(organisationId: string, admissionNumber: string) {
-  return `${root(organisationId)}/admissionNumbers/${code(admissionNumber)}`;
+  return `${root(organisationId)}/admissionNumbers/${admissionNumberCode(admissionNumber)}`;
 }
 function learnerNumberPath(organisationId: string, learnerPersonId: string) {
   return `${root(organisationId)}/learnerAdmissionNumbers/${requireId(learnerPersonId)}`;
@@ -188,22 +192,64 @@ async function adminActor(tx: CentreTransaction, authority: SisAuthority, uid: s
 function admissionFields(input: AdmissionInput): AdmissionInput {
   const relationshipType = input.relationshipType;
   if (relationshipType !== 'parent' && relationshipType !== 'guardian') throw new SisError('invalid-argument');
-  return {organisationId: requireId(input.organisationId), yearId: code(input.yearId), sectionId: code(input.sectionId), learnerPersonId: requireId(input.learnerPersonId), guardianPersonId: requireId(input.guardianPersonId), relationshipType, admissionDate: date(input.admissionDate), approvalId: code(input.approvalId), admissionNumber: code(input.admissionNumber)};
+  return {organisationId: requireId(input.organisationId), yearId: code(input.yearId), sectionId: code(input.sectionId), learnerPersonId: requireId(input.learnerPersonId), guardianPersonId: requireId(input.guardianPersonId), relationshipType, admissionDate: date(input.admissionDate), approvalId: code(input.approvalId)};
 }
-async function checkAdmission(tx: CentreTransaction, authority: SisAuthority, input: AdmissionInput): Promise<{registration: SchoolRegistration; createNumber: boolean}> {
-  const {organisationId, yearId, sectionId, learnerPersonId, guardianPersonId, relationshipType, admissionDate, admissionNumber} = input;
+function admissionNumberCode(value:unknown):string {
+  if(typeof value!=='string'||!/^[A-Z0-9][A-Z0-9-]{0,63}$/.test(value))throw new SisError('invalid-argument');
+  return value;
+}
+async function existingStudentNumber(tx:CentreTransaction,organisationId:string,learnerPersonId:string):Promise<string|null>{
+  const claim=await tx.get(learnerNumberPath(organisationId,learnerPersonId));
+  if(!claim)return null;
+  const admissionNumber=admissionNumberCode(claim.admissionNumber);
+  const expected={schemaVersion:1,organisationId,learnerPersonId,admissionNumber};
+  state(matches(claim,expected)&&matches(await tx.get(numberPath(organisationId,admissionNumber)),expected));
+  return admissionNumber;
+}
+type NumberAllocation={admissionNumber:string;counterPath?:string;sequence?:number;newCounter?:boolean;prefix?:string};
+/** Read the existing immutable claim first. Otherwise prepare one new number
+ * under the centre's transactional counter. Never trust a caller-supplied ID. */
+async function prepareStudentNumber(tx:CentreTransaction,organisationId:string,learnerPersonId:string):Promise<NumberAllocation>{
+  const existing=await existingStudentNumber(tx,organisationId,learnerPersonId);
+  if(existing!==null)return {admissionNumber:existing};
+  const centre=await tx.get(root(organisationId));
+  state(matches(centre,{schemaVersion:1,organisationId,operatingModel:'owned'}));
+  const centreCode=code(centre.centreCode);
+  state('owned-school-'+centreCode.toLowerCase()===organisationId);
+  const prefix='TS-'+centreCode+'-';
+  const counterPath=root(organisationId)+'/admissionCounters/student';
+  const counter=await tx.get(counterPath);
+  let last=0;
+  if(counter){
+    state(matches(counter,{schemaVersion:1,organisationId,prefix}));
+    state(typeof counter.lastSequence==='number'&&Number.isSafeInteger(counter.lastSequence)&&counter.lastSequence>=0&&counter.lastSequence<Number.MAX_SAFE_INTEGER);
+    last=counter.lastSequence as number;
+  }
+  const sequence=last+1;
+  const admissionNumber=admissionNumberCode(prefix+String(sequence).padStart(4,'0'));
+  // Counter/claim divergence requires reconciliation; never overwrite or reuse.
+  state(await tx.get(numberPath(organisationId,admissionNumber))===null);
+  return {admissionNumber,counterPath,sequence,newCounter:counter===null,prefix};
+}
+function commitStudentNumber(tx:CentreTransaction,organisationId:string,learnerPersonId:string,allocation:NumberAllocation,fields:RecordData):void{
+  if(!allocation.counterPath)return;
+  const numberFields={...fields,organisationId,learnerPersonId,admissionNumber:allocation.admissionNumber};
+  tx.create(numberPath(organisationId,allocation.admissionNumber),numberFields);
+  tx.create(learnerNumberPath(organisationId,learnerPersonId),numberFields);
+  const counterFields={schemaVersion:1,organisationId,prefix:allocation.prefix,lastSequence:allocation.sequence,updatedAt:fields.updatedAt,updatedBy:fields.updatedBy};
+  if(allocation.newCounter)tx.create(allocation.counterPath,{...fields,...counterFields});
+  else tx.update(allocation.counterPath,counterFields);
+}
+async function checkAdmission(tx: CentreTransaction, authority: SisAuthority, input: AdmissionInput): Promise<SchoolRegistration> {
+  const {organisationId, yearId, sectionId, learnerPersonId, guardianPersonId, relationshipType, admissionDate} = input;
   const year = await readYear(tx, organisationId, yearId, true);
   if (admissionDate < year.startDate || admissionDate > year.endDate) throw new SisError('invalid-argument');
   await readSection(tx, organisationId, yearId, sectionId);
   await activeLearner(tx, learnerPersonId);
   await requireGuardian(tx, authority, learnerPersonId, guardianPersonId, relationshipType);
   if (await tx.get(registrationPath(organisationId, yearId, learnerPersonId))) throw new SisError('already-exists');
-  const byNumber = await tx.get(numberPath(organisationId, admissionNumber));
-  const byLearner = await tx.get(learnerNumberPath(organisationId, learnerPersonId));
-  const expected = {schemaVersion: 1, organisationId, learnerPersonId, admissionNumber};
-  // Both indexes must agree, or both must be absent. Never repair a partial index implicitly.
-  if (byNumber !== null || byLearner !== null) state(matches(byNumber, expected) && matches(byLearner, expected));
-  return {registration: {organisationId, yearId, sectionId, learnerPersonId, admissionDate, status: 'registered'}, createNumber: byNumber === null && byLearner === null};
+  await existingStudentNumber(tx,organisationId,learnerPersonId);
+  return {organisationId, yearId, sectionId, learnerPersonId, admissionDate, status: 'registered'};
 }
 /** The administrator must first verify identity match, legitimate admission and guardian consent outside this service. */
 export async function approveSchoolAdmission(tx: CentreTransaction, authority: SisAuthority, uid: string, raw: AdmissionInput): Promise<{approvalId: string}> {
@@ -222,16 +268,13 @@ export async function completeSchoolAdmission(tx: CentreTransaction, authority: 
   const raw = await tx.get(path);
   state(matches(raw, {schemaVersion: 1, organisationId: input.organisationId, approvalId: input.approvalId, status: 'approved'}));
   const approved = admissionFields(raw as unknown as AdmissionInput);
-  const {registration, createNumber} = await checkAdmission(tx, authority, approved);
+  const registration = await checkAdmission(tx, authority, approved);
+  const allocation=await prepareStudentNumber(tx,approved.organisationId,approved.learnerPersonId);
   const fields = audit(tx, actorId);
-  const numberFields = {...fields, organisationId: approved.organisationId, learnerPersonId: approved.learnerPersonId, admissionNumber: approved.admissionNumber};
-  if (createNumber) {
-    tx.create(numberPath(approved.organisationId, approved.admissionNumber), numberFields);
-    tx.create(learnerNumberPath(approved.organisationId, approved.learnerPersonId), numberFields);
-  }
-  const result = {...registration, admissionNumber: approved.admissionNumber};
+  commitStudentNumber(tx,approved.organisationId,approved.learnerPersonId,allocation,fields);
+  const result = {...registration, admissionNumber: allocation.admissionNumber};
   tx.create(registrationPath(approved.organisationId, approved.yearId, approved.learnerPersonId), {...fields, ...result, revision: 0, admissionApprovalId: approved.approvalId});
-  tx.update(path, {status: 'consumed', consumedAt: fields.updatedAt, consumedBy: actorId, updatedAt: fields.updatedAt, updatedBy: actorId});
+  tx.update(path, {status: 'consumed', admissionNumber:allocation.admissionNumber, consumedAt: fields.updatedAt, consumedBy: actorId, updatedAt: fields.updatedAt, updatedBy: actorId});
   return result;
 }
 export async function revokeSchoolAdmission(tx: CentreTransaction, authority: SisAuthority, uid: string, input: {organisationId: string; approvalId: string}): Promise<{changed: boolean}> {
@@ -342,7 +385,7 @@ export async function listSchoolRoster(tx: SisReadTransaction, authority: SisAut
     const revision = data.revision;
     state(revision === undefined || (typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0));
     return {organisationId, yearId, sectionId, learnerPersonId, admissionDate, status: data.status as SchoolRegistration['status'], displayName: name(person.displayName), className: section.className, sectionName: section.sectionName,
-      ...(data.admissionNumber === undefined ? {} : {admissionNumber: code(data.admissionNumber)}),
+      ...(data.admissionNumber === undefined ? {} : {admissionNumber: admissionNumberCode(data.admissionNumber)}),
       ...(typeof revision === 'number' ? {revision} : {})};
   }));
   sections.sort((a,b) => a.className.localeCompare(b.className) || a.sectionName.localeCompare(b.sectionName) || a.sectionId.localeCompare(b.sectionId));
@@ -457,14 +500,14 @@ export async function cancelSchoolIntake(tx:CentreTransaction,authority:SisAutho
   tx.update(path,{status:'cancelled',learnerName:null,guardianName:null,guardianEmail:null,contactPermissionConfirmed:null,updatedAt:now,updatedBy:actorId,cancelledAt:now,cancelledBy:actorId});
   return {changed:true};
 }
-export async function approveSchoolIntake(tx:CentreTransaction,authority:SisAuthority,uid:string,input:{organisationId:string;yearId:string;intakeId:string;learnerPersonId:string;guardianPersonId:string;relationshipType:'parent'|'guardian';admissionNumber:string;reviewConfirmed:true}):Promise<{approvalId:string}>{
+export async function approveSchoolIntake(tx:CentreTransaction,authority:SisAuthority,uid:string,input:{organisationId:string;yearId:string;intakeId:string;learnerPersonId:string;guardianPersonId:string;relationshipType:'parent'|'guardian';reviewConfirmed:true}):Promise<{approvalId:string}>{
   const actorId=await adminActor(tx,authority,uid,input.organisationId);
   if(input.reviewConfirmed!==true)throw new SisError('invalid-argument');
   const path=intakePath(input.organisationId,input.yearId,input.intakeId);
   const row=await tx.get(path);
   state(matches(row,{schemaVersion:1,organisationId:input.organisationId,yearId:input.yearId,intakeId:input.intakeId,status:'submitted',contactPermissionConfirmed:true}));
   const intake=intakeFields(row as unknown as SchoolIntakeInput);
-  const approved=admissionFields({organisationId:intake.organisationId,yearId:intake.yearId,sectionId:intake.sectionId,admissionDate:intake.admissionDate,approvalId:intake.intakeId,learnerPersonId:input.learnerPersonId,guardianPersonId:input.guardianPersonId,relationshipType:input.relationshipType,admissionNumber:input.admissionNumber});
+  const approved=admissionFields({organisationId:intake.organisationId,yearId:intake.yearId,sectionId:intake.sectionId,admissionDate:intake.admissionDate,approvalId:intake.intakeId,learnerPersonId:input.learnerPersonId,guardianPersonId:input.guardianPersonId,relationshipType:input.relationshipType});
   const approval=approvalPath(approved.organisationId,approved.approvalId);
   if(await tx.get(approval))throw new SisError('already-exists');
   await checkAdmission(tx,authority,approved);

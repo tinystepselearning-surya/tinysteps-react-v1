@@ -1,7 +1,7 @@
 import type { SchoolLifecycleInput } from './sisFoundation';
 
 export type SisAdmissionRequest =
-  | {action: 'approve'; organisationId: string; yearId: string; sectionId: string; learnerPersonId: string; guardianPersonId: string; relationshipType: 'parent' | 'guardian'; admissionDate: string; approvalId: string; admissionNumber: string}
+  | {action: 'approve'; organisationId: string; yearId: string; sectionId: string; learnerPersonId: string; guardianPersonId: string; relationshipType: 'parent' | 'guardian'; admissionDate: string; approvalId: string}
   | {action: 'complete' | 'revoke'; organisationId: string; approvalId: string}
   | SchoolLifecycleInput;
 
@@ -27,10 +27,10 @@ export function parseSisAdmissionRequest(value: unknown): SisAdmissionRequest | 
   if (typeof organisationId !== 'string' || !/^owned-school-[a-z0-9][a-z0-9-]{1,31}$/.test(organisationId)) return null;
   const exact = (keys: string[]) => Object.keys(d).length === keys.length && keys.every(key => Object.prototype.hasOwnProperty.call(d,key));
   if ((action === 'complete' || action === 'revoke') && exact(['action','organisationId','approvalId']) && validCode(d.approvalId)) return {action, organisationId, approvalId: d.approvalId};
-  if (action === 'approve' && exact(['action','organisationId','yearId','sectionId','learnerPersonId','guardianPersonId','relationshipType','admissionDate','approvalId','admissionNumber']) &&
+  if (action === 'approve' && exact(['action','organisationId','yearId','sectionId','learnerPersonId','guardianPersonId','relationshipType','admissionDate','approvalId' ]) &&
       validCode(d.yearId) && validCode(d.sectionId) && validPersonId(d.learnerPersonId) && validPersonId(d.guardianPersonId) && d.learnerPersonId !== d.guardianPersonId &&
-      (d.relationshipType === 'parent' || d.relationshipType === 'guardian') && validDate(d.admissionDate) && validCode(d.approvalId) && validCode(d.admissionNumber)) {
-    return {action, organisationId, yearId: d.yearId, sectionId: d.sectionId, learnerPersonId: d.learnerPersonId, guardianPersonId: d.guardianPersonId, relationshipType: d.relationshipType, admissionDate: d.admissionDate, approvalId: d.approvalId, admissionNumber: d.admissionNumber};
+      (d.relationshipType === 'parent' || d.relationshipType === 'guardian') && validDate(d.admissionDate) && validCode(d.approvalId)) {
+    return {action, organisationId, yearId: d.yearId, sectionId: d.sectionId, learnerPersonId: d.learnerPersonId, guardianPersonId: d.guardianPersonId, relationshipType: d.relationshipType, admissionDate: d.admissionDate, approvalId: d.approvalId};
   }
   const fields = ['action','organisationId','yearId','learnerPersonId','expectedRevision','effectiveDate','reason'];
   if ((action === 'transfer' || action === 'withdraw') && exact(action === 'transfer' ? [...fields,'targetSectionId'] : fields) &&

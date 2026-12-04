@@ -11,9 +11,9 @@ if (!/^(127\.0\.0\.1|localhost):[0-9]+$/.test(host)) {
 }
 const require = createRequire(new URL('../../functions/package.json', import.meta.url));
 const admin = require('firebase-admin');
-const { ownedCentreService } = require('./lib/schoolOS/ownedSchool/centreFirestore.js');
+const { ownedCentreService, ownedSchoolSisService } = require('./lib/schoolOS/ownedSchool/centreFirestore.js');
 const { refreshAuthAccessReadModelStrict } = require('./lib/schoolOS/identity/authAccessReadModelMaintenance.js');
-const { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId } = require('./lib/schoolOS/identity/idStrategy.js');
+const { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId, buildGuardianRelationshipId } = require('./lib/schoolOS/identity/idStrategy.js');
 
 test('real Firestore transaction: create, grant, revoke, and deny cross-centre reads', async () => {
   const suffix = randomUUID().replaceAll('-', '').slice(0, 12);
@@ -66,4 +66,51 @@ test('real Firestore transaction: create, grant, revoke, and deny cross-centre r
   } finally {
     await app.delete();
   }
+});
+
+test('real Firestore concurrent admissions allocate distinct sequential numbers and preserve returning learner identity',async()=>{
+ const suffix=randomUUID().replaceAll('-','').slice(0,12);
+ const app=admin.initializeApp({projectId},'sms-numbers-'+suffix);
+ const db=app.firestore(),centre=ownedCentreService(db),sis=ownedSchoolSisService(db);
+ const adminUid='admin-num-'+suffix,adminId='person-admin-num-'+suffix,guardianId='guardian-num-'+suffix;
+ const learners=['learner-a-'+suffix,'learner-b-'+suffix];
+ try{
+  const batch=db.batch();
+  const audit={schemaVersion:1,createdAt:admin.firestore.FieldValue.serverTimestamp(),updatedAt:admin.firestore.FieldValue.serverTimestamp(),createdBy:'emulator',updatedBy:'emulator'};
+  const authIdentityId=buildAuthIdentityId('firebase',adminUid);
+  batch.create(db.doc('authIdentities/'+authIdentityId),{...audit,authIdentityId,personId:adminId,provider:'firebase',providerSubject:adminUid,status:'active'});
+  const roleAssignmentId=buildRoleAssignmentId({personId:adminId,role:'admin',scopeType:'global',scopeId:null});
+  batch.create(db.doc('roleAssignments/'+roleAssignmentId),{...audit,roleAssignmentId,personId:adminId,role:'admin',scopeType:'global',scopeId:null,status:'active'});
+  for(const id of [adminId,guardianId])batch.create(db.doc('people/'+id),{...audit,personId:id,kind:'adult',status:'active',displayName:'Synthetic adult'});
+  for(const personId of learners){
+   batch.create(db.doc('people/'+personId),{...audit,personId,kind:'learner',status:'active',displayName:'Synthetic learner'});
+   batch.create(db.doc('learnerProfiles/'+personId),{...audit,personId,learnerProfileId:personId,status:'active'});
+   const guardianRelationshipId=buildGuardianRelationshipId({guardianPersonId:guardianId,learnerPersonId:personId,relationshipType:'parent'});
+   batch.create(db.doc('guardianRelationships/'+guardianRelationshipId),{...audit,guardianRelationshipId,guardianPersonId:guardianId,learnerPersonId:personId,relationshipType:'parent',status:'active',isPrimary:true});
+  }
+  await batch.commit();
+  const centreCode='C-'+suffix.toUpperCase();
+  const {organisationId}=await centre.create(adminUid,{centreCode,name:'Synthetic number test'});
+  const prefix='TS-'+centreCode+'-',yearId='2026-27',sectionId='NUR-A';
+  const year={organisationId,yearId,label:'2026-27',startDate:'2026-06-01',endDate:'2027-03-31'};
+  const section={organisationId,yearId,sectionId,className:'Nursery',sectionName:'A'};
+  await sis.createYear(adminUid,year);await sis.createSection(adminUid,section);
+  const approvals=learners.map((learnerPersonId,i)=>({organisationId,yearId,sectionId,learnerPersonId,guardianPersonId:guardianId,relationshipType:'parent',admissionDate:'2026-12-04',approvalId:'A-'+i}));
+  for(const a of approvals)await sis.approveAdmission(adminUid,a);
+  const results=await Promise.all(approvals.map(a=>sis.completeAdmission(adminUid,{organisationId,approvalId:a.approvalId})));
+  assert.deepEqual(results.map(r=>r.admissionNumber).sort(),[prefix+'0001',prefix+'0002']);
+  const root='ownedSchoolCentres/'+organisationId;
+  assert.equal((await db.doc(root+'/admissionCounters/student').get()).data().lastSequence,2);
+  for(const r of results){
+   assert.equal((await db.doc(root+'/learnerAdmissionNumbers/'+r.learnerPersonId).get()).data().admissionNumber,r.admissionNumber);
+   assert.equal((await db.doc(root+'/admissionNumbers/'+r.admissionNumber).get()).data().learnerPersonId,r.learnerPersonId);
+  }
+  const next='2027-28';
+  await sis.createYear(adminUid,{...year,yearId:next,label:next,startDate:'2027-06-01',endDate:'2028-03-31'});
+  await sis.createSection(adminUid,{...section,yearId:next});
+  await sis.approveAdmission(adminUid,{...approvals[0],yearId:next,approvalId:'RETURN-A',admissionDate:'2027-06-01'});
+  const returning=await sis.completeAdmission(adminUid,{organisationId,approvalId:'RETURN-A'});
+  assert.equal(returning.admissionNumber,results[0].admissionNumber);
+  assert.equal((await db.doc(root+'/admissionCounters/student').get()).data().lastSequence,2);
+ }finally{await app.delete();}
 });

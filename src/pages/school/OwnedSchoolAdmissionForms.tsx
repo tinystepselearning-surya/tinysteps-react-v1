@@ -56,7 +56,7 @@ function AdmissionForm({action,year,sections,onSaved,selection}: {action:'approv
     void run(async()=>{
       if(action==='approve') {
         const relationshipType = selection?.relationshipType ?? (value('relationshipType') === 'guardian' ? 'guardian' : 'parent');
-        const id = await approveOwnedSchoolAdmission({organisationId:year.organisationId,yearId:year.yearId,sectionId:value('sectionId'),learnerPersonId:selection?.learnerPersonId??value('learnerPersonId'),guardianPersonId:selection?.guardianPersonId??value('guardianPersonId'),relationshipType,admissionDate:value('admissionDate'),approvalId,admissionNumber:value('admissionNumber').toUpperCase()});
+        const id = await approveOwnedSchoolAdmission({organisationId:year.organisationId,yearId:year.yearId,sectionId:value('sectionId'),learnerPersonId:selection?.learnerPersonId??value('learnerPersonId'),guardianPersonId:selection?.guardianPersonId??value('guardianPersonId'),relationshipType,admissionDate:value('admissionDate'),approvalId});
         return 'Approval '+id+' saved. Complete it using this approval code.';
       }
       if(action==='revoke') { await revokeOwnedSchoolAdmission(year.organisationId,approvalId); return 'Approval revoked.'; }
@@ -75,7 +75,7 @@ function AdmissionForm({action,year,sections,onSaved,selection}: {action:'approv
         <label className="block space-y-1 text-sm">Guardian person ID<input name="guardianPersonId" required maxLength={128} className={inputClass} autoComplete="off"/></label>
         <label className="block space-y-1 text-sm">Relationship<select name="relationshipType" className={inputClass}><option value="parent">Parent</option><option value="guardian">Guardian</option></select></label></>}
         <label className="block space-y-1 text-sm">Class and section<select name="sectionId" required className={inputClass}><option value="">Select section</option>{sections.map(s=><option key={s.sectionId} value={s.sectionId}>{s.className} · {s.sectionName}</option>)}</select></label>
-        <label className="block space-y-1 text-sm">Admission number<input name="admissionNumber" required maxLength={32} pattern={codePattern} className={inputClass} autoComplete="off"/></label>
+        <p className="text-sm text-slate-500">The student admission number is assigned automatically when registration is completed.</p>
         <label className="block space-y-1 text-sm">Admission date<input type="date" name="admissionDate" required min={year.startDate} max={year.endDate} className={inputClass}/></label>
       </> : <p className="text-xs text-slate-500">The approval code identifies a reviewed admission within this centre, regardless of the currently selected year.</p>}
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="confirm" required className="mt-1"/><span>{action==='approve' ? 'I have verified the identities, guardian relationship, consent and school admission details.' : action==='complete' ? 'I confirm that this reviewed admission should be completed.' : 'I confirm that this unconsumed approval should be revoked.'}</span></label>

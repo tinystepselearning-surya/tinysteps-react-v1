@@ -54,7 +54,7 @@ export async function createOwnedSchoolSection(input: {organisationId: string; y
 export type OwnedSchoolAdmissionApproval = {
   organisationId: string; yearId: string; sectionId: string; learnerPersonId: string;
   guardianPersonId: string; relationshipType: 'parent' | 'guardian'; admissionDate: string;
-  approvalId: string; admissionNumber: string;
+  approvalId: string;
 };
 export type OwnedSchoolRegistrationChange = {
   organisationId: string; yearId: string; learnerPersonId: string; expectedRevision: number;
@@ -119,7 +119,7 @@ export async function cancelOwnedSchoolIntake(input:{organisationId:string;yearI
  const result=await callFunction<{changed:boolean}>('ownedSchoolManageIntake',{action:'cancel',...input});
  if(typeof result?.changed!=='boolean')throw new Error('Invalid intake response');
 }
-export async function approveOwnedSchoolIntake(input:{organisationId:string;yearId:string;intakeId:string;learnerPersonId:string;guardianPersonId:string;relationshipType:'parent'|'guardian';admissionNumber:string;reviewConfirmed:true}):Promise<string>{
+export async function approveOwnedSchoolIntake(input:{organisationId:string;yearId:string;intakeId:string;learnerPersonId:string;guardianPersonId:string;relationshipType:'parent'|'guardian';reviewConfirmed:true}):Promise<string>{
  const result=await callFunction<{approvalId:string}>('ownedSchoolManageIntake',{action:'approve',...input});
  if(result?.approvalId!==input.intakeId)throw new Error('Invalid intake approval response');
  return result.approvalId;

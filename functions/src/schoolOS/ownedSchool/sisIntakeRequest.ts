@@ -2,7 +2,7 @@ import type { SchoolIntakeInput } from './sisFoundation';
 export type SisIntakeRequest=({action:'submit'}&SchoolIntakeInput)
  | {action:'list';organisationId:string;yearId:string;afterId:string|null}
  | {action:'cancel';organisationId:string;yearId:string;intakeId:string}
- | {action:'approve';organisationId:string;yearId:string;intakeId:string;learnerPersonId:string;guardianPersonId:string;relationshipType:'parent'|'guardian';admissionNumber:string;reviewConfirmed:true};
+ | {action:'approve';organisationId:string;yearId:string;intakeId:string;learnerPersonId:string;guardianPersonId:string;relationshipType:'parent'|'guardian';reviewConfirmed:true};
 function code(v:unknown):v is string{return typeof v==='string'&&/^[A-Z0-9][A-Z0-9-]{0,31}$/.test(v);}
 function text(v:unknown):v is string{return typeof v==='string'&&v.length<=120&&v.trim().length>0&&!/[\u0000-\u001f\u007f]/.test(v);}
 function person(v:unknown):v is string{return typeof v==='string'&&v.length>0&&v.length<=128&&v===v.trim()&&v!=='.'&&v!=='..'&&!/[\/\u0000-\u001f\u007f]/.test(v);}
@@ -24,8 +24,8 @@ export function parseSisIntakeRequest(value:unknown):SisIntakeRequest|null{
  if(action==='submit'&&exact([...base,'intakeId','sectionId','admissionDate','learnerName','guardianName','guardianEmail','contactPermissionConfirmed'])&&code(d.sectionId)&&date(d.admissionDate)&&text(d.learnerName)&&text(d.guardianName)&&email(d.guardianEmail)&&d.contactPermissionConfirmed===true){
  return {...common,action,sectionId:d.sectionId,admissionDate:d.admissionDate,learnerName:d.learnerName.trim(),guardianName:d.guardianName.trim(),guardianEmail:d.guardianEmail.trim().toLowerCase(),contactPermissionConfirmed:true};
  }
- if(action==='approve'&&exact([...base,'intakeId','learnerPersonId','guardianPersonId','relationshipType','admissionNumber','reviewConfirmed'])&&person(d.learnerPersonId)&&person(d.guardianPersonId)&&d.learnerPersonId!==d.guardianPersonId&&(d.relationshipType==='parent'||d.relationshipType==='guardian')&&code(d.admissionNumber)&&d.reviewConfirmed===true){
- return {...common,action,learnerPersonId:d.learnerPersonId,guardianPersonId:d.guardianPersonId,relationshipType:d.relationshipType,admissionNumber:d.admissionNumber,reviewConfirmed:true};
+ if(action==='approve'&&exact([...base,'intakeId','learnerPersonId','guardianPersonId','relationshipType','reviewConfirmed'])&&person(d.learnerPersonId)&&person(d.guardianPersonId)&&d.learnerPersonId!==d.guardianPersonId&&(d.relationshipType==='parent'||d.relationshipType==='guardian')&&d.reviewConfirmed===true){
+ return {...common,action,learnerPersonId:d.learnerPersonId,guardianPersonId:d.guardianPersonId,relationshipType:d.relationshipType,reviewConfirmed:true};
  }
  return null;
 }

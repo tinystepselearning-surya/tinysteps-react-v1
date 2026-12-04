@@ -31,8 +31,8 @@ export function OwnedSchoolCreateCentre({onSaved}:{onSaved:(centre:OwnedSchoolCe
       <h2 className="font-medium">Create owned school</h2>
       <fieldset disabled={pending} className="space-y-3">
         <label className="block space-y-1 text-sm">School name<input name="name" required maxLength={160} className={field}/></label>
-        <label className="block space-y-1 text-sm">Unique centre code<input name="code" required maxLength={32} pattern="[A-Za-z0-9][A-Za-z0-9\\-]{1,31}" placeholder="TS01" className={field}/></label>
-        <p className="text-xs text-slate-500">This creates a new canonical school organisation. It does not convert or merge an existing school. Check the central school inventory for duplicate names, codes and alternate IDs first.</p>
+        <label className="block space-y-1 text-sm">Permanent centre code<input name="code" required maxLength={32} pattern="[A-Za-z0-9][A-Za-z0-9\\-]{1,31}" placeholder="C1" className={field}/></label>
+        <p className="text-xs text-slate-500">Use C1 for Centre 1, C2 for Centre 2, and so on. Student numbers use this permanent centre code. This creates a new canonical school organisation. It does not convert or merge an existing school. Check the central school inventory for duplicate names, codes and alternate IDs first.</p>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="review" required className="mt-1"/><span>I have reviewed existing school records and confirmed that this centre is a new organisation.</span></label>
         <div className="flex gap-2"><Button type="submit" disabled={pending}>{pending?'Creating…':'Create school'}</Button><Button type="button" variant="outline" onClick={()=>setOpen(false)}>Cancel</Button></div>
       </fieldset>
