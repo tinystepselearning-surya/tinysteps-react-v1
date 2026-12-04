@@ -4,6 +4,16 @@ import type {SchoolEnquirySubmission} from '../src/lib/publicSchoolEnquiryForm.j
 // Enabled only in the explicitly isolated transport-contract job. No requests
 // are made to a real school or Firebase production endpoint.
 test.skip(process.env.VITE_OWNED_SCHOOL_ENQUIRY_ENABLED!=='true'||process.env.VITE_FIREBASE_PROJECT_ID!=='demo-tinysteps-owned-school'||process.env.VITE_USE_FUNCTIONS_EMULATOR!=='true','Isolated flagged browser test only');
+// Prevent the production-mode fixture from sending synthetic visits or form data
+// to external services. The callable-specific mock registered in each test
+// takes precedence over this general network boundary.
+test.beforeEach(async({page})=>{
+ await page.route('**/*',async route=>{
+  const url=new URL(route.request().url());
+  if(!['localhost','127.0.0.1'].includes(url.hostname)){await route.abort();return;}
+  await route.continue();
+ });
+});
 const campus='/schools/dundigal';
 const receipt='1796385600000-0123456789abcdef0123456789abcdef';
 for(const width of [390,1366]){

@@ -82,6 +82,7 @@ jobs:
               src/tests/lib/analyticsPrivacy.spec.ts|\
               src/tests/lib/ownedSchoolPublicEnquiry.spec.ts|\
               tests/school-enquiry-submission.spec.ts|\
+              playwright.school-enquiry.config.ts|\
               scripts/test/public-school-preview.node-test.mjs|\
               functions/src/schoolOS/ownedSchool/enquiryFoundation.ts|\
               functions/src/schoolOS/ownedSchool/enquiryCallable.ts|\
