@@ -11,6 +11,7 @@
 import { PUBLIC_ROUTE_MANIFEST, DYNAMIC_PUBLIC_ROUTE_INTENT_MANIFEST, PUBLIC_REDIRECT_MANIFEST } from '../src/lib/publicRouteManifest.js';
 import { ROUTE_SEO_REGISTRY } from '../src/lib/routeSeoRegistry.js';
 import { PHONICS_AGE_PROGRAMME_PATHS } from '../src/lib/phonicsAgeProgrammeRegistry.js';
+import { APPROVED_SCHOOL_AND_RECRUITMENT_ROUTES } from './approved-post-baseline-school-routes.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -71,6 +72,7 @@ const expected = { editorial_blogs:83, programmatic_phonics_guides:31,
 // these newly published routes into the 279-owner historical audit ledger.
 const postBaselineApproved = new Set([
   ...PHONICS_AGE_PROGRAMME_PATHS,
+  ...APPROVED_SCHOOL_AND_RECRUITMENT_ROUTES,
   // New commercial routes approved after the 19 October historical snapshot.
   // Exclude them from that snapshot, but require their presence in today's index.
   '/group-phonics-classes-for-kids',
@@ -93,7 +95,7 @@ const corpus = families.flatMap(([family, type]) => {
   if (baselineEntries.length !== expected[family]) fail('as-of-2026-10-19 baseline changed; review before updating: ' + family + ' ' + baselineEntries.length);
   return baselineEntries.map((entry) => ({ ...entry, family, fallbackType: type }));
 });
-if (new Set(postBaselineRoutes).size !== postBaselineApproved.size ||
+if (postBaselineRoutes.length !== postBaselineApproved.size || new Set(postBaselineRoutes).size !== postBaselineApproved.size ||
     postBaselineRoutes.some((p) => !postBaselineApproved.has(p))) {
   fail('approved post-baseline pilot routes missing, duplicated or misclassified');
 }

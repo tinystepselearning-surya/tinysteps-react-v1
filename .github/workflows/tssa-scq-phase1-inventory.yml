@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - 'scripts/tssa-scq-phase1-inventory.mjs'
+      - 'scripts/tssa7-b1-content-authority-ledger.mjs'
+      - 'scripts/approved-post-baseline-school-routes.mjs'
+      - 'scripts/test/tssa7-ai-directory-canonical-owner.node-test.mjs'
       - '.github/workflows/tssa-scq-phase1-inventory.yml'
       - 'scripts/generate-sitemaps.js'
       - 'scripts/generate-rss.mjs'
@@ -34,7 +37,9 @@ jobs:
         run: npm run build:deploy
       - name: Reconcile TSSA-7 279-entry source authority ledger
         run: node scripts/tssa7-b1-content-authority-ledger.mjs
-      - name: Audit all 260 index-intended generated HTML pages
+      - name: Verify canonical directory ownership
+        run: node --test scripts/test/tssa7-ai-directory-canonical-owner.node-test.mjs
+      - name: Audit all current index-intended generated HTML pages
         run: node scripts/tssa-scq-phase1-inventory.mjs
       - name: Upload read-only Phase 1 evidence
         if: always()

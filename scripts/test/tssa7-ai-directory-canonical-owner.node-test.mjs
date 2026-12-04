@@ -12,6 +12,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { PUBLIC_REDIRECT_MANIFEST, PUBLIC_ROUTE_MANIFEST } from '../../src/lib/publicRouteManifest.js';
 import { ROUTE_SEO_REGISTRY } from '../../src/lib/routeSeoRegistry.js';
+import { APPROVED_SCHOOL_AND_RECRUITMENT_ROUTES } from '../approved-post-baseline-school-routes.mjs';
 import { PHONICS_AGE_PROGRAMME_PATHS } from '../../src/lib/phonicsAgeProgrammeRegistry.js';
 
 const NEW_GROUP_COMMERCIAL_PATHS = [
@@ -27,10 +28,14 @@ const byPath = new Map(routes.map((item) => [new URL(item.canonical_url).pathnam
 const manifestByPath = new Map(PUBLIC_ROUTE_MANIFEST.map((item) => [item.path, item]));
 
 test('canonical directory size and route ownership stay non-duplicated', () => {
-  assert.equal(routes.length, 111 + PHONICS_AGE_PROGRAMME_PATHS.length + NEW_GROUP_COMMERCIAL_PATHS.length, 'historical public-route corpus plus approved age and group programmes');
-  assert.equal(index.corpus_counts?.connected_public_content, 279 + PHONICS_AGE_PROGRAMME_PATHS.length + NEW_GROUP_COMMERCIAL_PATHS.length, 'historical entire corpus plus approved new group programmes');
+  assert.equal(routes.length, 111 + PHONICS_AGE_PROGRAMME_PATHS.length + NEW_GROUP_COMMERCIAL_PATHS.length + APPROVED_SCHOOL_AND_RECRUITMENT_ROUTES.length, 'historical public-route corpus plus approved age and group programmes');
+  assert.equal(index.corpus_counts?.connected_public_content, 279 + PHONICS_AGE_PROGRAMME_PATHS.length + NEW_GROUP_COMMERCIAL_PATHS.length + APPROVED_SCHOOL_AND_RECRUITMENT_ROUTES.length, 'historical entire corpus plus approved new group programmes');
   for (const route of PHONICS_AGE_PROGRAMME_PATHS) assert.ok(byPath.has(route), 'published pilot canonical missing: ' + route);
   for (const route of NEW_GROUP_COMMERCIAL_PATHS) assert.ok(byPath.has(route), 'group-class canonical missing: ' + route);
+  for (const route of APPROVED_SCHOOL_AND_RECRUITMENT_ROUTES) {
+    assert.equal(byPath.get(route)?.indexing_state, 'indexable', 'approved school/recruitment owner: ' + route);
+    assert.equal(byPath.get(route)?.answer_eligible, true, route);
+  }
   assert.equal(byPath.size, routes.length, 'one directory entry per canonical public URL');
   for (const alias of PUBLIC_REDIRECT_MANIFEST) {
     if (alias.source !== alias.destination) {

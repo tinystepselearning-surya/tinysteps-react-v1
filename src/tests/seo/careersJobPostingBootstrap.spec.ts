@@ -6,7 +6,7 @@ const repoRoot = path.resolve(__dirname, '../../..');
 const read = (relativePath: string) => fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');
 
 describe('preschool recruitment open, online recruitment closed', () => {
-  it('removes active JobPosting structured data from HTML and React SEO', () => {
+  it('keeps JobPosting off the general Careers page and uses the dedicated vacancy page', () => {
     const indexHtml = read('index.html');
     const careersSource = read('src/pages/public/CareersPage.tsx');
     expect(indexHtml).not.toContain("if (pathname !== '/careers') return;");
@@ -43,7 +43,13 @@ describe('preschool recruitment open, online recruitment closed', () => {
     expect(preschool).toContain('job.monthlySalaryINR');
     expect(preschool).toContain('job.workingHours');
     expect(preschool).toContain('job.vacancyCount');
-    expect(preschool).toContain('PRESCHOOL_RECRUITMENT.qualification');
+    expect(preschool).toContain('PRESCHOOL_QUALITIES.map');
+    expect(recruitment).toContain('PRESCHOOL_RECRUITMENT.qualification');
+    expect(preschool).toContain('<PreschoolApplicationForm');
+    const form = read('src/pages/public/schools/PreschoolApplicationForm.tsx');
+    expect(form).toContain("'submitPreschoolTeacherInquiry'");
+    expect(form).not.toContain("collection(db, 'teacherInquiries')");
+    expect(read('src/pages/public/PreschoolTeacherJobPage.tsx')).toContain('buildPreschoolJobSchema()');
     expect(preschool).not.toContain("'@type': 'JobPosting'");
     expect(preschool).not.toContain('teacherInquiries');
     expect(recruitment).toContain("status: 'open'");
