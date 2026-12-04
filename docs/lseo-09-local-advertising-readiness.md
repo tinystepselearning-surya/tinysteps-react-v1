@@ -1,0 +1,17 @@
+# LSEO-09 — Local advertising readiness
+
+## Campaign destinations
+Use existing canonical pages, not duplicated advertising pages. Google Business Profile points to the campus homepage. Google Search, Facebook and Instagram can target the campus homepage, pre-primary, daycare or admissions page. Community QR and parent referral links can target the homepage or admissions. All URLs are generated from fixed channel and target identifiers, and home UTMs remain unchanged. Programme-specific destinations add a stable target suffix to the campaign name. No free-text, applicant or parent data in campaign URLs. No future primary or unsupported programme destinations.
+
+Run `npm run school:campaign-readiness` for an offline JSON inventory. A prepared URL is NOT an approved live destination. The review records publication, live page verification, approved admissions contact and actual delivery verification; paid campaign rows also require verified measurement. GBP requires ownership confirmation. The CLI deliberately does not assert live evidence or spend funds. A row marked ready-for-review still needs human campaign approval. No campaigns have been created.
+
+## Initial launch approach
+Start with high-intent searches for preschool/pre-primary in Dundigal and daycare in Dundigal, with separate campaign/ad-group intent and corresponding page. Test locality coverage using actual commute/catchment evidence, not assumed radius or keyword volume. Use actual campus images only with publishing rights. Keep recruitment campaigns separate from admissions; do not direct candidates to admissions links or parent traffic to recruitment. Avoid claims about fees, timings, facilities, testimonials or admission availability until verified. No recommended budget without actual local acquisition evidence and owner approval.
+
+## Measurement contract
+Reuse native GA4/GTM campaign attribution and the existing school_contact_click event. Distinguish phone/WhatsApp/directions clicks from qualified enquiries, completed visits and admissions. Do not import a directions or contact click as a confirmed admission. Proposed review metrics: spend, clicks, contact clicks by channel, verified enquiries, completed visits, admissions; cost per verified enquiry and cost per admission only when counts are available. Keep parent and child PII out of analytics. Do not carry raw query parameters into messages, contact links, storage or canonical URLs.
+
+The currently pinned branch still uses the older analytics eligibility and campaign sanitizer. Its school paths are not yet eligible and campaign labels are not approved there. No change to shared analytics is made in this phase: reconcile the separate analytics restoration changes at release, enable the approved school destinations through the existing architecture, inspect actual GA4/GTM event and native attribution delivery, and verify advertising conversion setup before spending. No new consent system, cookies, analytics scripts, pixels, ad-account changes or operational database writes.
+
+## Acceptance
+Existing npm run test:school-public-seo includes destination and readiness tests. Test mobile landing-to-contact journeys and external contact delivery after approvals. Validate live HTTP, canonical without query, campaign link routing, GA4 attribution, and test contact click classification; separately verify true lead/visit/admission records. GBP ownership is not a blocker for building the site or campaign templates.

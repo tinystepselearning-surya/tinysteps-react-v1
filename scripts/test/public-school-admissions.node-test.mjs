@@ -1,0 +1,89 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { getSchoolPreview } from '../../src/lib/publicSchoolPreviewModel.js';
+import { buildSchoolContactActions, buildSchoolContactEvent, getSchoolEnquiryOptions, normalizeSchoolContactNumber, buildSchoolCampaignUrl, getSchoolCampaignReadiness, SCHOOL_CAMPAIGN_KEYS } from '../../src/lib/publicSchoolAdmissions.js';
+
+const campus = getSchoolPreview('dundigal');
+test('admissions options reflect actual offerings only', () => {
+  assert.deepEqual(getSchoolEnquiryOptions(campus).map(option => option.key), ['not-sure','pre-primary','daycare']);
+  assert.throws(() => buildSchoolContactActions(campus,'primary','admissions'),TypeError);
+  assert.throws(() => buildSchoolContactActions(campus,'daycare','confirmed'),TypeError);
+});
+test('unapproved numbers never generate contact links', () => {
+  assert.equal(campus.admissionsPhone,null);
+  assert.equal(campus.admissionsWhatsApp,null);
+  const actions=buildSchoolContactActions(campus,'daycare','campus-visit');
+  assert.equal(actions.phoneHref,null);
+  assert.equal(actions.whatsappHref,null);
+  assert.equal(actions.directionsHref,campus.mapsShareUrl);
+});
+test('approved phone and WhatsApp are independent destinations', () => {
+  const phoneOnly=buildSchoolContactActions({...campus,admissionsPhone:'+91 12345 67890'});
+  assert.equal(phoneOnly.phoneHref,'tel:+911234567890');
+  assert.equal(phoneOnly.whatsappHref,null);
+  const whatsappOnly=buildSchoolContactActions({...campus,admissionsWhatsApp:'+91 12345 67890'},'daycare','campus-visit');
+  assert.equal(whatsappOnly.phoneHref,null);
+  const url=new URL(whatsappOnly.whatsappHref);
+  assert.equal(url.origin,'https://wa.me');
+  assert.equal(url.pathname,'/911234567890');
+  assert.match(url.searchParams.get('text'),/Little Champs.*Dundigal.*campus visit.*Daycare/);
+  for(const value of ['8886637457','javascript:alert(1)','+91 12?text=a','+0 123456789','+123']) assert.equal(normalizeSchoolContactNumber(value),null);
+});
+test('interaction events do not pretend to be leads, bookings or admissions', () => {
+  assert.equal(buildSchoolContactEvent(campus,'daycare','admissions','phone','admissions'),null);
+  assert.equal(buildSchoolContactEvent(campus,'daycare','admissions','whatsapp','admissions'),null);
+  const event=buildSchoolContactEvent(campus,'daycare','campus-visit','directions','visit');
+  assert.deepEqual(event,{name:'school_contact_click',params:{category:'owned_school',item_id:'dundigal',program:'daycare',intent:'campus-visit',interaction_type:'directions',placement:'visit'}});
+  assert.throws(()=>buildSchoolContactEvent(campus,'daycare','admissions','generate_lead','visit'),TypeError);
+});
+test('campaign destinations use clean campus URL with fixed nonpersonal attribution', () => {
+  assert.equal(SCHOOL_CAMPAIGN_KEYS.length,6);
+  for (const key of SCHOOL_CAMPAIGN_KEYS) {
+    const url=new URL(buildSchoolCampaignUrl(campus,key));
+    assert.equal(url.origin,'https://tinystepslearning.com');
+    assert.equal(url.pathname,'/schools/dundigal');
+    assert.deepEqual([...url.searchParams.keys()],['utm_source','utm_medium','utm_campaign']);
+    assert.match(url.searchParams.get('utm_campaign'),/^dundigal_local_school_/);
+  }
+  assert.throws(()=>buildSchoolCampaignUrl(campus,'__proto__'),TypeError);
+});
+test('preview interactions use native anchors and shared analytics, without collecting parent or child data', () => {
+  const page=readFileSync(new URL('../../src/pages/public/schools/SchoolAdmissionsActions.tsx',import.meta.url),'utf8');
+  assert.match(page,/import \{ trackEvent \} from '\.\.\/\.\.\/\.\.\/lib\/analytics'/);
+  assert.match(page,/if \(event\) trackEvent\(event.name, event.params\)/);
+  assert.match(page,/actions.whatsappHref &&/);
+  assert.match(page,/actions.phoneHref &&/);
+  assert.doesNotMatch(page,/<form\b|localStorage|sessionStorage|fetch\(|generate_lead|assessment_booked/);
+});
+
+test('paid campaign routes match programme intent and preserve clean canonical paths', () => {
+  const base = new URL(buildSchoolCampaignUrl(campus,'google-search-ads'));
+  assert.equal(base.searchParams.get('utm_campaign'),'dundigal_local_school_search');
+  for (const target of ['pre-primary','daycare','admissions']) {
+    const url=new URL(buildSchoolCampaignUrl(campus,'google-search-ads',target));
+    assert.equal(url.pathname,campus.path+'/'+target);
+    assert.equal(url.searchParams.get('utm_campaign'),'dundigal_local_school_search_'+target.replaceAll('-','_'));
+    assert.equal(url.hash,'');
+  }
+  for(const target of ['primary','fees','../careers','https://example.com']) assert.throws(()=>buildSchoolCampaignUrl(campus,'google-search-ads',target),TypeError);
+  assert.throws(()=>buildSchoolCampaignUrl(campus,'google-business-profile','daycare'),TypeError);
+  assert.throws(()=>buildSchoolCampaignUrl({...campus,offerings:[]},'google-search-ads','daycare'),TypeError);
+});
+test('prepared campaign URLs are blocked until their release evidence is supplied', () => {
+  const draft=getSchoolCampaignReadiness(campus);
+  assert.equal(draft.length,17);
+  assert.ok(draft.every(item=>item.status==='blocked' && item.blockers.includes('destination-not-published')));
+  const paid=draft.find(item=>item.campaignKey==='google-search-ads'&&item.target==='daycare');
+  assert.ok(paid.blockers.includes('admissions-contact-not-approved'));
+  assert.ok(paid.blockers.includes('measurement-not-verified'));
+  const verified=getSchoolCampaignReadiness({...campus,admissionsWhatsApp:'+91 12345 67890'},{
+    publishedPaths:[campus.path,campus.path+'/daycare'],livePageVerified:true,contactDeliveryVerified:true,measurementVerified:true,
+  });
+  assert.equal(verified.find(item=>item.campaignKey==='google-search-ads'&&item.target==='daycare').status,'ready-for-review');
+  assert.equal(verified.find(item=>item.campaignKey==='google-search-ads'&&item.target==='pre-primary').status,'blocked');
+  assert.equal(verified.find(item=>item.campaignKey==='google-business-profile').status,'blocked');
+  assert.equal(verified.find(item=>item.campaignKey==='google-business-profile').blockers.includes('business-profile-ownership-not-verified'),true);
+  const withoutDaycare=getSchoolCampaignReadiness({...campus,offerings:campus.offerings.filter(item=>item.key!=='daycare')});
+  assert.equal(withoutDaycare.some(item=>item.target==='daycare'),false);
+});

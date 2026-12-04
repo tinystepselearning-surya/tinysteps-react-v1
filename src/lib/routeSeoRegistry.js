@@ -7,7 +7,11 @@ import { GRAMMAR_PROGRAMMATIC_RESOURCE_SEO } from './grammarProgrammaticSeoManif
 import { GRAMMAR_REFERENCE_EXTENSION_RESOURCE_SEO } from './grammarReferenceExtensionSeoManifest.js';
 import { VOCABULARY_RESOURCE_SEO } from './vocabularyAuthoritySeoManifest.js';
 
+import { PUBLIC_SCHOOL_SEO } from './publicSchoolSeo.js';
+import { CAREERS_SEO } from './preschoolRecruitment.js';
+
 export const ROUTE_SEO_REGISTRY = {
+  ...PUBLIC_SCHOOL_SEO,
   ...PHONICS_PUBLISHED_RESOURCE_SEO,
   ...PHONICS_AGE_PROGRAMME_SEO,
   ...GRAMMAR_PROGRAMMATIC_RESOURCE_SEO,
@@ -216,15 +220,7 @@ export const ROUTE_SEO_REGISTRY = {
     keywords:
       'phonics program for schools,school phonics curriculum India,phonics teacher training for schools,synthetic phonics program India,phonics partnership for international schools',
   },
-  '/careers': {
-    title: 'Tiny Steps Learning Careers | Teacher Recruitment Closed',
-    description:
-      'Tiny Steps Learning teacher positions are filled. Applications closed on 11 October 2026; no new teacher applications are being accepted.',
-    canonicalPath: '/careers',
-    ogType: 'website',
-    keywords:
-      'Tiny Steps Learning careers,Tiny Steps Learning teacher recruitment closed,Tiny Steps Learning recruitment update,Tiny Steps Learning teaching team',
-  },
+  '/careers': CAREERS_SEO,
   '/learning-partner': {
     title: 'Learning Partner Support | Tiny Steps Learning',
     description:
