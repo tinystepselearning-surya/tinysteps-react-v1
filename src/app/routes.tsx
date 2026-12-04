@@ -151,6 +151,7 @@ const LPDashboard = lazy(() => import('../pages/lp/LPDashboard'));
 const SchoolPortalFoundationPage = lazy(
   () => import('../pages/school/SchoolPortalFoundationPage'),
 );
+const OwnedSchoolPortalPage = lazy(() => import('../pages/school/OwnedSchoolPortalPage'));
 const MessagesPage = lazy(() => import('../pages/messages/MessagesPage'));
 const KidsGamesHub = lazy(() => import('../pages/KidsGamesHub'));
 const KidsEnglishExcellence = lazy(() => import('../pages/KidsEnglishExcellence'));
@@ -940,6 +941,7 @@ const router = createBrowserRouter(
               index: true,
               element: <SchoolPortalFoundationPage />,
             },
+            { path: 'owned', element: <OwnedSchoolPortalPage /> },
           ],
         },
 

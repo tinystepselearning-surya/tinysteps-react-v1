@@ -138,6 +138,9 @@ export {
   onSessionsManagementClassSessionWrite,
 } from './sessionsManagementSnapshot';
 
+// Owned-school directory (read-only)
+export { ownedSchoolListCentres } from './schoolOS/ownedSchool/directoryCallable';
+
 // Admin / school management
 export {
   adminCreateSchool,
