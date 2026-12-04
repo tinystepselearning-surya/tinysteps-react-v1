@@ -683,3 +683,44 @@ export async function nominateSchoolGuardian(tx:CentreTransaction,authority:SisA
   if(choice)await requireGuardian(tx,authority,input.learnerPersonId,choice.guardianPersonId,choice.relationshipType);
   return saveProfile(tx,input,actorId,details,{...details,contactGuardian:choice,revision:details.revision+1});
 }
+
+/** Correct academic metadata without changing stable IDs or invalidating prior dates. */
+export interface AcademicEditTransaction extends CentreTransaction {
+  listChildren(path:string,limit:number):Promise<Array<{id:string;data:RecordData}>>;
+  listYearApprovals(organisationId:string,yearId:string,limit:number):Promise<Array<{id:string;data:RecordData}>>;
+}
+export type YearEditInput={organisationId:string;yearId:string;label:string;startDate:string;endDate:string;expectedLabel:string;expectedStartDate:string;expectedEndDate:string};
+export type SectionEditInput={organisationId:string;yearId:string;sectionId:string;className:string;sectionName:string;expectedClassName:string;expectedSectionName:string};
+export async function editSchoolYear(tx:AcademicEditTransaction,authority:SisAuthority,uid:string,input:YearEditInput):Promise<SchoolYear>{
+ const {organisationId,yearId}=input;
+ const actorId=await actor(tx,authority,uid,organisationId);
+ const prior=await readYear(tx,organisationId,yearId,true);
+ state(prior.label===name(input.expectedLabel)&&prior.startDate===date(input.expectedStartDate)&&prior.endDate===date(input.expectedEndDate));
+ const label=name(input.label),startDate=date(input.startDate),endDate=date(input.endDate);
+ if(startDate>endDate)throw new SisError('invalid-argument');
+ // Range expansion is safe. A narrower interval is permitted only before
+ // any admission/registration activity, including pending or revoked requests.
+ if(startDate>prior.startDate||endDate<prior.endDate){
+  const path=yearPath(organisationId,yearId);
+  const [registrations,intakes,approvals]=await Promise.all([
+   tx.listChildren(path+'/yearRegistrations',1),tx.listChildren(path+'/admissionIntakes',1),tx.listYearApprovals(organisationId,yearId,1),
+  ]);
+  state(registrations.length===0&&intakes.length===0&&approvals.length===0);
+ }
+ if(label!==prior.label||startDate!==prior.startDate||endDate!==prior.endDate){
+  tx.update(yearPath(organisationId,yearId),{label,startDate,endDate,updatedAt:tx.timestamp(),updatedBy:actorId});
+ }
+ return {...prior,label,startDate,endDate};
+}
+export async function editSchoolSection(tx:CentreTransaction,authority:SisAuthority,uid:string,input:SectionEditInput):Promise<SchoolSection>{
+ const {organisationId,yearId,sectionId}=input;
+ const actorId=await actor(tx,authority,uid,organisationId);
+ await readYear(tx,organisationId,yearId,true);
+ const prior=await readSection(tx,organisationId,yearId,sectionId);
+ state(prior.className===name(input.expectedClassName)&&prior.sectionName===name(input.expectedSectionName));
+ const className=name(input.className),sectionName=name(input.sectionName);
+ if(className!==prior.className||sectionName!==prior.sectionName){
+  tx.update(sectionPath(organisationId,yearId,sectionId),{className,sectionName,updatedAt:tx.timestamp(),updatedBy:actorId});
+ }
+ return {...prior,className,sectionName};
+}

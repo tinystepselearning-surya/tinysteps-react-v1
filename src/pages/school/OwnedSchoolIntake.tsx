@@ -60,7 +60,7 @@ export default function OwnedSchoolIntake({uid,mode,year,sections,onRegistration
    {action?.id===row.intakeId&&<div className="space-y-2 rounded border p-2"><p className="text-sm">Confirm {action.kind==='complete'?'registration of the centrally reviewed learner':action.kind==='cancel'?'cancellation of this request':'revocation of this approval'}?</p><div className="flex gap-2"><Button type="button" disabled={pending} onClick={confirmAction}>{pending?'Saving…':'Confirm'}</Button><Button type="button" variant="outline" disabled={pending} onClick={()=>setAction(null)}>Back</Button></div></div>}
   </li>)}</ul>}
   {notice&&<p role="alert" className="text-sm text-red-600">{notice}</p>}
-  {review&&mode==='admin'&&year.status==='open'&&<ReviewForm key={review.intakeId} row={review} onSaved={refresh} onClose={()=>setReviewId(null)}/>}
+  {review&&mode==='admin'&&year.status==='open'&&<ReviewForm key={review.intakeId} row={review} sections={sections} onSaved={refresh} onClose={()=>setReviewId(null)}/>}
   {!query.isFetching&&!query.isError&&<div className="flex gap-2"><Button type="button" variant="outline" disabled={cursors.length===1||pending} onClick={()=>{setReviewId(null);setAction(null);setCursors(v=>v.slice(0,-1));}}>Previous</Button><Button type="button" variant="outline" disabled={!query.data?.nextCursor||pending} onClick={()=>{const next=query.data?.nextCursor;if(next){setReviewId(null);setAction(null);setCursors(v=>[...v,next]);}}}>Next</Button></div>}
  </section>;
 }
@@ -81,7 +81,7 @@ function IntakeForm({year,sections,onSaved}:{year:SchoolYearSummary;sections:Sch
   <Button type="submit" disabled={pending}>{pending?'Submitting…':'Submit for review'}</Button>
  </fieldset>{notice&&<p role="alert" className="text-sm text-red-600">{notice}</p>}</form>;
 }
-function ReviewForm({row,onSaved,onClose}:{row:OwnedSchoolIntakeRow;onSaved:()=>void;onClose:()=>void}){
+function ReviewForm({row,sections,onSaved,onClose}:{row:OwnedSchoolIntakeRow;sections:SchoolSectionSummary[];onSaved:()=>void;onClose:()=>void}){
  const [selection,setSelection]=useState<ReviewedFamilySelection|null>(null);
  const {pending,notice,run}=useOperation();
  function submit(event:FormEvent<HTMLFormElement>){
@@ -91,7 +91,7 @@ function ReviewForm({row,onSaved,onClose}:{row:OwnedSchoolIntakeRow;onSaved:()=>
  return <div className="space-y-3 rounded-md border p-3"><div className="flex justify-between gap-2"><h5 className="font-medium">Review request for {row.learnerName}</h5><Button type="button" variant="outline" disabled={pending} onClick={onClose}>Close</Button></div>
   <p className="text-sm">Submitted guardian: {row.guardianName} · {row.guardianEmail}. Placement: {row.sectionId} · {row.admissionDate}.</p>
   <p className="text-xs text-slate-500">Compare the submitted details with the actual identities. Create a central account or learner only if none exists. Approval retains the requested section and date.</p>
-  {!pending&&<OwnedSchoolFamilyReview organisationId={row.organisationId} initialEmail={row.guardianEmail??''} initialGuardianName={row.guardianName??''} onSelect={setSelection}/>}
+  {!pending&&<OwnedSchoolFamilyReview organisationId={row.organisationId} initialEmail={row.guardianEmail??''} initialGuardianName={row.guardianName??''} schoolClassOptions={[...new Set(sections.map(item=>item.className))]} initialSchoolClass={sections.find(item=>item.sectionId===row.sectionId)?.className} onSelect={setSelection}/>}
   {selection&&<form onSubmit={submit} className="space-y-3"><fieldset disabled={pending} className="space-y-3">
    <p className="text-sm">Selected: {selection.learnerName} · {selection.guardianName} ({selection.relationshipType})</p>
    <p className="text-sm text-slate-500">Admission number assigned automatically when the student is registered.</p>

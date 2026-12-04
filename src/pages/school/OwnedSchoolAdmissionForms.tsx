@@ -41,7 +41,7 @@ export function OwnedSchoolAdmissionForms({mode,year,sections,onSaved}: {mode: O
       {mode === 'admin' && <Button type="button" variant="outline" onClick={() => {setSelection(null);setAction('revoke');}}>Revoke approval</Button>}
       {action && <Button type="button" variant="outline" onClick={() => {setSelection(null);setAction(null);}}>Close form</Button>}
     </div>
-    {action==='approve' && mode==='admin' && <OwnedSchoolFamilyReview organisationId={year.organisationId} onSelect={setSelection}/>}
+    {action==='approve' && mode==='admin' && <OwnedSchoolFamilyReview organisationId={year.organisationId} schoolClassOptions={[...new Set(sections.map(item=>item.className))]} onSelect={setSelection}/>}
     {action && <AdmissionForm key={action+':'+(selection?.learnerPersonId??'')+':'+(selection?.guardianPersonId??'')+':'+(selection?.relationshipType??'')} action={action} year={year} sections={sections} onSaved={onSaved} selection={selection}/>}
   </div>;
 }

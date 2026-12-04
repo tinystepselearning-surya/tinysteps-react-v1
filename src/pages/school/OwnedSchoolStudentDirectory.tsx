@@ -31,14 +31,15 @@ export default function OwnedSchoolStudentDirectory({uid, mode, organisationId}:
             {available.map(item => <option key={item.yearId} value={item.yearId}>{item.label} ({item.status})</option>)}
           </select>
         </label>
-        <Roster key={yearId} uid={uid} mode={mode} organisationId={organisationId} yearId={yearId}/>
+        <Roster key={yearId} uid={uid} mode={mode} organisationId={organisationId} yearId={yearId} onYearSaved={()=>void years.refetch()}/>
       </>}
   </section>;
 }
 
-function Roster({uid, mode, organisationId, yearId}: {uid: string; mode: OwnedSchoolMode; organisationId: string; yearId: string}) {
+function Roster({uid,mode,organisationId,yearId,onYearSaved}:{uid:string;mode:OwnedSchoolMode;organisationId:string;yearId:string;onYearSaved:()=>void}) {
   const [managedId, setManagedId] = useState<string | null>(null);
   const [profileId,setProfileId]=useState<string|null>(null);
+  const [editSectionId,setEditSectionId]=useState('');
   const [searchDraft,setSearchDraft]=useState('');
   const [search,setSearch]=useState('');
   const [cursors,setCursors]=useState<Array<string|null>>([null]);
@@ -58,7 +59,13 @@ function Roster({uid, mode, organisationId, yearId}: {uid: string; mode: OwnedSc
   const hasFilters=Boolean(search||section||status!=='all');
   return <div className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{students.filter(item => item.status === 'registered').length} registered · {students.filter(item => item.status === 'withdrawn').length} withdrawn on this page{year.status === 'closed' ? ' · Closed year' : ''}</p><Button type="button" variant="outline" onClick={refresh}>Refresh students</Button></div>
-    {year.status === 'open' && <OwnedSchoolAcademicSetup kind="section" organisationId={organisationId} yearId={yearId} onSaved={refresh}/>}
+    {year.status==='open'&&<div className="space-y-3 rounded-md border p-3">
+      <h4 className="font-semibold">Academic configuration</h4>
+      <OwnedSchoolAcademicSetup kind="year" organisationId={organisationId} existing={year} onSaved={()=>{refresh();onYearSaved();}}/>
+      <OwnedSchoolAcademicSetup kind="section" organisationId={organisationId} yearId={yearId} onSaved={refresh}/>
+      {sections.length>0&&<label className="block space-y-1 text-sm">Select class and section to correct<select className={inputClass} value={editSectionId} onChange={event=>setEditSectionId(event.target.value)}><option value="">Select section</option>{sections.map(item=><option key={item.sectionId} value={item.sectionId}>{item.className} · {item.sectionName}</option>)}</select></label>}
+      {sections.filter(item=>item.sectionId===editSectionId).map(item=><OwnedSchoolAcademicSetup key={item.sectionId} kind="section" organisationId={organisationId} yearId={yearId} existing={item} onSaved={()=>{setEditSectionId('');refresh();}}/>)}
+    </div>}
     <OwnedSchoolIntake uid={uid} mode={mode} year={year} sections={sections} onRegistrationSaved={refresh}/>
     <OwnedSchoolAdmissionForms mode={mode} year={year} sections={sections} onSaved={refresh}/>
     {year.status === 'open' && managedStudent && <OwnedSchoolRegistrationForm key={managedStudent.learnerPersonId+':'+(managedStudent.revision??0)} student={managedStudent} year={year} sections={sections} onSaved={refresh} onClose={() => setManagedId(null)}/>}

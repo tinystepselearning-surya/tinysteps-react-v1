@@ -3,14 +3,14 @@ import { FieldValue, FieldPath } from 'firebase-admin/firestore';
 import { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId, buildGuardianRelationshipId } from '../identity/idStrategy';
 import { createOwnedCentre, getOwnedCentre, setCentreHead, listOwnedCentres, requireAdmin, type CentreDirectoryMode, type CentreDirectoryTransaction, type IdentityKeys } from './centreFoundation';
 
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, type SchoolProfileTransaction, type SisIntakeTransaction, type SisFamilyTransaction, type SisFamilyAuthority, type SisReadTransaction } from './sisFoundation';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, type AcademicEditTransaction, type SchoolProfileTransaction, type SisIntakeTransaction, type SisFamilyTransaction, type SisFamilyAuthority, type SisReadTransaction } from './sisFoundation';
 
 const keys: IdentityKeys = {
   auth: uid => buildAuthIdentityId('firebase', uid),
   role: (personId, role, organisationId) => buildRoleAssignmentId({personId, role, scopeType: organisationId ? 'organisation' : 'global', scopeId: organisationId ?? null}),
   membership: (personId, organisationId) => buildOrganisationMembershipId({personId, organisationId, role: 'schoolAdmin'}),
 };
-function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirectoryTransaction & SisReadTransaction & SisFamilyTransaction & SisIntakeTransaction & SchoolProfileTransaction) => Promise<T>): Promise<T> {
+function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirectoryTransaction & SisReadTransaction & SisFamilyTransaction & SisIntakeTransaction & SchoolProfileTransaction & AcademicEditTransaction) => Promise<T>): Promise<T> {
   return db.runTransaction(async native => command({
     get: async path => {
       const snap = await native.get(db.doc(path));
@@ -32,6 +32,10 @@ function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirec
       const ordered=db.collection(path).orderBy(FieldPath.documentId());
       const query=afterId===null?ordered:ordered.startAfter(afterId);
       const snap=await native.get(query.limit(limit));
+      return snap.docs.map(doc=>({id:doc.id,data:doc.data()}));
+    },
+    listYearApprovals: async (organisationId,yearId,limit)=>{
+      const snap=await native.get(db.collection('ownedSchoolCentres/'+organisationId+'/admissionApprovals').where('yearId','==',yearId).limit(limit));
       return snap.docs.map(doc=>({id:doc.id,data:doc.data()}));
     },
     listChildren: async (path, limit) => {
@@ -87,6 +91,8 @@ export function ownedSchoolSisService(db: admin.firestore.Firestore) {
     reviewFamily: (uid: string, input: Parameters<typeof reviewSchoolFamily>[3]) => transaction(db, tx => reviewSchoolFamily(tx, sisAuthority, uid, input)),
     listYears: (uid: string, organisationId: string) => transaction(db, tx => listSchoolYears(tx, sisAuthority, uid, organisationId)),
     listRoster: (uid: string, input: Parameters<typeof listSchoolRoster>[3]) => transaction(db, tx => listSchoolRoster(tx, sisAuthority, uid, input)),
+    editYear:(uid:string,input:Parameters<typeof editSchoolYear>[3])=>transaction(db,tx=>editSchoolYear(tx,sisAuthority,uid,input)),
+    editSection:(uid:string,input:Parameters<typeof editSchoolSection>[3])=>transaction(db,tx=>editSchoolSection(tx,sisAuthority,uid,input)),
     createYear: (uid: string, input: Parameters<typeof createSchoolYear>[3]) => transaction(db, tx => createSchoolYear(tx, sisAuthority, uid, input)),
     closeYear: (uid: string, input: Parameters<typeof closeSchoolYear>[3]) => transaction(db, tx => closeSchoolYear(tx, sisAuthority, uid, input)),
     createSection: (uid: string, input: Parameters<typeof createSchoolSection>[3]) => transaction(db, tx => createSchoolSection(tx, sisAuthority, uid, input)),

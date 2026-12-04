@@ -167,3 +167,14 @@ export async function nominateOwnedSchoolGuardian(scope:OwnedSchoolProfileScope,
  const result=await callFunction<{revision:number}>('ownedSchoolManageProfile',{...scope,...input,action:'nominate'});
  if(result?.revision!==input.expectedRevision+1)throw new Error('Invalid profile revision');
 }
+
+export async function editOwnedSchoolYear(input:{organisationId:string;yearId:string;label:string;startDate:string;endDate:string;expectedLabel:string;expectedStartDate:string;expectedEndDate:string}):Promise<SchoolYearSummary>{
+ const response=await callFunction<{year:SchoolYearSummary}>('ownedSchoolSetupSis',{...input,action:'editYear'});
+ if(!response?.year||response.year.organisationId!==input.organisationId||response.year.yearId!==input.yearId)throw new Error('Invalid academic correction response');
+ return response.year;
+}
+export async function editOwnedSchoolSection(input:{organisationId:string;yearId:string;sectionId:string;className:string;sectionName:string;expectedClassName:string;expectedSectionName:string}):Promise<SchoolSectionSummary>{
+ const response=await callFunction<{section:SchoolSectionSummary}>('ownedSchoolSetupSis',{...input,action:'editSection'});
+ if(!response?.section||response.section.organisationId!==input.organisationId||response.section.yearId!==input.yearId||response.section.sectionId!==input.sectionId)throw new Error('Invalid academic correction response');
+ return response.section;
+}

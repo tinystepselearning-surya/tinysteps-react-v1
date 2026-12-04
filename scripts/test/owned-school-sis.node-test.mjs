@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createOwnedCentre, setCentreHead, getOwnedCentre } from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
 
 import { parseSisReadRequest } from '../../functions/src/schoolOS/ownedSchool/sisReadRequest.ts';
 import { parseSisFamilyRequest } from '../../functions/src/schoolOS/ownedSchool/sisFamilyRequest.ts';
@@ -31,7 +31,7 @@ async function fixture() {
   const run=async fn=>{
     const draft=new Map(structuredClone([...data])); let written=false;
     const rows=(path,field,value,limit)=>{assert(!written,'read after write');return [...draft].filter(([key,data])=>key.startsWith(path+'/')&&!key.slice(path.length+1).includes('/')&&data[field]===value).slice(0,limit).map(([key,data])=>({id:key.slice(path.length+1),data}));};
-    const tx={listLearnerGuardianLinks:async(p,limit)=>rows('guardianRelationships','learnerPersonId',p,limit),listOrderedChildren:async(path,afterId,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).map(([key,data])=>({id:key.slice(prefix.length),data})).filter(row=>afterId===null||row.id>afterId).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).slice(0,limit);},findUsersByEmail:async(email,limit)=>rows('users','email',email,limit),listGuardianLinks:async(p,limit)=>rows('guardianRelationships','guardianPersonId',p,limit),listChildren:async(path,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).slice(0,limit).map(([key,data])=>({id:key.slice(prefix.length),data}));},get:async path=>{assert(!written,'read after write');return draft.get(path)??null;},create:(path,v)=>{written=true;assert(!draft.has(path));draft.set(path,v);},update:(path,v)=>{written=true;assert(draft.has(path));draft.set(path,{...draft.get(path),...v});},timestamp:()=> 'server-time'};
+    const tx={listYearApprovals:async(o,y,limit)=>rows('ownedSchoolCentres/'+o+'/admissionApprovals','yearId',y,limit),listLearnerGuardianLinks:async(p,limit)=>rows('guardianRelationships','learnerPersonId',p,limit),listOrderedChildren:async(path,afterId,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).map(([key,data])=>({id:key.slice(prefix.length),data})).filter(row=>afterId===null||row.id>afterId).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).slice(0,limit);},findUsersByEmail:async(email,limit)=>rows('users','email',email,limit),listGuardianLinks:async(p,limit)=>rows('guardianRelationships','guardianPersonId',p,limit),listChildren:async(path,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).slice(0,limit).map(([key,data])=>({id:key.slice(prefix.length),data}));},get:async path=>{assert(!written,'read after write');return draft.get(path)??null;},create:(path,v)=>{written=true;assert(!draft.has(path));draft.set(path,v);},update:(path,v)=>{written=true;assert(draft.has(path));draft.set(path,{...draft.get(path),...v});},timestamp:()=> 'server-time'};
     const result=await fn(tx);data.clear();for(const [k,v] of draft)data.set(k,v);return result;
   };
   for(const centreCode of ['C1','C2'])await run(tx=>createOwnedCentre(tx,keys,'admin',{centreCode,name:'Synthetic School'}));
@@ -407,4 +407,46 @@ test('counter increments beyond four digits and fails closed on malformed or con
  f.data.set(path,{...counter,prefix:'TS-C2-'});await assert.rejects(complete(f),failed);
  f.data.set(path,{...counter,lastSequence:-1});await assert.rejects(complete(f),failed);
  f.data.set(path,counter);assert.equal((await complete(f)).admissionNumber,'TS-C1-10000');
+});
+
+const yearCorrection={...year,label:'Academic year 2026–27',expectedLabel:year.label,expectedStartDate:year.startDate,expectedEndDate:year.endDate};
+const sectionCorrection={...section,className:'Nursery',sectionName:'Lotus',expectedClassName:section.className,expectedSectionName:section.sectionName};
+test('head can correct unused academic year dates and labels without changing the stable ID',async()=>{
+ const f=await ready();
+ const result=await f.op(editSchoolYear,'head',{...yearCorrection,startDate:'2026-06-15',endDate:'2027-03-15'});
+ assert.equal(result.yearId,yearId);assert.equal(result.label,yearCorrection.label);assert.equal(result.startDate,'2026-06-15');assert.equal(f.data.get(base).updatedBy,'headP');
+ await assert.rejects(f.op(editSchoolYear,'head',yearCorrection),failed);
+});
+test('academic year date expansion preserves existing registration and permanent admission number',async()=>{
+ const f=await admitted();const before=structuredClone(f.data.get(registrationDoc));
+ await assert.rejects(f.op(editSchoolYear,'head',{...yearCorrection,startDate:'2026-12-05'}),failed);
+ const changed=await f.op(editSchoolYear,'head',{...yearCorrection,startDate:'2026-05-01',endDate:'2027-04-01'});
+ assert.equal(changed.startDate,'2026-05-01');
+ assert.deepEqual(f.data.get(registrationDoc),before);
+ assert.equal((await f.get()).admissionNumber,'TS-C1-0001');
+});
+test('pending intake or approval prevents narrowing academic dates even without enrolled students',async()=>{
+ const f=await ready();await f.op(submitSchoolIntake,'head',intake);
+ await assert.rejects(f.op(editSchoolYear,'head',{...yearCorrection,endDate:'2027-02-28'}),failed);
+ const g=await ready();await approve(g);
+ await assert.rejects(g.op(editSchoolYear,'head',{...yearCorrection,endDate:'2027-02-28'}),failed);
+ await revoke(g);
+ await assert.rejects(g.op(editSchoolYear,'head',{...yearCorrection,endDate:'2027-02-28'}),failed);
+});
+test('section correction changes labels only, keeps registration identity, and rejects stale corrections',async()=>{
+ const f=await admitted();const before=structuredClone(f.data.get(registrationDoc));
+ const result=await f.op(editSchoolSection,'head',sectionCorrection);
+ assert.equal(result.sectionId,sectionId);assert.equal(result.sectionName,'Lotus');
+ assert.equal((await f.get()).sectionName,'Lotus');
+ assert.deepEqual(f.data.get(registrationDoc),before);
+ await assert.rejects(f.op(editSchoolSection,'head',sectionCorrection),failed);
+});
+test('academic corrections reject unauthorized scope, closed years and malformed dates',async()=>{
+ const f=await ready();
+ await assert.rejects(f.op(editSchoolYear,'outsider',yearCorrection),denied);
+ await assert.rejects(f.op(editSchoolSection,'head',{...sectionCorrection,organisationId:other}),denied);
+ await assert.rejects(f.op(editSchoolYear,'head',{...yearCorrection,endDate:'2026-05-01'}),invalid);
+ await f.close();
+ await assert.rejects(f.op(editSchoolYear,'admin',yearCorrection),failed);
+ await assert.rejects(f.op(editSchoolSection,'head',sectionCorrection),failed);
 });

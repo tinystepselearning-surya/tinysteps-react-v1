@@ -9,7 +9,7 @@ import type { OwnedSchoolFamily } from '../../services/ownedSchoolService';
 export type ReviewedFamilySelection = {learnerPersonId:string;guardianPersonId:string;relationshipType:'parent'|'guardian';learnerName:string;guardianName:string};
 const inputClass='w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
 
-export default function OwnedSchoolFamilyReview({organisationId,onSelect,initialEmail='',initialGuardianName=''}: {organisationId:string;onSelect:(selection:ReviewedFamilySelection|null)=>void;initialEmail?:string;initialGuardianName?:string}) {
+export default function OwnedSchoolFamilyReview({organisationId,onSelect,initialEmail='',initialGuardianName='',schoolClassOptions,initialSchoolClass}: {organisationId:string;onSelect:(selection:ReviewedFamilySelection|null)=>void;initialEmail?:string;initialGuardianName?:string;schoolClassOptions?:string[];initialSchoolClass?:string}) {
   const [email,setEmail]=useState(initialEmail);
   const [family,setFamily]=useState<OwnedSchoolFamily|null>(null);
   const [reviewed,setReviewed]=useState(false);
@@ -42,7 +42,7 @@ export default function OwnedSchoolFamilyReview({organisationId,onSelect,initial
       {family.learners.length===0 && <p className="text-sm text-slate-500">No active guardian relationships with eligible learners found.</p>}
       <ul className="space-y-2">{family.learners.map(child=><li key={child.personId+':'+child.relationshipType} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2"><div><p className="text-sm font-medium">{child.displayName}</p><p className="text-xs capitalize text-slate-500">{child.relationshipType}{child.eligible?'':' · Inactive learner'}</p></div><Button type="button" variant="outline" disabled={!child.eligible} onClick={()=>onSelect({learnerPersonId:child.personId,guardianPersonId:family.parent.personId,relationshipType:child.relationshipType,learnerName:child.displayName,guardianName:family.parent.displayName})}>Select learner</Button></li>)}</ul>
       <p className="text-xs text-slate-500">If the child is genuinely new, create a central learner profile only after checking existing identities. School registration is a separate step.</p>
-      <CreateStudentForm key={family.parent.accountUid} lockedParent={{id:family.parent.accountUid,displayName:family.parent.displayName}} onStudentCreated={()=>void review()}/>
+      <CreateStudentForm key={family.parent.accountUid} lockedParent={{id:family.parent.accountUid,displayName:family.parent.displayName}} schoolClassOptions={schoolClassOptions} initialSchoolClass={initialSchoolClass} onStudentCreated={()=>void review()}/>
       <a className="block text-sm underline" href="/surya?tab=students" target="_blank" rel="noopener noreferrer">Open central Students &amp; Enrollments for profile editing</a>
     </>}
   </section>;

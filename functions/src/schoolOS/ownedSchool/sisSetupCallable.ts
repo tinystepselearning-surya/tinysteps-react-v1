@@ -8,7 +8,7 @@ import { parseSisSetupRequest } from './sisSetupRequest';
 
 if (!admin.apps.length) admin.initializeApp();
 
-/** Create-only setup; current canonical authority checked inside each transaction. */
+/** Academic setup and reviewed corrections; current canonical authority checked inside each transaction. */
 export const ownedSchoolSetupSis = onCall({region: 'asia-south1', memory: '256MiB', timeoutSeconds: 30, invoker: 'public'}, async request => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in to continue.');
   const input = parseSisSetupRequest(request.data);
@@ -19,6 +19,8 @@ export const ownedSchoolSetupSis = onCall({region: 'asia-south1', memory: '256Mi
     if (!isCurrentDirectorySession(request.auth.token.auth_time, account)) throw new HttpsError('permission-denied', 'Access unavailable. Please sign in again.');
     const service = ownedSchoolSisService(admin.firestore());
     if (input.action === 'createYear') return {year: await service.createYear(uid, input)};
+    if(input.action==='editYear')return {year:await service.editYear(uid,input)};
+    if(input.action==='editSection')return {section:await service.editSection(uid,input)};
     return {section: await service.createSection(uid, input)};
   } catch (error) {
     if (error instanceof HttpsError) throw error;

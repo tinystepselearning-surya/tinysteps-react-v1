@@ -1,7 +1,10 @@
-/** Only academic setup; identity and admission mutation are deliberately excluded. */
+import type {YearEditInput,SectionEditInput} from './sisFoundation';
+/** Academic setup; identity and admission mutation are deliberately excluded. */
 export type SisSetupRequest =
   | {action: 'createYear'; organisationId: string; yearId: string; label: string; startDate: string; endDate: string}
-  | {action: 'createSection'; organisationId: string; yearId: string; sectionId: string; className: string; sectionName: string};
+  | {action: 'createSection'; organisationId: string; yearId: string; sectionId: string; className: string; sectionName: string}
+  | ({action:'editYear'}&YearEditInput)
+  | ({action:'editSection'}&SectionEditInput);
 
 export function parseSisSetupRequest(value: unknown): SisSetupRequest | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -15,6 +18,12 @@ export function parseSisSetupRequest(value: unknown): SisSetupRequest | null {
   }
   if (d.action === 'createSection' && exact(['action','organisationId','yearId','sectionId','className','sectionName']) && validCode(d.sectionId) && validLabel(d.className) && validLabel(d.sectionName)) {
     return {action: 'createSection', organisationId, yearId, sectionId: d.sectionId, className: d.className.trim(), sectionName: d.sectionName.trim()};
+  }
+  if(d.action==='editYear'&&exact(['action','organisationId','yearId','label','startDate','endDate','expectedLabel','expectedStartDate','expectedEndDate'])&&validLabel(d.label)&&validDate(d.startDate)&&validDate(d.endDate)&&d.startDate<=d.endDate&&validLabel(d.expectedLabel)&&validDate(d.expectedStartDate)&&validDate(d.expectedEndDate)&&d.expectedStartDate<=d.expectedEndDate){
+    return {action:'editYear',organisationId,yearId,label:d.label.trim(),startDate:d.startDate,endDate:d.endDate,expectedLabel:d.expectedLabel.trim(),expectedStartDate:d.expectedStartDate,expectedEndDate:d.expectedEndDate};
+  }
+  if(d.action==='editSection'&&exact(['action','organisationId','yearId','sectionId','className','sectionName','expectedClassName','expectedSectionName'])&&validCode(d.sectionId)&&validLabel(d.className)&&validLabel(d.sectionName)&&validLabel(d.expectedClassName)&&validLabel(d.expectedSectionName)){
+    return {action:'editSection',organisationId,yearId,sectionId:d.sectionId,className:d.className.trim(),sectionName:d.sectionName.trim(),expectedClassName:d.expectedClassName.trim(),expectedSectionName:d.expectedSectionName.trim()};
   }
   return null;
 }

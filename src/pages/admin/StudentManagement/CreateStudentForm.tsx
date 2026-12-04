@@ -92,10 +92,13 @@ interface Props {
   defaultParentId?: string | null;
   /** Central admin only: reuse the canonical create flow for one reviewed parent. */
   lockedParent?: {id: string; displayName: string};
+  schoolClassOptions?: string[];
+  initialSchoolClass?: string;
 }
 
-export function CreateStudentForm({ onStudentCreated, defaultParentId, lockedParent }: Props) {
+export function CreateStudentForm({ onStudentCreated, defaultParentId, lockedParent, schoolClassOptions, initialSchoolClass }: Props) {
   const initialParentId = lockedParent?.id || defaultParentId || '';
+  const initialGrade=initialSchoolClass&&schoolClassOptions?.includes(initialSchoolClass)?initialSchoolClass:'';
   const [open, setOpen] = useState(false);
   const [parents, setParents] = useState<User[]>([]);
 
@@ -108,7 +111,7 @@ export function CreateStudentForm({ onStudentCreated, defaultParentId, lockedPar
       parentId: initialParentId,
       fullName: '',
       ageYears: '' as any, // start empty, validated by schema on submit
-      grade: '',
+      grade: initialGrade,
       status: 'active',
       countryCode: COUNTRY_NONE_VALUE,
     } as any,
@@ -153,6 +156,7 @@ export function CreateStudentForm({ onStudentCreated, defaultParentId, lockedPar
 
   const onSubmit = async (values: FormData) => {
     try {
+      if(schoolClassOptions&&!schoolClassOptions.includes(values.grade))throw new Error('Select a configured school class.');
       const status = values.status ?? 'active';
 
       const payload = {
@@ -188,7 +192,7 @@ export function CreateStudentForm({ onStudentCreated, defaultParentId, lockedPar
         parentId: initialParentId,
         fullName: '',
         ageYears: '' as any,
-        grade: '',
+        grade: initialGrade,
         status: 'active',
         countryCode: COUNTRY_NONE_VALUE,
       } as any);
@@ -309,18 +313,14 @@ export function CreateStudentForm({ onStudentCreated, defaultParentId, lockedPar
               name="grade"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Grade</FormLabel>
+                  <FormLabel>{schoolClassOptions?'School class':'Grade'}</FormLabel>
                   <FormControl>
                     <Select value={field.value} onValueChange={field.onChange}>
                       <SelectTrigger>
-                        <SelectValue placeholder="Select grade" />
+                        <SelectValue placeholder={schoolClassOptions?'Select class':'Select grade'} />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="Pre-K">Pre-K</SelectItem>
-                        <SelectItem value="KG">KG</SelectItem>
-                        <SelectItem value="Grade 1">Grade 1</SelectItem>
-                        <SelectItem value="Grade 2">Grade 2</SelectItem>
-                        <SelectItem value="Grade 3">Grade 3</SelectItem>
+                        {(schoolClassOptions??['Pre-K','KG','Grade 1','Grade 2','Grade 3']).map(grade=><SelectItem key={grade} value={grade}>{grade}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </FormControl>
