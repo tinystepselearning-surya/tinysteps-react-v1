@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/useAuthStore';
+import { getPublishedSchoolPaths } from '../../lib/publicSchoolCampuses.js';
 
 type LinkItem = {
   label: string;
@@ -27,6 +28,7 @@ const PRIMARY_LINKS: LinkItem[] = [
   { label: 'Resources', href: '/resources' },
   { label: 'Pricing', href: '/pricing' },
   { label: 'Contact', href: '/contact' },
+  ...(getPublishedSchoolPaths().includes('/schools') ? [{ label: 'Our Schools', href: '/schools' }] : []),
 ];
 
 const LOGIN_LINK: LinkItem = { label: 'Login', href: '/login' };
@@ -119,13 +121,13 @@ export default function Header() {
 
   const handlePrimaryAction = useCallback(() => {
     if (isCareersPage) {
-      const applicationSection = document.getElementById('apply');
+      const applicationSection = document.getElementById('preschool-openings');
       if (applicationSection) {
         const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
         applicationSection.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'start' });
         return;
       }
-      navigate('/careers#apply');
+      navigate('/careers#preschool-openings');
       return;
     }
 
@@ -186,18 +188,17 @@ export default function Header() {
           <button
             type="button"
             onClick={handlePrimaryAction}
-            disabled={isCareersPage}
-            aria-label={isCareersPage ? 'Teacher recruitment closed on 11 October 2026' : undefined}
-            data-no-booking-intercept={location.pathname === '/contact' ? '1' : undefined}
+            aria-label={isCareersPage ? 'View preschool teaching openings' : undefined}
+            data-no-booking-intercept={(location.pathname === '/contact' || isCareersPage) ? '1' : undefined}
             className={`inline-flex h-11 items-center justify-center rounded-full border px-5 text-sm font-semibold shadow-[0_10px_24px_rgba(15,23,42,0.16)] transition ${
               isCareersPage
-                ? 'cursor-default border-slate-300 bg-slate-100 text-slate-600 shadow-none'
+                ? 'border-slate-900 bg-slate-900 text-white hover:bg-slate-800'
                 : isSchoolsPage
                 ? 'border-[#CBB7E0] bg-gradient-to-r from-[#F1EDFC] to-[#F6CF7E] text-[#17284C] hover:from-[#E5DDF8] hover:to-[#FFE5B4]'
                 : 'border-slate-900 bg-slate-900 text-white hover:-translate-y-0.5 hover:bg-slate-800 motion-reduce:transform-none'
             }`}
           >
-            {isCareersPage ? 'Recruitment Closed' : isSchoolsPage ? 'School Partnership Options' : 'Book Free 35-Minute Demo'}
+            {isCareersPage ? 'Preschool Careers' : isSchoolsPage ? 'School Partnership Options' : 'Book Free 35-Minute Demo'}
           </button>
         </div>
       </>
@@ -241,18 +242,17 @@ export default function Header() {
           <button
             type="button"
             onClick={handlePrimaryAction}
-            disabled={isCareersPage}
-            aria-label={isCareersPage ? 'Teacher recruitment closed on 11 October 2026' : isSchoolsPage ? 'School partnership options' : 'Book Free 35-Minute Demo'}
-            data-no-booking-intercept={location.pathname === '/contact' ? '1' : undefined}
+            aria-label={isCareersPage ? 'View preschool teaching openings' : isSchoolsPage ? 'School partnership options' : 'Book Free 35-Minute Demo'}
+            data-no-booking-intercept={(location.pathname === '/contact' || isCareersPage) ? '1' : undefined}
             className={`min-h-10 shrink-0 rounded-full border px-2.5 py-2 text-[11px] font-semibold sm:px-3.5 sm:text-xs ${
               isCareersPage
-                ? 'cursor-default border-slate-300 bg-slate-100 text-slate-600'
+                ? 'border-slate-900 bg-slate-900 text-white'
                 : isSchoolsPage
                 ? 'border-[#CBB7E0] bg-[#F1EDFC] text-[#17284C]'
                 : 'border-slate-900 bg-slate-900 text-white'
             }`}
           >
-            {isCareersPage ? 'Recruitment Closed' : isSchoolsPage ? 'School Options' : (
+            {isCareersPage ? 'Preschool Careers' : isSchoolsPage ? 'School Options' : (
               <>
                 <span className="sm:hidden">Free 35-min Demo</span>
                 <span className="hidden sm:inline">Book Free 35-Minute Demo</span>

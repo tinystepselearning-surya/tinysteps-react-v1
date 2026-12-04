@@ -1,0 +1,7 @@
+# Premium school website refinement
+
+Review baseline: owner's four PDF exports of the directory, pre-primary, daycare and learning approach pages. The printed layouts showed a sparse directory, repetitive inner-page hero/card treatment, excessive vertical whitespace and repeated tentative copy. This change addresses those observations across the directory, campus homepage and all five detail pages.
+
+Retain the verified green/cream direction with scoped serif display typography, distinct muted page palettes and decorative vector icons/shapes, not claimed campus photography. Full-width featured campus card, compact responsive sections, varied programme content, curriculum editorial rows, admissions sequence and visit checklist, consolidated parent guidance, simpler FAQs and clearer next actions. Contact page preselects campus visit. Native approved contact links, tracked interaction semantics and all route/schema/publication guards are unchanged. No invented fees, facilities, staffing, schedules or approval claims. All genuine photo publishing remains rights-gated. No dependencies, analytics settings, operational services or recruitment terms changed.
+
+Browser review still required on mobile and desktop; actual photos, operational facts and official admissions contacts remain pending. PDF print pagination is not proof of responsive viewport behavior. Existing school suite plus focused regression assertion covers source and policy invariants; CI and human visual review must confirm the new commit.

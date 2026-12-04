@@ -1,0 +1,65 @@
+// Marketing identity only; never use for authorisation or operational enrolments.
+export const SCHOOL_DIRECTORY_PATH = '/schools';
+export const SCHOOL_SITE_ORIGIN = 'https://tinystepslearning.com';
+
+function freeze(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.values(value).forEach(freeze);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+export const PUBLIC_SCHOOL_CAMPUSES = freeze([{
+  slug: 'dundigal',
+  publication: 'published',
+  brandName: 'Little Champs',
+  listedBusinessName: 'Little champs play school and day care',
+  managementName: 'Tiny Steps',
+  locality: 'Dundigal',
+  region: 'Telangana',
+  country: 'India',
+  postalCode: '500043',
+  media: [], // Add actual campus photos only after rights and content approval.
+  earlyYears: {
+    title: 'Early Years Programme',
+    classes: [
+      { key: 'pre-k', name: 'Pre-K', familiarName: 'Nursery', minAge: 3, maxAge: 4, theme: 'Discover & Explore' },
+      { key: 'k1', name: 'K1', familiarName: 'Kindergarten 1', minAge: 4, maxAge: 5, theme: 'Think & Create' },
+      { key: 'k2', name: 'K2', familiarName: 'Kindergarten 2', minAge: 5, maxAge: 6, theme: 'Apply & Grow' },
+    ],
+  },
+  offerings: [
+    { key: 'pre-primary', label: 'Preschool / Pre-primary', availability: 'current' },
+    { key: 'daycare', label: 'Daycare', availability: 'current' },
+    { key: 'primary', label: 'Primary education', availability: 'planned' },
+  ],
+  location: {
+    listedAddress: 'JC36+Q8M, Dundigal, Telangana 500043',
+    listedPhone: '+91 88866 37457',
+    approvedPostalAddress: null,
+    approvedAdmissionsPhone: null,
+    approvedAdmissionsWhatsApp: null,
+    verifiedEntranceCoordinates: null,
+    verifiedPlaceId: null,
+    mapsShareUrl: 'https://maps.app.goo.gl/ASwb7caAgbYhgJj56',
+    mapsEmbedUrl: 'https://www.google.com/maps/embed?pb=!1m14!1m8!1m3!1d116488.57169296147!2d78.33894972874721!3d17.62979108503943!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3bcb8f00792ca8d7%3A0x50a55dea64e8aa4a!2sLittle%20champs%20play%20school%20and%20day%20care!5e1!3m2!1sen!2sin!4v1796388820888!5m2!1sen!2sin',
+  },
+  pages: ['', 'programmes', 'pre-primary', 'daycare', 'curriculum', 'campus', 'teachers', 'admissions', 'fees', 'school-life', 'contact'].map(segment => ({ segment, publication: ['', 'pre-primary', 'daycare', 'curriculum', 'admissions', 'contact'].includes(segment) ? 'published' : 'draft' })).concat([{ segment: 'primary', publication: 'planned' }]),
+}]);
+
+export function getPublicSchoolCampus(slug) {
+  return PUBLIC_SCHOOL_CAMPUSES.find(campus => campus.slug === slug);
+}
+export function schoolCampusPath(campus) {
+  if (typeof campus?.slug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(campus.slug)) throw new TypeError('Invalid school campus slug');
+  return SCHOOL_DIRECTORY_PATH + '/' + campus.slug;
+}
+export function schoolCampusEntityId(campus) {
+  return SCHOOL_SITE_ORIGIN + schoolCampusPath(campus) + '#school';
+}
+export function getPublishedSchoolPaths() {
+  const campuses = PUBLIC_SCHOOL_CAMPUSES.filter(campus => campus.publication === 'published' && campus.pages.some(page => page.segment === '' && page.publication === 'published'));
+  if (!campuses.length) return [];
+  return [SCHOOL_DIRECTORY_PATH, ...campuses.flatMap(campus => campus.pages.filter(page => page.publication === 'published').filter(page => !campus.offerings.some(offering => offering.key === page.segment && offering.availability !== 'current')).map(page => schoolCampusPath(campus) + (page.segment ? '/' + page.segment : '')))];
+}

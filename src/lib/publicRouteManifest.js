@@ -3,6 +3,7 @@ import { PHONICS_AGE_PROGRAMME_PATHS } from './phonicsAgeProgrammeRegistry.js';
 import { GRAMMAR_PROGRAMMATIC_PATHS } from './grammarProgrammaticSeoManifest.js';
 import { GRAMMAR_REFERENCE_EXTENSION_PATHS } from './grammarReferenceExtensionSeoManifest.js';
 import { VOCABULARY_AUTHORITY_PATHS, VOCABULARY_HUB_PATH } from './vocabularyAuthoritySeoManifest.js';
+import { PUBLIC_SCHOOL_INDEXABLE_PATHS } from './publicSchoolSeo.js';
 export { isPublicAnalyticsPath } from './publicAnalyticsPathPolicy.js';
 
 const route = (path, group, {
@@ -85,6 +86,7 @@ export const PUBLIC_ROUTE_MANIFEST = [
   route('/speaking', 'static'),
   route('/speaking-progress-framework', 'static'),
   route('/for-schools', 'static'),
+  ...PUBLIC_SCHOOL_INDEXABLE_PATHS.map(path => route(path, 'static')),
   route('/book-demo', 'static'),
   route('/reading-classes-for-kids', 'static'),
   route('/writing-classes-for-kids', 'static'),

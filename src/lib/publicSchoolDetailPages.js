@@ -1,0 +1,116 @@
+// Finite editorial catalogue for physical school pages. Confirmed class facts
+// are read from the campus configuration; no inferred operational facts.
+const definitions = Object.freeze({
+  'pre-primary': Object.freeze({
+    label: 'Pre-primary', heading: 'Preschool and pre-primary education',
+    title: 'Preschool & Pre-primary',
+    description: 'Explore early childhood education, learning priorities and questions about class placement',
+    programme: 'pre-primary',
+    introduction: 'The early years shape how children see themselves as learners. Our vision is to nurture curious minds, confident voices and growing independence through purposeful early learning.',
+    sections: [
+      ['Language and expression', 'Through stories, conversation and listening, children can discover new words, express their ideas and find the confidence to speak.'],
+      ['Thinking and discovery', 'Sorting, comparing, counting and exploring everyday objects turn early maths into something children can discover and understand.'],
+      ['Independence and social development', 'Choosing activities, taking turns, looking after materials and expressing needs can help children become more independent.'],
+      ['Preparing for the next stage', 'School readiness is more than knowing letters and numbers. Confidence, curiosity and a willingness to try are important foundations too.'],
+    ],
+    faq: [
+      ['Are preschool and pre-primary separate programmes?', 'These terms describe the early education offering at this campus. Ask the school which classes are available and appropriate for your child.'],
+      ['What should I ask about class placement?', 'Discuss your child’s age, previous learning experiences and readiness. Confirm the available classes and eligibility with the school.'],
+      ['What are the school hours and fees?', 'Confirm the current school hours, fee schedule and admission availability with the school.'],
+    ],
+  }),
+  daycare: Object.freeze({
+    label: 'Daycare', heading: 'Daycare and childcare',
+    title: 'Daycare & Childcare',
+    description: 'Explore childcare and questions about routines, care hours and eligibility',
+    programme: 'daycare',
+    introduction: 'Choosing childcare is a deeply personal decision. Little Champs offers daycare as a distinct service, with the aim of helping families find care that fits their child’s needs and everyday routine.',
+    sections: [
+      ['Daily care arrangements', 'A predictable rhythm can help children feel comfortable. Explore the available care hours, supervision and daily arrangements when choosing daycare.'],
+      ['Your child’s routine', 'Every child has different needs. Rest, food, comfort and personal routines are important parts of the conversation when planning care.'],
+      ['Safety and handover', 'Clear communication about authorised pickup, emergency contacts and handover procedures helps families make informed care decisions.'],
+      ['Choosing care alongside education', 'Daycare and pre-primary education serve different needs. Discuss whether the available arrangements fit your family’s schedule.'],
+    ],
+    faq: [
+      ['Is daycare offered at this campus?', 'Yes, daycare is a current offering. Confirm age eligibility, available places and care hours with the school.'],
+      ['Can I combine daycare and pre-primary education?', 'Ask the school whether the current arrangements and timings can meet your child’s needs.'],
+      ['Are meals, rest arrangements or extended hours included?', 'Please confirm the actual arrangements and fees with the school before choosing care.'],
+    ],
+  }),
+  curriculum: Object.freeze({
+    label: 'Our approach', heading: 'Learning through discovery',
+    title: 'Early Childhood Learning Approach',
+    description: 'Understand the educational vision of purposeful play, independence, language and curiosity',
+    programme: 'not-sure',
+    introduction: 'We believe early education should begin with a child’s curiosity. Our vision is to encourage children to explore, communicate, make choices and discover ideas for themselves. These examples illustrate the learning principles we aim to develop.',
+    sections: [
+      ['Purposeful play', 'A child building a tower can explore balance, size and problem-solving. Thoughtful questions encourage observation rather than simply giving an answer.'],
+      ['Language and communication', 'Talking about a story, asking questions and explaining an idea are ways to build expression and listening.'],
+      ['Growing independence', 'Small everyday choices and manageable responsibilities can help children develop confidence and self-direction.'],
+      ['Learning with others', 'Cooperative activities, turn-taking and respectful conversation support social development.'],
+      ['Observing progress', 'Meaningful observation starts with what a child can do, what they are beginning to understand and where they may need guidance. Progress should reflect the child, not just a completed worksheet.'],
+    ],
+    faq: [
+      ['What is the school’s educational vision?', 'We aim to encourage purposeful play, curiosity, language, independence and confidence.'],
+      ['Does play mean children do not learn academic skills?', 'Purposeful play can help children explore language, early number ideas, reasoning and social skills through meaningful experiences.'],
+      ['Can I see the learning approach in practice?', 'Discuss a campus visit and ask about the actual learning materials, classroom routines and teacher guidance.'],
+    ],
+  }),
+  admissions: Object.freeze({
+    label: 'Admissions', heading: 'Find the right start for your child',
+    title: 'School Admissions & Campus Visits',
+    description: 'Explore preschool and daycare enquiries, class eligibility and campus visits',
+    programme: 'not-sure',
+    introduction: 'Every child deserves a thoughtful beginning. Explore our preschool and daycare offerings, prepare for a campus visit and discuss the right next step for your family.',
+    sections: [
+      ['Choose a programme', 'Consider pre-primary education, daycare or ask the school for guidance about your family’s needs.'],
+      ['Visit the campus', 'See where the school is located and arrange a suitable time to visit.'],
+      ['Confirm admission details', 'Review eligibility, class placement, available places, fees and required documents before enrolment.'],
+    ],
+    faq: [
+      ['How do I enquire about admission?', 'Choose a programme and enquiry purpose below. Contact the school using the available contact options.'],
+      ['Does an enquiry reserve a seat?', 'No. An enquiry or contact click does not reserve a place or confirm a booking.'],
+      ['How can I confirm eligibility and fees?', 'Contact the school to confirm the current terms and availability before enrolling.'],
+    ],
+  }),
+  contact: Object.freeze({
+    label: 'Contact & visit', heading: 'Visit our school in person',
+    title: 'Contact, Location & Directions',
+    description: 'Find the campus location, Google Maps directions and contact options',
+    programme: 'not-sure',
+    introduction: 'A visit is a meaningful way to get to know a school. Find our campus in Dundigal, plan your journey and bring the questions that matter most to your family.',
+    sections: [
+      ['Plan your visit', 'Discuss a suitable time with the school and use the location information below for directions.'],
+      ['What to ask when you visit', 'Explore the learning environment, ask about the available programmes and discuss your child’s needs.'],
+    ],
+    faq: [
+      ['Where is the school?', 'The campus locality and Google Maps listing are displayed below.'],
+      ['How do I check my travel time?', 'Use Google Maps to check the route from your home during your usual travel hours. Confirm school timings and visit arrangements separately.'],
+      ['How can I arrange a visit?', 'Contact the school to arrange a suitable time. Directions alone do not confirm a visit appointment.'],
+    ],
+  }),
+});
+
+export const SCHOOL_DETAIL_SEGMENTS = Object.freeze(Object.keys(definitions));
+export function getSchoolDetailPage(campus, segment) {
+  if (!campus || !Object.hasOwn(definitions, segment) || !campus.detailSegments?.includes(segment)) return null;
+  const definition = definitions[segment];
+  if (definition.programme !== 'not-sure' && !campus.offerings.some(item => item.key === definition.programme)) return null;
+  return {
+    ...definition,
+    faq: [
+      ...definition.faq,
+      ...(['pre-primary', 'admissions'].includes(segment) && campus.offerings.some(item => item.key === 'pre-primary') && campus.earlyYears?.classes?.length ? [[
+        'Which Early Years classes are available?',
+        campus.earlyYears.classes.map(level => level.name + ' (' + level.familiarName + '), ages ' + level.minAge + '–' + level.maxAge + ' years — ' + level.theme).join('; ') + '. Confirm the age cut-off and class placement with the school.',
+      ]] : []),
+    ],
+    segment,
+    path: campus.path + '/' + segment,
+    title: definition.title + ' in ' + campus.locality + ' | ' + campus.brandName,
+    description: definition.description + ' at ' + campus.brandName + ', ' + campus.locality + '.',
+  };
+}
+export function getSchoolDetailPages(campus) {
+  return SCHOOL_DETAIL_SEGMENTS.map(segment => getSchoolDetailPage(campus, segment)).filter(Boolean);
+}

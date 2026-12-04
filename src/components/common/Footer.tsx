@@ -8,6 +8,7 @@ import {
   PUBLIC_WHATSAPP_NUMBER,
 } from '../../constants/publicContact';
 import { OFFICIAL_PUBLIC_PROFILES } from '../../lib/officialProfiles';
+import { getPublishedSchoolPaths } from '../../lib/publicSchoolCampuses.js';
 
 // All public pages share the same footer destinations and visible social identities.
 const socialLinks = OFFICIAL_PUBLIC_PROFILES
@@ -29,6 +30,7 @@ const courseLinks = [
 const exploreLinks = [
   { label: 'Why Tiny Steps', href: '/why-tiny-steps' },
   { label: 'For Schools', href: '/for-schools' },
+  ...(getPublishedSchoolPaths().includes('/schools') ? [{ label: 'Our Schools', href: '/schools' }] : []),
   { label: 'Class Samples', href: '/class-samples' },
   { label: 'Curriculum', href: '/curriculum' },
   { label: 'Resources', href: '/resources' },
