@@ -8,7 +8,7 @@ import { GRAMMAR_REFERENCE_EXTENSION_RESOURCE_SEO } from './grammarReferenceExte
 import { VOCABULARY_RESOURCE_SEO } from './vocabularyAuthoritySeoManifest.js';
 
 import { PUBLIC_SCHOOL_SEO } from './publicSchoolSeo.js';
-import { CAREERS_SEO } from './preschoolRecruitment.js';
+import { CAREERS_SEO, PRESCHOOL_JOB_SEO } from './preschoolRecruitment.js';
 
 export const ROUTE_SEO_REGISTRY = {
   ...PUBLIC_SCHOOL_SEO,
@@ -221,6 +221,7 @@ export const ROUTE_SEO_REGISTRY = {
       'phonics program for schools,school phonics curriculum India,phonics teacher training for schools,synthetic phonics program India,phonics partnership for international schools',
   },
   '/careers': CAREERS_SEO,
+  '/careers/preschool-teacher-dundigal': PRESCHOOL_JOB_SEO,
   '/learning-partner': {
     title: 'Learning Partner Support | Tiny Steps Learning',
     description:

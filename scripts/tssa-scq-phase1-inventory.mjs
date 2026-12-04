@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { APPROVED_SCHOOL_AND_RECRUITMENT_ROUTES } from './approved-post-baseline-school-routes.mjs';
 // TSSA-SCQ Phase 1: audit generated canonical content inventory and HTML.
 // Entirely offline. No public requests, Google indexing calls, or deployments.
 import fs from 'node:fs';
@@ -20,7 +21,7 @@ const APPROVED_GROUP_ROUTES = Object.freeze([
   '/group-grammar-classes-for-kids',
   '/group-public-speaking-classes-for-kids',
 ]);
-const approvedNewRoutes = [...PHONICS_AGE_PROGRAMME_PATHS, ...APPROVED_GROUP_ROUTES];
+const approvedNewRoutes = [...PHONICS_AGE_PROGRAMME_PATHS, ...APPROVED_GROUP_ROUTES, ...APPROVED_SCHOOL_AND_RECRUITMENT_ROUTES];
 const APPROVED_NOINDEX_ROUTES = Object.freeze([
   '/free-speaking-games-for-kids',
   '/free-speaking-practice-game-for-kids',
@@ -222,6 +223,7 @@ const summary = {
   approved_temporary_noindex_routes: APPROVED_NOINDEX_ROUTES,
   additional_approved_age_routes: PHONICS_AGE_PROGRAMME_PATHS,
   additional_approved_group_routes: APPROVED_GROUP_ROUTES,
+  additional_approved_school_and_recruitment_routes: APPROVED_SCHOOL_AND_RECRUITMENT_ROUTES,
   source_content_count: corpus.length,
   source_indexable: indexIntended.length,
   source_noindex: noindex.length,

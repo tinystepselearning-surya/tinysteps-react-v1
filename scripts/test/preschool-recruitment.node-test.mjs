@@ -27,4 +27,8 @@ test('official recruitment channels use preschool-specific messages and existing
   assert.match(page,/job\.workingDays/);
   assert.match(page,/job\.joining/);
   assert.doesNotMatch(page,/teacherInquiries|firebase|generate_lead|localStorage/);
+  assert.match(page,/<PreschoolApplicationForm/);
+  const form = readFileSync(new URL('../../src/pages/public/schools/PreschoolApplicationForm.tsx',import.meta.url),'utf8');
+  assert.match(form,/submitPreschoolTeacherInquiry/);
+  assert.doesNotMatch(form,/teacherInquiries|generate_lead|localStorage/);
 });

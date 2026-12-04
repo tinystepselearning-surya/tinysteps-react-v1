@@ -1,6 +1,7 @@
 // Recruitment is independent of campus marketing publication and online hiring.
 export const PRESCHOOL_RECRUITMENT = Object.freeze({
   status: 'open',
+  datePosted: '2026-12-04',
   role: 'Preschool / Pre-primary Teacher',
   campusSlug: 'dundigal',
   schoolName: 'Little Champs',
@@ -26,4 +27,50 @@ export const PRESCHOOL_RECRUITMENT_MESSAGE = 'Hello Tiny Steps, I am interested 
 export function buildPreschoolRecruitmentMailto(email) {
   if (PRESCHOOL_RECRUITMENT.status !== 'open' || typeof email !== 'string' || !/^[A-Za-z0-9._%+-]+@tinystepslearning\.com$/i.test(email)) return null;
   return 'mailto:' + email + '?subject=' + encodeURIComponent(PRESCHOOL_RECRUITMENT.subject) + '&body=' + encodeURIComponent(PRESCHOOL_RECRUITMENT_MESSAGE);
+}
+
+export const PRESCHOOL_JOB_PATH = '/careers/preschool-teacher-dundigal';
+export const PRESCHOOL_JOB_SEO = Object.freeze({
+  title: 'Preschool Teacher Jobs in Dundigal | Little Champs',
+  description: 'Apply for preschool and pre-primary teacher jobs at Little Champs, Dundigal, Telangana. ₹12,000/month, Monday–Friday, 9 AM–2 PM. Name and mobile number only.',
+  canonicalPath: PRESCHOOL_JOB_PATH,
+  ogType: 'website',
+});
+export const PRESCHOOL_RESPONSIBILITIES = Object.freeze([
+  'Plan and facilitate age-appropriate, play-based learning experiences.',
+  'Encourage language development, curiosity, independence and positive social interaction.',
+  'Observe children’s progress and communicate constructively with parents and colleagues.',
+  'Maintain a caring, respectful classroom and follow school child-safety procedures.',
+]);
+export const PRESCHOOL_QUALITIES = Object.freeze([
+  PRESCHOOL_RECRUITMENT.qualification,
+  'Interest in early childhood education and working with young children.',
+  'Clear communication, patience and a warm, professional teaching approach.',
+  'Relevant preschool teaching experience or early childhood training is welcome.',
+  'Availability to work on-site at the Dundigal campus.',
+]);
+export const PRESCHOOL_JOB_FAQS = Object.freeze([
+  { question: 'Where is the preschool teaching job?', answer: 'Little Champs, managed by Tiny Steps, in Dundigal, Telangana 500043, India. This is an on-site preschool and pre-primary teaching role.' },
+  { question: 'What are the salary and working hours?', answer: '₹12,000 per month, Monday to Friday, 9:00 AM–2:00 PM.' },
+  { question: 'What qualifications are required?', answer: PRESCHOOL_RECRUITMENT.qualification + ' Relevant preschool experience or early childhood training is welcome.' },
+  { question: 'How do I apply?', answer: 'Submit your name and mobile number using the application form. The recruitment team will contact candidates regarding the next steps.' },
+  { question: 'Are online English teaching applications open?', answer: 'No. Online English teacher recruitment remains closed. This vacancy is for on-site preschool teaching only.' },
+]);
+export function buildPreschoolJobSchema() {
+  const job = PRESCHOOL_RECRUITMENT;
+  if (job.status !== 'open') return null;
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'JobPosting',
+    title: job.role,
+    description: '<p>On-site preschool and pre-primary teaching at Little Champs, managed by Tiny Steps, Dundigal, Telangana. Four vacancies. ₹12,000 per month. 9:00 AM–2:00 PM, Monday to Friday. ' + job.joining + '</p><h3>Responsibilities</h3><ul>' + PRESCHOOL_RESPONSIBILITIES.map(item => '<li>' + item + '</li>').join('') + '</ul><h3>Qualifications</h3><ul>' + PRESCHOOL_QUALITIES.map(item => '<li>' + item + '</li>').join('') + '</ul>',
+    datePosted: job.datePosted,
+    identifier: { '@type': 'PropertyValue', name: 'Tiny Steps', value: 'preschool-teacher-dundigal-2026-12' },
+    hiringOrganization: { '@type': 'Organization', name: 'Little Champs (managed by Tiny Steps)', sameAs: 'https://tinystepslearning.com/schools/dundigal' },
+    jobLocation: { '@type': 'Place', address: { '@type': 'PostalAddress', addressLocality: 'Dundigal', addressRegion: 'Telangana', postalCode: '500043', addressCountry: 'IN' } },
+    baseSalary: { '@type': 'MonetaryAmount', currency: 'INR', value: { '@type': 'QuantitativeValue', value: job.monthlySalaryINR, unitText: 'MONTH' } },
+    totalJobOpenings: job.vacancyCount,
+    directApply: true,
+    url: 'https://tinystepslearning.com' + PRESCHOOL_JOB_PATH,
+  };
 }

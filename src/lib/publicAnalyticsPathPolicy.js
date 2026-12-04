@@ -8,6 +8,7 @@ const PUBLIC_ANALYTICS_STATIC_PATHS = new Set([
   "/blog/what-is-jolly-phonics-and-is-it-the-best-way-to-teach-reading",
   "/book-demo",
   "/careers",
+  "/careers/preschool-teacher-dundigal",
   "/child-not-reading-properly",
   "/class-samples",
   "/confidence-building-program-kids",

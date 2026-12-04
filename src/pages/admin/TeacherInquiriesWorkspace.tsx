@@ -39,6 +39,8 @@ import {
 type TeacherInquiryRecord = {
   id: string;
   candidateName: string;
+  recruitmentType: string;
+  campusSlug: string;
   phone: string;
   email: string;
   location: string;
@@ -124,6 +126,8 @@ export default function TeacherInquiriesWorkspace() {
         return {
           id: item.id,
           candidateName: normalizeText(data.candidateName),
+          recruitmentType: normalizeText(data.recruitmentType),
+          campusSlug: normalizeText(data.campusSlug),
           phone: normalizeText(data.phone),
           email: normalizeText(data.email),
           location: normalizeText(data.location),
@@ -372,15 +376,15 @@ export default function TeacherInquiriesWorkspace() {
 
                   <div className="min-w-0 text-sm">
                     <p className="font-medium text-slate-800">{record.specialization || '—'}</p>
-                    <p className="mt-1 truncate text-xs text-slate-500">{record.experience || 'Experience not provided'}</p>
+                    <p className="mt-1 truncate text-xs text-slate-500">{record.recruitmentType === 'preschool' ? 'Little Champs · Dundigal' : record.experience || 'Experience not provided'}</p>
                   </div>
 
                   <div className="min-w-0 text-sm">
-                    <p className="truncate text-slate-700">{record.location || '—'}</p>
+                    <p className="truncate text-slate-700">{record.recruitmentType === 'preschool' ? 'On-site preschool' : record.location || '—'}</p>
                     {record.stage === 'closed' ? (
                       <p className="mt-1 text-xs font-medium text-emerald-700">{teacherInquiryFinalStatusLabel(record.finalStatus)}</p>
                     ) : (
-                      <p className="mt-1 truncate text-xs text-slate-500">{record.availability || 'Availability not provided'}</p>
+                      <p className="mt-1 truncate text-xs text-slate-500">{record.recruitmentType === 'preschool' ? 'Website application' : record.availability || 'Availability not provided'}</p>
                     )}
                   </div>
 
@@ -424,11 +428,11 @@ export default function TeacherInquiriesWorkspace() {
             <div className="space-y-5">
               <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm sm:grid-cols-2">
                 <div><span className="text-xs font-semibold uppercase text-slate-500">Phone</span><p className="mt-1 text-slate-900">{selected.phone || '—'}</p></div>
-                <div><span className="text-xs font-semibold uppercase text-slate-500">Email</span><p className="mt-1 break-all text-slate-900">{selected.email || '—'}</p></div>
+                {selected.recruitmentType === 'preschool' ? <div><span className="text-xs font-semibold uppercase text-slate-500">Position</span><p className="mt-1 text-slate-900">Preschool Teacher · Little Champs, Dundigal</p></div> : <><div><span className="text-xs font-semibold uppercase text-slate-500">Email</span><p className="mt-1 break-all text-slate-900">{selected.email || '—'}</p></div>
                 <div><span className="text-xs font-semibold uppercase text-slate-500">Location</span><p className="mt-1 text-slate-900">{selected.location || '—'}</p></div>
                 <div><span className="text-xs font-semibold uppercase text-slate-500">Specialization</span><p className="mt-1 text-slate-900">{selected.specialization || '—'}</p></div>
                 <div><span className="text-xs font-semibold uppercase text-slate-500">Experience</span><p className="mt-1 text-slate-900">{selected.experience || '—'}</p></div>
-                <div><span className="text-xs font-semibold uppercase text-slate-500">Availability</span><p className="mt-1 text-slate-900">{selected.availability || '—'}</p></div>
+                <div><span className="text-xs font-semibold uppercase text-slate-500">Availability</span><p className="mt-1 text-slate-900">{selected.availability || '—'}</p></div></>}
                 {selected.currentContext ? (
                   <div className="sm:col-span-2"><span className="text-xs font-semibold uppercase text-slate-500">Current / recent context</span><p className="mt-1 whitespace-pre-wrap text-slate-900">{selected.currentContext}</p></div>
                 ) : null}

@@ -89,7 +89,7 @@ export default function FloatingAssistant({ suppressDock = false }: FloatingAssi
 
   if (!shouldShowPublicSupportWidgets(pathname)) return null;
 
-  const isCareersPage = pathname === '/careers';
+  const isCareersPage = pathname === '/careers' || pathname === '/careers/preschool-teacher-dundigal';
   const isDenseSpeakingCourse =
     pathname === '/courses/public-speaking-foundations' ||
     pathname === '/courses/public-speaking-excellence';

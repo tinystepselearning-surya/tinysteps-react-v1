@@ -207,6 +207,49 @@ jobs:
             echo "Approved isolated owned-school scope; full admissions regression and emulator gates remain mandatory."
             exit 0
           fi
+          # Isolated recruitment changes: exact approved files only. Do not
+          # bypass the full admissions regression, TypeScript, build or emulator.
+          recruitment_only=true
+          has_recruitment_change=false
+          while IFS= read -r path; do
+            case "$path" in
+              .github/workflows/admissions-integration-release-gate.yml|\
+              scripts/tssa7-b1-content-authority-ledger.mjs|\
+              scripts/tssa-scq-phase1-inventory.mjs|\
+              scripts/test/tssa7-ai-directory-canonical-owner.node-test.mjs|\
+              src/tests/seo/careersJobPostingBootstrap.spec.ts|\
+              scripts/test/preschool-recruitment.node-test.mjs|\
+              src/components/common/Header.tsx|\
+              src/components/common/FloatingAssistant.tsx|\
+              .github/workflows/tssa-scq-phase1-inventory.yml|\
+              scripts/approved-post-baseline-school-routes.mjs|\
+              docs/preschool-careers-intake-release.md|\
+              functions/src/index.ts|\
+              functions/src/preschoolTeacherInquiryInput.ts|\
+              functions/src/submitPreschoolTeacherInquiry.ts|\
+              src/app/routes.tsx|\
+              src/lib/analyticsClassification.ts|\
+              src/lib/preschoolRecruitment.d.ts|\
+              src/lib/preschoolRecruitment.js|\
+              src/lib/publicAnalyticsPathPolicy.js|\
+              src/lib/publicRouteManifest.js|\
+              src/lib/routeSeoRegistry.js|\
+              src/pages/admin/TeacherInquiriesWorkspace.tsx|\
+              src/pages/public/PreschoolTeacherJobPage.tsx|\
+              src/pages/public/schools/PreschoolApplicationForm.tsx|\
+              src/pages/public/schools/PreschoolRecruitmentSection.tsx|\
+              src/tests/lib/preschoolTeacherInquiry.spec.ts)
+                ;;
+              *) recruitment_only=false ;;
+            esac
+            case "$path" in
+              functions/src/submitPreschoolTeacherInquiry.ts|src/pages/public/schools/PreschoolApplicationForm.tsx|src/pages/admin/TeacherInquiriesWorkspace.tsx) has_recruitment_change=true ;;
+            esac
+          done <<< "$changed_paths"
+          if [[ "$recruitment_only" == true && "$has_recruitment_change" == true ]]; then
+            echo "Approved isolated preschool recruitment scope; all downstream gates remain mandatory."
+            exit 0
+          fi
           # The broad admin trigger also catches the dedicated scheduling hotfix.
           # Recognise only its exact file set; mixed admissions/scheduling or
           # unrelated changes still fail the original admissions allowlist.
@@ -299,6 +342,12 @@ jobs:
           src/tests/pages/admin/leadFunnelEnrollmentDate.spec.ts
           src/tests/lib/publicLeadForm.spec.ts
           src/tests/seo/groupClassesCommercialPages.spec.ts
+          src/tests/seo/careersJobPostingBootstrap.spec.ts
+          src/tests/lib/preschoolTeacherInquiry.spec.ts
+          src/pages/admin/teacherInquiriesGuardrails.spec.ts
+          src/pages/admin/teacherInquiriesWorkflow.spec.ts
+      - name: Verify recruitment publication contracts
+        run: node --test scripts/test/preschool-recruitment.node-test.mjs
       - name: Install locked Cloud Functions dependencies
         run: npm ci --prefix functions --no-audit --no-fund
       - name: Validate Cloud Functions and safe-retry guards
