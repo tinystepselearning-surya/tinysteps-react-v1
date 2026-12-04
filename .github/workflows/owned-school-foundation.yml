@@ -1,0 +1,79 @@
+name: Owned School Foundation Verification
+
+on:
+  pull_request:
+    paths:
+      - 'functions/src/schoolOS/ownedSchool/**'
+      - 'functions/src/schoolOS/identity/**'
+      - 'functions/src/index.ts'
+      - 'functions/package*.json'
+      - 'scripts/test/owned-school-*'
+      - 'src/pages/school/**'
+      - 'src/pages/LoginPage.tsx'
+      - 'src/pages/admin/AdminDashboard.tsx'
+      - 'src/pages/admin/StudentManagement/CreateStudentForm.tsx'
+      - 'src/pages/admin/components/Sidebar.tsx'
+      - 'src/services/ownedSchoolService.ts'
+      - 'src/lib/callFunctions.ts'
+      - 'src/lib/auth.ts'
+      - 'src/store/useAuthStore.ts'
+      - 'src/app/routes.tsx'
+      - 'src/utils/publicRouteGuards.ts'
+      - 'src/components/common/RoleGate.tsx'
+      - 'src/tests/components/OwnedSchoolPortalPage.spec.tsx'
+      - 'src/tests/pages/LoginPage.spec.tsx'
+      - 'firestore.rules'
+      - 'firebase.json'
+      - 'package*.json'
+      - '.github/workflows/owned-school-foundation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.1'
+      - name: Execute all owned school policy and request tests
+        run: node --experimental-strip-types --test scripts/test/owned-school-*.node-test.mjs
+  integration:
+    needs: focused
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GCLOUD_PROJECT: demo-tinysteps-owned-school
+      GOOGLE_CLOUD_PROJECT: demo-tinysteps-owned-school
+      FIREBASE_CLI_DISABLE_TELEMETRY: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.1'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Refuse production credentials
+        run: |
+          test "$GCLOUD_PROJECT" = demo-tinysteps-owned-school
+          test "$GOOGLE_CLOUD_PROJECT" = demo-tinysteps-owned-school
+          test -z "${GOOGLE_APPLICATION_CREDENTIALS:-}"
+          test -z "${FIREBASE_TOKEN:-}"
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund && npm ci --prefix functions --include=dev --ignore-scripts --no-audit --no-fund
+      - name: Compile shared frontend and backend
+        run: |
+          npm --prefix functions run build
+          npm run typecheck
+      - name: Login and portal regression
+        run: npx vitest run src/tests/components/RoleGate.spec.tsx src/tests/components/OwnedSchoolPortalPage.spec.tsx src/tests/pages/LoginPage.spec.tsx
+      - name: Real centre transactions against isolated Firestore
+        run: npx --yes firebase-tools@15.30.0 emulators:exec --project demo-tinysteps-owned-school --only firestore 'node --test scripts/test/owned-school-centre.emulator.mjs'

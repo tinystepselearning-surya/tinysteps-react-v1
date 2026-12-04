@@ -48,6 +48,77 @@ jobs:
           set -euo pipefail
           git fetch --no-tags origin main
           changed_paths="$(git diff --name-only origin/main...HEAD)"
+          # Explicit isolated owned-school scope. Shared integration files are
+          # permitted only alongside actual owned-school changes; mixed unrelated
+          # changes still fail the admissions allowlist. All regression, build
+          # and emulator steps below remain mandatory.
+          school_only=true
+          has_school_change=false
+          while IFS= read -r path; do
+            case "$path" in
+              .github/workflows/admissions-integration-release-gate.yml|\
+              .github/workflows/owned-school-foundation.yml|\
+              docs/architecture/OWNED_SCHOOL_SMS_01B_CENTRE_FOUNDATION.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_01C_DIRECTORY.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_01_FOUNDATION.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_02A_SIS_FOUNDATION.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_02B_ADMISSIONS_LIFECYCLE.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_02C1_DIRECTORY.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_02C2B_ADMISSION_FORMS.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_02C2_ACADEMIC_SETUP.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_02C3A_FAMILY_REVIEW.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_R01_LOGIN_AND_VERIFICATION.md|\
+              firestore.rules|\
+              functions/src/index.ts|\
+              functions/src/schoolOS/ownedSchool/accessPolicy.ts|\
+              functions/src/schoolOS/ownedSchool/centreFirestore.ts|\
+              functions/src/schoolOS/ownedSchool/centreFoundation.ts|\
+              functions/src/schoolOS/ownedSchool/directoryCallable.ts|\
+              functions/src/schoolOS/ownedSchool/directoryRequest.ts|\
+              functions/src/schoolOS/ownedSchool/sisAdmissionCallable.ts|\
+              functions/src/schoolOS/ownedSchool/sisAdmissionRequest.ts|\
+              functions/src/schoolOS/ownedSchool/sisFamilyCallable.ts|\
+              functions/src/schoolOS/ownedSchool/sisFamilyRequest.ts|\
+              functions/src/schoolOS/ownedSchool/sisFoundation.ts|\
+              functions/src/schoolOS/ownedSchool/sisReadCallable.ts|\
+              functions/src/schoolOS/ownedSchool/sisReadRequest.ts|\
+              functions/src/schoolOS/ownedSchool/sisSetupCallable.ts|\
+              functions/src/schoolOS/ownedSchool/sisSetupRequest.ts|\
+              scripts/test/owned-school-access.node-test.mjs|\
+              scripts/test/owned-school-centre.emulator.mjs|\
+              scripts/test/owned-school-centre.node-test.mjs|\
+              scripts/test/owned-school-directory.node-test.mjs|\
+              scripts/test/owned-school-sis-admission-request.node-test.mjs|\
+              scripts/test/owned-school-sis-setup.node-test.mjs|\
+              scripts/test/owned-school-sis.node-test.mjs|\
+              src/app/routes.tsx|\
+              src/lib/callFunctions.ts|\
+              src/pages/LoginPage.tsx|\
+              src/pages/admin/AdminDashboard.tsx|\
+              src/pages/admin/StudentManagement/CreateStudentForm.tsx|\
+              src/pages/admin/components/Sidebar.tsx|\
+              src/pages/school/OwnedSchoolAcademicSetup.tsx|\
+              src/pages/school/OwnedSchoolAdmissionForms.tsx|\
+              src/pages/school/OwnedSchoolDirectory.tsx|\
+              src/pages/school/OwnedSchoolFamilyReview.tsx|\
+              src/pages/school/OwnedSchoolPortalPage.tsx|\
+              src/pages/school/OwnedSchoolStudentDirectory.tsx|\
+              src/pages/school/SchoolPortalFoundationPage.tsx|\
+              src/services/ownedSchoolService.ts|\
+              src/tests/components/OwnedSchoolPortalPage.spec.tsx|\
+              src/tests/pages/LoginPage.spec.tsx|\
+              src/utils/publicRouteGuards.ts)
+                ;;
+              *) school_only=false ;;
+            esac
+            case "$path" in
+              functions/src/schoolOS/ownedSchool/*|src/pages/school/OwnedSchool*) has_school_change=true ;;
+            esac
+          done <<< "$changed_paths"
+          if [[ "$school_only" == true && "$has_school_change" == true ]]; then
+            echo "Approved isolated owned-school scope; full admissions regression and emulator gates remain mandatory."
+            exit 0
+          fi
           # The broad admin trigger also catches the dedicated scheduling hotfix.
           # Recognise only its exact file set; mixed admissions/scheduling or
           # unrelated changes still fail the original admissions allowlist.

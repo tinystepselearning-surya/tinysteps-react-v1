@@ -96,7 +96,10 @@ export default function LoginPage() {
     kid: 'kid',
   };
 
+  const ownedSchoolLogin = location.pathname.replace(/\/+$/, '').toLowerCase() === '/school/owned/login';
   const getExpectedRole = (): AuthRole | null => {
+    // Preserve the account's actual role. The owned-school backend checks current scoped access.
+    if (ownedSchoolLogin) return null;
     const pathSegments = location.pathname.split('/').filter(Boolean);
     const roleFromPath = (pathSegments[0] || '').toLowerCase(); // e.g. 'parent' from '/parent/login'
 
@@ -145,7 +148,7 @@ export default function LoginPage() {
       const stateFrom = getSafeInternalRedirect(
         (location.state as { from?: unknown } | null)?.from,
       );
-      const destination = stateFrom || getRoleRedirectPath(authenticatedUser.role);
+      const destination = ownedSchoolLogin ? '/school/owned' : stateFrom || getRoleRedirectPath(authenticatedUser.role);
 
       await navigate(destination, { replace: true });
     } catch (err) {
@@ -160,7 +163,7 @@ export default function LoginPage() {
   };
 
   const title =
-    expectedRole && ROLE_LABELS[expectedRole]
+    ownedSchoolLogin ? 'School Management Login' : expectedRole && ROLE_LABELS[expectedRole]
       ? `${ROLE_LABELS[expectedRole]} Login`
       : 'Login';
 
