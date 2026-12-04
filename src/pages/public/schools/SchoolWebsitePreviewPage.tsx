@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import Meta from '../../../components/common/Meta';
 import { getSchoolPreview, getSchoolPreviewDirectory, type SchoolPreview } from '../../../lib/publicSchoolPreviewModel.js';
 
+import { buildSchoolCampusSeo, buildSchoolDirectorySeo, schoolCampusFaq, schoolCampusSummary } from '../../../lib/publicSchoolSeo.js';
+
 const frame = 'mx-auto max-w-6xl px-5 sm:px-8';
 const primary = 'inline-flex min-h-12 items-center justify-center rounded-full bg-[#24594c] px-6 py-3 font-semibold text-white hover:bg-[#194437] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4';
 const secondary = 'inline-flex min-h-12 items-center justify-center rounded-full border border-[#668b7d] px-6 py-3 font-semibold text-[#194437] hover:bg-[#e3efe8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4';
@@ -44,8 +46,9 @@ function PreviewMap({ campus }: { campus: SchoolPreview }) {
   </div>;
 }
 function Directory() {
+  const seo = buildSchoolDirectorySeo();
   return <div className="min-h-screen bg-[#fafbf7] text-[#203c35]">
-    <Meta title="Our Schools | Tiny Steps — Development Preview" description="Preview of Tiny Steps physical school campuses." canonical="https://tinystepslearning.com/schools" robots="noindex, nofollow" />
+    <Meta title={seo.title} description={seo.description} canonical={seo.canonical} robots={seo.robots} jsonLd={seo.jsonLd} />
     <Header />
     <main className={frame + ' py-12 sm:py-20'}>
       <p className="mb-3 text-sm font-semibold uppercase tracking-wider text-[#426f60]">Tiny Steps Learning</p>
@@ -56,17 +59,10 @@ function Directory() {
   </div>;
 }
 function Campus({ campus }: { campus: SchoolPreview }) {
-  const hasOffering = (key: string) => campus.offerings.some(item => item.key === key);
-  const faq = [
-    ['Where is the school located?', campus.brandName + ' is in ' + campus.locality + ', ' + campus.region + ', India. Use the linked Google Maps listing for directions.'],
-    ['Who manages the school?', campus.brandName + ' is managed by ' + campus.managementName + '.'],
-    ['What does the school offer?', campus.offerings.map(item => item.label).join(' and ') + '.'],
-    ['How can I find out about eligibility and fees?', 'Age criteria, fees and admission availability will be confirmed by the school.'],
-    ...(hasOffering('daycare') ? [['Is daycare available?', 'Daycare is a current service. Confirm care hours, eligibility and available places with the school.']] : []),
-    ['Can I visit the campus?', 'Use the location section to find the campus. Visit scheduling and contact details are pending confirmation.'],
-  ];
+  const seo = buildSchoolCampusSeo(campus);
+  const faq = schoolCampusFaq(campus);
   return <div className="min-h-screen bg-[#fafbf7] text-[#203c35]">
-    <Meta title={campus.brandName + ' | Preschool, Pre-primary & Daycare in ' + campus.locality + ' — Preview'} description={campus.brandName + ', managed by ' + campus.managementName + ', in ' + campus.locality + '. Explore early education and childcare.'} canonical={'https://tinystepslearning.com' + campus.path} robots="noindex, nofollow" />
+    <Meta title={seo.title} description={seo.description} canonical={seo.canonical} robots={seo.robots} jsonLd={seo.jsonLd} />
     <Header campus={campus} />
     <main>
       <section className="bg-[#eaf2e8]">
@@ -74,7 +70,8 @@ function Campus({ campus }: { campus: SchoolPreview }) {
           <div><p className="mb-4 text-sm font-semibold uppercase tracking-wider text-[#426f60]">{campus.locality}, {campus.region} · Managed by {campus.managementName}</p>
             <h1 className="text-4xl font-bold tracking-tight sm:text-6xl">{campus.brandName}</h1>
             <p className="mt-4 text-xl font-medium sm:text-2xl">{campus.offerings.map(item => item.label).join(' · ')}</p>
-            <p className="mt-5 max-w-xl text-lg leading-relaxed">Growing curiosity, confidence and independence — one meaningful learning experience at a time.</p>
+            <p className="mt-5 max-w-xl text-lg leading-relaxed">{schoolCampusSummary(campus)}</p>
+            <p className="mt-3 max-w-xl text-base leading-relaxed">Growing curiosity, confidence and independence — one meaningful learning experience at a time.</p>
             <div className="mt-8 flex flex-wrap gap-3"><a href="#admissions" className={primary}>Explore admissions</a><a href="#programmes" className={secondary}>Our programmes</a></div>
           </div>
           <div className="rounded-[2rem] bg-[#244c40] p-8 text-white sm:p-10">

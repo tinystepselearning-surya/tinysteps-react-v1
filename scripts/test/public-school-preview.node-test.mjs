@@ -39,7 +39,11 @@ test('router preview is development only and does not replace school routes', ()
 });
 test('homepage uses noindex, deferred map and no unapproved admissions transport', () => {
   const page = source('src/pages/public/schools/SchoolWebsitePreviewPage.tsx');
-  assert.equal((page.match(/robots="noindex, nofollow"/g)||[]).length,3);
+  assert.equal((page.match(/robots=\{seo\.robots\}/g)||[]).length,2);
+  assert.equal((page.match(/robots="noindex, nofollow"/g)||[]).length,1);
+  assert.match(page,/buildSchoolCampusSeo\(campus\)/);
+  assert.match(page,/buildSchoolDirectorySeo\(\)/);
+  assert.match(page,/schoolCampusFaq\(campus\)/);
   assert.match(page,/showMap && campus\.mapsEmbedUrl/);
   assert.match(page,/loading="lazy"/);
   assert.match(page,/title=\{'Google Maps location/);

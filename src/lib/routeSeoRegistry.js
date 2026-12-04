@@ -7,7 +7,10 @@ import { GRAMMAR_PROGRAMMATIC_RESOURCE_SEO } from './grammarProgrammaticSeoManif
 import { GRAMMAR_REFERENCE_EXTENSION_RESOURCE_SEO } from './grammarReferenceExtensionSeoManifest.js';
 import { VOCABULARY_RESOURCE_SEO } from './vocabularyAuthoritySeoManifest.js';
 
+import { PUBLIC_SCHOOL_SEO } from './publicSchoolSeo.js';
+
 export const ROUTE_SEO_REGISTRY = {
+  ...PUBLIC_SCHOOL_SEO,
   ...PHONICS_PUBLISHED_RESOURCE_SEO,
   ...PHONICS_AGE_PROGRAMME_SEO,
   ...GRAMMAR_PROGRAMMATIC_RESOURCE_SEO,
