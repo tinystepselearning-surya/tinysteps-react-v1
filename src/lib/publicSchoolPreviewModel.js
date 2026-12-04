@@ -26,6 +26,14 @@ export function toSchoolPreview(campus) {
     mapsEmbedUrl: permittedMapUrl(campus.location.mapsEmbedUrl, 'embed'),
   };
 }
+export function getPublishedSchoolDirectory(publishedPaths) {
+  const paths = new Set(publishedPaths);
+  if (!paths.has('/schools')) return [];
+  return getSchoolPreviewDirectory().filter(campus => paths.has(campus.path)).map(campus => ({
+    ...campus,
+    detailSegments: campus.detailSegments.filter(segment => paths.has(campus.path + '/' + segment)),
+  }));
+}
 export function getSchoolPreviewDirectory() {
   return PUBLIC_SCHOOL_CAMPUSES.map(toSchoolPreview).filter(Boolean);
 }

@@ -16,6 +16,7 @@ export function buildSchoolCampusSeo(campus: SchoolPreview, options?: { preview?
 export function buildSchoolDetailSeo(campus: SchoolPreview, segment: string, options?: { preview?: boolean }): SchoolPageSeo;
 export function assertSchoolPublicationParity(requestedPaths: readonly string[], renderedPaths: readonly string[]): void;
 export function createPublishedSchoolSeo(options: { requestedPaths: readonly string[]; renderedPaths: readonly string[]; campuses: SchoolPreview[] }): Record<string, Omit<SchoolPageSeo, 'canonical' | 'jsonLd'>>;
+export function resolveSchoolProductionPaths(requestedPaths: readonly string[], campuses: SchoolPreview[]): string[];
 export const SCHOOL_PRODUCTION_RENDERED_PATHS: readonly string[];
 export const PUBLIC_SCHOOL_INDEXABLE_PATHS: readonly string[];
 export const PUBLIC_SCHOOL_SEO: Readonly<Record<string, Omit<SchoolPageSeo, 'canonical' | 'jsonLd'>>>;

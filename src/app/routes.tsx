@@ -1,5 +1,6 @@
 // src/app/routes.tsx
 import { lazy, Suspense, useCallback, useEffect, useState, type FC, type MouseEvent } from 'react';
+import { SCHOOL_PRODUCTION_RENDERED_PATHS } from '../lib/publicSchoolSeo.js';
 import { isLazyModuleLoadError, originalResourceForChunkError } from '../lib/publicResourcePrerenderRecovery.js';
 import {
   createBrowserRouter,
@@ -618,10 +619,8 @@ const Layout: FC = () => {
   );
 };
 
-// Owned-school public marketing preview; no production routes until approved.
-const SchoolWebsitePreviewPage = import.meta.env.DEV
-  ? lazy(() => import('../pages/public/schools/SchoolWebsitePreviewPage'))
-  : () => null;
+// Exact published routes only; draft wildcard routes exist solely in local development.
+const SchoolWebsitePreviewPage = lazy(() => import('../pages/public/schools/SchoolWebsitePreviewPage'));
 
 const router = createBrowserRouter(
   [
@@ -629,7 +628,11 @@ const router = createBrowserRouter(
       { path: 'schools', element: <Suspense fallback={null}><SchoolWebsitePreviewPage /></Suspense> },
       { path: 'schools/:campusSlug', element: <Suspense fallback={null}><SchoolWebsitePreviewPage /></Suspense> },
       { path: 'schools/:campusSlug/:section', element: <Suspense fallback={null}><SchoolWebsitePreviewPage /></Suspense> },
-    ] : []),
+    ] : SCHOOL_PRODUCTION_RENDERED_PATHS.map(path => ({
+      path: path.slice(1),
+      element: <Suspense fallback={null}><SchoolWebsitePreviewPage publishedPath={path} /></Suspense>,
+      errorElement: <PublicRouteErrorElement />,
+    }))),
     // Public chrome-less seasonal route (renders without main Layout/header)
     { path: 'seasonal/christmas-tree', element: <ChristmasTreeDecoratePublic /> },
     { path: 'dev/comet-courier', element: <CometCourierGame /> },

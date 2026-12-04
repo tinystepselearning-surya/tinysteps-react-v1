@@ -32,7 +32,7 @@ test('maps URLs are validated independently', () => {
 });
 test('router preview is development only and does not replace school routes', () => {
   const routes = source('src/app/routes.tsx');
-  const gate = routes.match(/\.\.\.\(import\.meta\.env\.DEV \? \[\s*\{ path: 'schools',[\s\S]*?\] : \[\]\),/);
+  const gate = routes.match(/\.\.\.\(import\.meta\.env\.DEV \? \[\s*\{ path: 'schools',[\s\S]*?\] : SCHOOL_PRODUCTION_RENDERED_PATHS\.map/);
   assert.ok(gate);
   assert.match(gate[0], /path: 'schools\/:campusSlug'/);
   assert.doesNotMatch(gate[0], /path: 'school'/);
@@ -42,8 +42,8 @@ test('homepage uses noindex, deferred map and no unapproved admissions transport
   const page = source('src/pages/public/schools/SchoolWebsitePreviewPage.tsx');
   assert.equal((page.match(/robots=\{seo\.robots\}/g)||[]).length,3);
   assert.equal((page.match(/robots="noindex, nofollow"/g)||[]).length,1);
-  assert.match(page,/buildSchoolCampusSeo\(campus\)/);
-  assert.match(page,/buildSchoolDirectorySeo\(\)/);
+  assert.match(page,/buildSchoolCampusSeo\(campus, \{ preview \}\)/);
+  assert.match(page,/buildSchoolDirectorySeo\(\{ preview, campuses \}\)/);
   assert.match(page,/schoolCampusFaq\(campus\)/);
   assert.match(page,/showMap && campus\.mapsEmbedUrl/);
   assert.match(page,/loading="lazy"/);

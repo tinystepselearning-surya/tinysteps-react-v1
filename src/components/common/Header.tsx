@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/useAuthStore';
+import { getPublishedSchoolPaths } from '../../lib/publicSchoolCampuses.js';
 
 type LinkItem = {
   label: string;
@@ -27,6 +28,7 @@ const PRIMARY_LINKS: LinkItem[] = [
   { label: 'Resources', href: '/resources' },
   { label: 'Pricing', href: '/pricing' },
   { label: 'Contact', href: '/contact' },
+  ...(getPublishedSchoolPaths().includes('/schools') ? [{ label: 'Our Schools', href: '/schools' }] : []),
 ];
 
 const LOGIN_LINK: LinkItem = { label: 'Login', href: '/login' };

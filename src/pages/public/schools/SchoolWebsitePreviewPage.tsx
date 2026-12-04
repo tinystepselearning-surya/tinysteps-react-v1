@@ -7,9 +7,9 @@ import { getSchoolDetailPage, getSchoolDetailPages, type SchoolDetailPage } from
 import { schoolVisitGuidance } from '../../../lib/publicSchoolLocalDiscovery.js';
 import Meta from '../../../components/common/Meta';
 import SchoolAdmissionsActions, { trackSchoolContact } from './SchoolAdmissionsActions';
-import { getSchoolPreview, getSchoolPreviewDirectory, type SchoolPreview } from '../../../lib/publicSchoolPreviewModel.js';
+import { getSchoolPreview, getSchoolPreviewDirectory, getPublishedSchoolDirectory, type SchoolPreview } from '../../../lib/publicSchoolPreviewModel.js';
 
-import { buildSchoolCampusSeo, buildSchoolDetailSeo, buildSchoolDirectorySeo, schoolCampusFaq, schoolCampusSummary } from '../../../lib/publicSchoolSeo.js';
+import { buildSchoolCampusSeo, buildSchoolDetailSeo, buildSchoolDirectorySeo, SCHOOL_PRODUCTION_RENDERED_PATHS, schoolCampusFaq, schoolCampusSummary } from '../../../lib/publicSchoolSeo.js';
 
 const frame = 'mx-auto max-w-6xl px-5 sm:px-8';
 const primary = 'inline-flex min-h-12 items-center justify-center rounded-full bg-[#24594c] px-6 py-3 font-semibold text-white hover:bg-[#194437] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4';
@@ -19,7 +19,7 @@ const offeringCopy: Record<string, { title: string; description: string; questio
   'pre-primary': { title: 'Preschool & pre-primary', description: 'Early education for young learners, with an emphasis on building foundations through exploration and meaningful experiences.', questions: ['Age eligibility and class placement', 'Learning approach and daily routine', 'School hours and admission requirements'] },
   daycare: { title: 'Daycare', description: 'Childcare as a distinct service for families. Discuss your child’s routine, care requirements and available arrangements with the school.', questions: ['Age eligibility and available care hours', 'Daily routines and care arrangements', 'Pickup arrangements and fees'] },
 };
-function Header({ campus }: { campus?: SchoolPreview }) {
+function Header({ campus, preview }: { campus?: SchoolPreview; preview: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const navId = useId();
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -31,7 +31,7 @@ function Header({ campus }: { campus?: SchoolPreview }) {
   return <>
     <ScrollToTop />
     <a href="#school-main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:p-3 focus:font-semibold focus:text-[#194437]">Skip to school content</a>
-    <div role="status" className="bg-[#fff3d8] px-4 py-2 text-center text-xs text-[#624413] sm:text-sm">Development preview — content and admissions details pending approval</div>
+    {preview && <div role="status" className="bg-[#fff3d8] px-4 py-2 text-center text-xs text-[#624413] sm:text-sm">Development preview — content and admissions details pending approval</div>}
     <header className="border-b border-[#dce6df] bg-white" onKeyDown={event => {
       if (event.key === 'Escape' && menuOpen) {
         setMenuOpen(false);
@@ -72,27 +72,27 @@ function PreviewMap({ campus }: { campus: SchoolPreview }) {
     {campus.mapsShareUrl && <div className="p-5"><a href={campus.mapsShareUrl} target="_blank" rel="noopener noreferrer" onClick={() => trackSchoolContact(campus, 'not-sure', 'campus-visit', 'directions', 'visit')} className="font-semibold underline">Open Google Maps for directions</a></div>}
   </div>;
 }
-function Directory() {
-  const seo = buildSchoolDirectorySeo();
+function Directory({ preview, campuses }: { preview: boolean; campuses: SchoolPreview[] }) {
+  const seo = buildSchoolDirectorySeo({ preview, campuses });
   return <div className="min-h-screen bg-[#fafbf7] text-[#203c35]">
     <Meta title={seo.title} description={seo.description} canonical={seo.canonical} robots={seo.robots} jsonLd={seo.jsonLd} />
-    <Header />
+    <Header preview={preview} />
     <main id="school-main" tabIndex={-1} className={frame + ' py-12 sm:py-20'}>
       <p className="mb-3 text-sm font-semibold uppercase tracking-wider text-[#426f60]">Tiny Steps Learning</p>
       <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">Our schools</h1>
       <p className="mt-4 max-w-2xl text-lg">Explore our physical school campuses and their educational offerings.</p>
-      <div className="mt-10 grid gap-5 md:grid-cols-2">{getSchoolPreviewDirectory().map(campus => <article key={campus.slug} className={card}><p className="text-sm font-medium">{campus.locality}, {campus.region}</p><h2 className="mt-2 text-2xl font-bold">{campus.brandName}</h2><p className="mt-2">Managed by {campus.managementName}</p><p className="mt-4">{campus.offerings.map(item => item.label).join(' · ')}</p><Link to={campus.path} className={primary + ' mt-6'}>Explore campus</Link></article>)}</div>
+      <div className="mt-10 grid gap-5 md:grid-cols-2">{campuses.map(campus => <article key={campus.slug} className={card}><p className="text-sm font-medium">{campus.locality}, {campus.region}</p><h2 className="mt-2 text-2xl font-bold">{campus.brandName}</h2><p className="mt-2">Managed by {campus.managementName}</p><p className="mt-4">{campus.offerings.map(item => item.label).join(' · ')}</p><Link to={campus.path} className={primary + ' mt-6'}>Explore campus</Link></article>)}</div>
     </main>
     <SchoolFooter />
   </div>;
 }
-function Campus({ campus }: { campus: SchoolPreview }) {
-  const seo = buildSchoolCampusSeo(campus);
+function Campus({ campus, preview }: { campus: SchoolPreview; preview: boolean }) {
+  const seo = buildSchoolCampusSeo(campus, { preview });
   const faq = schoolCampusFaq(campus);
   const [programme, setProgramme] = useState('not-sure');
   return <div className="min-h-screen bg-[#fafbf7] text-[#203c35]">
     <Meta title={seo.title} description={seo.description} canonical={seo.canonical} robots={seo.robots} jsonLd={seo.jsonLd} />
-    <Header campus={campus} />
+    <Header campus={campus} preview={preview} />
     <main id="school-main" tabIndex={-1}>
       <section className="bg-gradient-to-br from-[#eaf2e8] via-[#fafbf7] to-[#f3f0e8]">
         <div className={frame + ' grid items-center gap-8 py-12 sm:py-20 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12'}>
@@ -154,13 +154,13 @@ function Campus({ campus }: { campus: SchoolPreview }) {
     <SchoolFooter campus={campus} />
   </div>;
 }
-function Detail({ campus, detail }: { campus: SchoolPreview; detail: SchoolDetailPage }) {
-  const seo = buildSchoolDetailSeo(campus, detail.segment);
+function Detail({ campus, detail, preview }: { campus: SchoolPreview; detail: SchoolDetailPage; preview: boolean }) {
+  const seo = buildSchoolDetailSeo(campus, detail.segment, { preview });
   const [programme, setProgramme] = useState(detail.programme);
   const links = getSchoolDetailPages(campus).filter(item => item.segment !== detail.segment);
   return <div className="min-h-screen bg-[#fafbf7] text-[#203c35]">
     <Meta title={seo.title} description={seo.description} canonical={seo.canonical} robots={seo.robots} jsonLd={seo.jsonLd} />
-    <Header campus={campus} />
+    <Header campus={campus} preview={preview} />
     <main id="school-main" tabIndex={-1}>
       <section className="bg-gradient-to-br from-[#eaf2e8] via-[#fafbf7] to-[#f3f0e8]">
         <div className={frame + ' py-12 sm:py-20'}>
@@ -189,14 +189,20 @@ function Detail({ campus, detail }: { campus: SchoolPreview; detail: SchoolDetai
     <SchoolFooter campus={campus} />
   </div>;
 }
-export default function SchoolWebsitePreviewPage() {
-  const { campusSlug, section } = useParams<{ campusSlug: string; section: string }>();
-  if (!campusSlug) return <Directory />;
-  const campus = getSchoolPreview(campusSlug);
-  if (campus && !section) return <Campus key={campus.slug} campus={campus} />;
+export default function SchoolWebsitePreviewPage({ publishedPath }: { publishedPath?: string } = {}) {
+  const params = useParams<{ campusSlug: string; section: string }>();
+  const preview = publishedPath === undefined;
+  const segments = publishedPath?.split('/').filter(Boolean) ?? [];
+  const campusSlug = preview ? params.campusSlug : segments[1];
+  const section = preview ? params.section : segments[2];
+  const campuses = preview ? getSchoolPreviewDirectory() : getPublishedSchoolDirectory(SCHOOL_PRODUCTION_RENDERED_PATHS);
+  const validRoute = preview ? import.meta.env.DEV : SCHOOL_PRODUCTION_RENDERED_PATHS.includes(publishedPath!);
+  if (validRoute && !campusSlug) return <Directory preview={preview} campuses={campuses} />;
+  const campus = validRoute && campusSlug ? (preview ? getSchoolPreview(campusSlug) : campuses.find(item => item.slug === campusSlug)) : null;
+  if (campus && !section) return <Campus key={campus.slug} campus={campus} preview={preview} />;
   if (campus && section) {
     const detail = getSchoolDetailPage(campus, section);
-    if (detail) return <Detail key={detail.path} campus={campus} detail={detail} />;
+    if (detail) return <Detail key={detail.path} campus={campus} detail={detail} preview={preview} />;
   }
   return <main className={frame + ' py-16'}><Meta title="School not found | Tiny Steps" robots="noindex, nofollow" /><h1 className="text-3xl font-bold">School not found</h1><Link className="mt-4 inline-block underline" to="/schools">View our schools</Link></main>;
 }

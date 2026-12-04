@@ -119,10 +119,15 @@ export function buildSchoolDetailSeo(campus, segment, { preview = true } = {}) {
   ] };
 }
 
-// The publication registry must exactly match real, production-rendered routes.
-// This release intentionally has only development previews. A later activation
-// must add the actual production route components AND approve their paths.
-export const SCHOOL_PRODUCTION_RENDERED_PATHS = Object.freeze([]);
+// Only approved paths with a concrete page implementation become exact router
+// entries. Parity fails closed for any approved but unimplemented route.
+export function resolveSchoolProductionPaths(requestedPaths, campuses) {
+  const implemented = new Set([SCHOOL_DIRECTORY_PATH, ...campuses.flatMap(campus => [campus.path, ...getSchoolDetailPages(campus).map(detail => detail.path)])]);
+  const rendered = requestedPaths.filter(path => implemented.has(path));
+  assertSchoolPublicationParity(requestedPaths, rendered);
+  return rendered;
+}
+export const SCHOOL_PRODUCTION_RENDERED_PATHS = Object.freeze(resolveSchoolProductionPaths(getPublishedSchoolPaths(), getSchoolPreviewDirectory()));
 
 export function assertSchoolPublicationParity(requestedPaths, renderedPaths) {
   const requested = new Set(requestedPaths);

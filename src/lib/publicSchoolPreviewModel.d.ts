@@ -19,5 +19,6 @@ export interface SchoolPreview {
   mapsEmbedUrl: string | null;
 }
 export function getSchoolPreviewDirectory(): SchoolPreview[];
+export function getPublishedSchoolDirectory(publishedPaths: readonly string[]): SchoolPreview[];
 export function getSchoolPreview(slug: string): SchoolPreview | null;
 export function toSchoolPreview(campus: unknown): SchoolPreview | null;
