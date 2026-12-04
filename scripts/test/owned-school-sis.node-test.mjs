@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createOwnedCentre, setCentreHead, getOwnedCentre, setSchoolTeacher, setClassroomTeacher, listTeacherCentres, requireSchoolTeacher, hasCurrentClassroomAssignment, requireClassroomTeacher } from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance, createSchoolFeePlan, listSchoolFeePlans, readSchoolFeeAssessment, assignSchoolFeePlan, readSchoolFeeLedger, postSchoolFeeEntry, reverseSchoolFeePayment, readSchoolPaymentReceipt, readSchoolFeeReport, readSchoolFeeSummary, prepareSchoolFeeOpening, recordSchoolFeeRefund } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
+import { createOwnedCentre, setCentreHead, getOwnedCentre, setSchoolTeacher, setClassroomTeacher, listTeacherCentres, requireSchoolTeacher, hasCurrentClassroomAssignment, requireClassroomTeacher, resolvePublicOwnedCentre } from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance, createSchoolFeePlan, listSchoolFeePlans, readSchoolFeeAssessment, assignSchoolFeePlan, readSchoolFeeLedger, postSchoolFeeEntry, reverseSchoolFeePayment, readSchoolPaymentReceipt, readSchoolFeeReport, readSchoolFeeSummary, prepareSchoolFeeOpening, recordSchoolFeeRefund, setSchoolParentAccess, readSchoolParentChild } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
 
 import { parseSisReadRequest } from '../../functions/src/schoolOS/ownedSchool/sisReadRequest.ts';
 import { parseSisFamilyRequest } from '../../functions/src/schoolOS/ownedSchool/sisFamilyRequest.ts';
 
 const keys = {auth: uid=>`auth_${uid}`, role:(p,r,o)=>`role_${p}_${r}_${o??'global'}`,membership:(p,o)=>`member_${p}_${o}`,teacherRole:(p,o)=>`teacher_${p}_${o}`,teacherMembership:(p,o)=>`teacher_member_${p}_${o}`};
 const teacherAuthority={...keys,requireSchoolTeacher,hasCurrentClassroomAssignment,requireClassroomTeacher,authorize:getOwnedCentre};
-const authority={keys,authorize:getOwnedCentre,guardianKey:(g,l,t)=>`guardian_${g}_${l}_${t}`,parentRoleKey:p=>keys.role(p,'parent')};
+const authority={keys,authorize:getOwnedCentre,guardianKey:(g,l,t)=>`guardian_${g}_${l}_${t}`,parentRoleKey:p=>keys.role(p,'parent'),resolveCentre:resolvePublicOwnedCentre};
 const org='owned-school-c1', other='owned-school-c2', yearId='2026-27', sectionId='NUR-A';
 const base=`ownedSchoolCentres/${org}/academicYears/${yearId}`;
 const year={organisationId:org,yearId,label:'2026–27',startDate:'2026-06-01',endDate:'2027-03-31'};
@@ -1134,4 +1134,54 @@ test('v4 refund-aware ledger can accept new payments without altering historical
  await post({...payment,operationId:'PAY-003',amountPaise:15000});
  const ledger=await f.op(refundAwareLedger,'head',lookup);
  assert.equal(ledger.historicalPaidPaise,160000);assert.equal(ledger.historicalConcessionPaise,50050);assert.equal(ledger.grossValidCollectionsPaise,55000);assert.equal(ledger.refundedPaise,15000);assert.equal(ledger.paidPaise,40000);assert.equal(ledger.balancePaise,100000);
+});
+
+const parentGrant={...lookup,guardianPersonId:'guardian',relationshipType:'parent',active:true,reviewConfirmed:true};
+async function parentReady(){
+ const f=await admitted();
+ const authId=keys.auth('parent'),roleId=authority.parentRoleKey('guardian');
+ f.data.set('authIdentities/'+authId,{schemaVersion:1,authIdentityId:authId,provider:'firebase',providerSubject:'parent',personId:'guardian',status:'active'});
+ f.data.set('users/parent',{uid:'parent',canonicalPersonId:'guardian',role:'parent',status:'active'});
+ f.data.set('roleAssignments/'+roleId,{schemaVersion:1,roleAssignmentId:roleId,personId:'guardian',role:'parent',scopeType:'global',scopeId:null,status:'active'});
+ return f;
+}
+test('school parent requires explicit scoped grant and current canonical guardian evidence',async()=>{
+ const f=await parentReady();
+ await assert.rejects(f.op(readSchoolParentChild,'parent',lookup),denied);
+ await assert.rejects(f.op(setSchoolParentAccess,'head',parentGrant),denied);
+ await assert.rejects(f.op(setSchoolParentAccess,'admin',{...parentGrant,reviewConfirmed:false}),invalid);
+ assert.equal((await f.op(setSchoolParentAccess,'admin',parentGrant)).changed,true);
+ assert.equal((await f.op(setSchoolParentAccess,'admin',parentGrant)).changed,false);
+ const before=structuredClone([...f.data]),r=await f.op(readSchoolParentChild,'parent',lookup);
+ assert.equal(r.child.displayName,'Synthetic Learner');assert.equal(r.child.admissionNumber,'TS-C1-0001');assert.equal(r.child.className,'Nursery');
+ assert.deepEqual(Object.keys(r.child).sort(),['organisationId','yearId','learnerPersonId','displayName','admissionDate','admissionNumber','sectionId','className','sectionName'].sort());
+ assert(!JSON.stringify(r).includes('must not leak'));assert.deepEqual([...f.data],before);
+ for(const uid of ['admin','head','outsider'])await assert.rejects(f.op(readSchoolParentChild,uid,lookup),denied);
+ await assert.rejects(f.op(readSchoolParentChild,'parent',{...lookup,learnerPersonId:'different'}),denied);
+ await assert.rejects(f.op(readSchoolParentChild,'parent',{...lookup,organisationId:other}),denied);
+});
+test('school parent loses access immediately after relationship, account, identity or role revocation',async()=>{
+ const f=await parentReady();await f.op(setSchoolParentAccess,'admin',parentGrant);
+ for(const [path,update] of [[f.guardianPath,{status:'ended'}],['users/parent',{status:'inactive'}],['authIdentities/'+keys.auth('parent'),{status:'inactive'}],['roleAssignments/'+authority.parentRoleKey('guardian'),{status:'inactive'}],['people/guardian',{status:'suspended'}]]){
+  const prior=f.data.get(path);f.data.set(path,{...prior,...update});await assert.rejects(f.op(readSchoolParentChild,'parent',lookup),denied);f.data.set(path,prior);
+ }
+ assert.equal((await f.op(setSchoolParentAccess,'admin',{...parentGrant,active:false})).changed,true);
+ await assert.rejects(f.op(readSchoolParentChild,'parent',lookup),denied);
+ assert.equal((await f.op(setSchoolParentAccess,'admin',{...parentGrant,active:false})).changed,false);
+});
+test('closed year, withdrawn registration and paused centre deny parent reads; approval does not create a second identity',async()=>{
+ const f=await parentReady(),identities=structuredClone([...f.data].filter(([k])=>!k.startsWith('ownedSchoolCentres/')));
+ await f.op(setSchoolParentAccess,'admin',parentGrant);
+ assert.deepEqual([...f.data].filter(([k])=>!k.startsWith('ownedSchoolCentres/')),identities);
+ const reg=f.data.get(registrationDoc);f.data.set(registrationDoc,{...reg,status:'withdrawn'});await assert.rejects(f.op(readSchoolParentChild,'parent',lookup),denied);f.data.set(registrationDoc,reg);
+ const centre=f.data.get('organisations/'+org);f.data.set('organisations/'+org,{...centre,status:'paused'});await assert.rejects(f.op(readSchoolParentChild,'parent',lookup),denied);f.data.set('organisations/'+org,centre);
+ await f.close();await assert.rejects(f.op(readSchoolParentChild,'parent',lookup),denied);
+ assert.equal((await f.op(setSchoolParentAccess,'admin',{...parentGrant,active:false})).changed,true);
+});
+test('parent grant cannot approve unrelated guardian or bypass an inactive canonical role',async()=>{
+ const f=await parentReady(),before=structuredClone([...f.data]);
+ await assert.rejects(f.op(setSchoolParentAccess,'admin',{...parentGrant,guardianPersonId:'outsiderP'}),failed);
+ assert.deepEqual([...f.data],before);
+ const path='roleAssignments/'+authority.parentRoleKey('guardian');f.data.set(path,{...f.data.get(path),status:'inactive'});
+ await assert.rejects(f.op(setSchoolParentAccess,'admin',parentGrant),failed);
 });

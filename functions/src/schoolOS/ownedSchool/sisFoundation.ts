@@ -1538,3 +1538,78 @@ export async function readSchoolFeeSummary(tx:SisReadTransaction,authority:SisAu
  state(Object.values(totals).every(v=>Number.isSafeInteger(v)&&v>=0)&&totals.totalPaise===totals.paidPaise+totals.concessionPaise+totals.historicalPaidPaise+totals.historicalConcessionPaise+totals.balancePaise&&totals.overduePaise<=totals.balancePaise&&totals.grossValidCollectionsPaise===totals.paidPaise+totals.refundedPaise);
  return {organisationId,yearId,yearOpen:year.status==='open',currency:'INR' as const,asOf,registrationCount:registrations.length,assessedCount,unassessedCount:registrations.length-assessedCount,settledCount,outstandingCount:assessedCount-settledCount,overdueCount,totals:{totalPaise:totals.totalPaise,paidPaise:totals.paidPaise,concessionPaise:totals.concessionPaise,balancePaise:totals.balancePaise,overduePaise:totals.overduePaise,...(allowOpening?{historicalPaidPaise:totals.historicalPaidPaise,historicalConcessionPaise:totals.historicalConcessionPaise}:{}),...(allowRefund?{refundedPaise:totals.refundedPaise,grossValidCollectionsPaise:totals.grossValidCollectionsPaise}:{})}};
 }
+
+/** SMS-06A: school-specific guardian access, separate from contact nomination.
+ * An active canonical relationship is necessary but not sufficient: a central
+ * admin must review the school/year-specific release of the child's records.
+ * No callable, route or automatic grant provisioning in this foundation.
+ */
+export interface SchoolParentAuthority extends SisFamilyAuthority {
+ resolveCentre(tx:CentreTransaction,organisationId:string):Promise<OwnedCentreSummary>;
+}
+export type SchoolParentGrantInput=SchoolProfileScope&{guardianPersonId:string;relationshipType:'parent'|'guardian';active:boolean;reviewConfirmed:true};
+function parentGrantPath(scope:SchoolProfileScope,guardianPersonId:string){
+ return registrationPath(scope.organisationId,scope.yearId,scope.learnerPersonId)+'/parentAccess/'+requireId(guardianPersonId);
+}
+function parentGrantIdentity(scope:SchoolProfileScope,guardianPersonId:string){
+ return {schemaVersion:1,organisationId:scope.organisationId,yearId:scope.yearId,learnerPersonId:scope.learnerPersonId,guardianPersonId};
+}
+async function currentParentPerson(tx:CentreTransaction,authority:SchoolParentAuthority,uid:string){
+ const deny=()=>{throw new SisError('permission-denied');};
+ const authId=authority.keys.auth(requireId(uid)),identity=await tx.get('authIdentities/'+authId);
+ if(!matches(identity,{schemaVersion:1,authIdentityId:authId,provider:'firebase',providerSubject:uid,status:'active'}))return deny();
+ const personId=requireId(identity.personId),user=await tx.get('users/'+uid);
+ if(!matches(user,{role:'parent',status:'active'})||(user.canonicalPersonId??uid)!==personId||(user.uid!==undefined&&user.uid!==uid)||(user.userId!==undefined&&user.userId!==uid))return deny();
+ if(!matches(await tx.get('people/'+personId),{schemaVersion:1,personId,kind:'adult',status:'active'}))return deny();
+ const roleId=authority.parentRoleKey(personId);
+ if(!matches(await tx.get('roleAssignments/'+roleId),{schemaVersion:1,roleAssignmentId:roleId,personId,role:'parent',scopeType:'global',scopeId:null,status:'active'}))return deny();
+ return personId;
+}
+async function currentParentStudent(tx:CentreTransaction,scope:SchoolProfileScope,year:SchoolYear,today:string){
+ const {organisationId,yearId,learnerPersonId}=scope;
+ const raw=await tx.get(registrationPath(organisationId,yearId,learnerPersonId));
+ if(!matches(raw,{schemaVersion:1,organisationId,yearId,learnerPersonId,status:'registered'}))throw new SisError('permission-denied');
+ const admissionDate=date(raw.admissionDate),day=date(today);
+ if(year.status!=='open'||day<year.startDate||day>year.endDate||admissionDate<year.startDate||admissionDate>day)throw new SisError('permission-denied');
+ const displayName=await activeLearner(tx,learnerPersonId);
+ const section=await readSection(tx,organisationId,yearId,code(raw.sectionId));
+ const admissionNumber=await existingStudentNumber(tx,organisationId,learnerPersonId);
+ state(admissionNumber!==null&&raw.admissionNumber===admissionNumber);
+ return {organisationId,yearId,learnerPersonId,displayName,admissionDate,admissionNumber,sectionId:section.sectionId,className:section.className,sectionName:section.sectionName};
+}
+export async function setSchoolParentAccess(tx:CentreTransaction,authority:SchoolParentAuthority,uid:string,input:SchoolParentGrantInput,today:string){
+ const actorId=await adminActor(tx,authority,uid,input.organisationId);
+ if(input.reviewConfirmed!==true||typeof input.active!=='boolean'||(input.relationshipType!=='parent'&&input.relationshipType!=='guardian'))throw new SisError('invalid-argument');
+ const guardianPersonId=requireId(input.guardianPersonId),identity=parentGrantIdentity(input,guardianPersonId),path=parentGrantPath(input,guardianPersonId),prior=await tx.get(path);
+ if(prior)state(matches(prior,identity)&&(prior.status==='active'||prior.status==='revoked')&&(prior.relationshipType==='parent'||prior.relationshipType==='guardian'));
+ // Revocation remains possible after withdrawal, closure or relationship loss.
+ if(!input.active){
+  if(!prior||prior.status==='revoked')return {changed:false};
+  tx.update(path,{status:'revoked',updatedBy:actorId,updatedAt:tx.timestamp()});return {changed:true};
+ }
+ const centre=await authority.resolveCentre(tx,input.organisationId);
+ state(centre.status==='active'&&centre.organisationId===input.organisationId&&centre.operatingModel==='owned');
+ const year=await readYear(tx,input.organisationId,input.yearId);
+ await currentParentStudent(tx,input,year,today);
+ await requireGuardian(tx,authority,input.learnerPersonId,guardianPersonId,input.relationshipType);
+ const roleId=authority.parentRoleKey(guardianPersonId);
+ state(matches(await tx.get('roleAssignments/'+roleId),{schemaVersion:1,roleAssignmentId:roleId,personId:guardianPersonId,role:'parent',scopeType:'global',scopeId:null,status:'active'}));
+ if(prior?.status==='active'&&prior.relationshipType===input.relationshipType)return {changed:false};
+ const fields={relationshipType:input.relationshipType,status:'active',updatedAt:tx.timestamp(),updatedBy:actorId};
+ if(prior)tx.update(path,fields);else tx.create(path,{...audit(tx,actorId),...identity,...fields});
+ return {changed:true};
+}
+export async function readSchoolParentChild(tx:SisReadTransaction,authority:SchoolParentAuthority,uid:string,input:SchoolProfileScope,today:string){
+ const personId=await currentParentPerson(tx,authority,uid);
+ const grant=await tx.get(parentGrantPath(input,personId));
+ if(!matches(grant,{...parentGrantIdentity(input,personId),status:'active'})||(grant.relationshipType!=='parent'&&grant.relationshipType!=='guardian'))throw new SisError('permission-denied');
+ const relationshipId=authority.guardianKey(personId,input.learnerPersonId,grant.relationshipType);
+ if(!matches(await tx.get('guardianRelationships/'+requireId(relationshipId)),{schemaVersion:1,guardianRelationshipId:relationshipId,guardianPersonId:personId,learnerPersonId:input.learnerPersonId,relationshipType:grant.relationshipType,status:'active'}))throw new SisError('permission-denied');
+ const centre=await authority.resolveCentre(tx,input.organisationId);
+ if(centre.status!=='active'||centre.operatingModel!=='owned'||centre.organisationId!==input.organisationId)throw new SisError('permission-denied');
+ const year=await readYear(tx,input.organisationId,input.yearId);
+ const child=await currentParentStudent(tx,input,year,today);
+ // Only public-to-this-family fields. No staff, contact, emergency, other
+ // guardian, other learner, internal audit or private-note data.
+ return {child,schoolName:centre.name,academicYearLabel:year.label,asOf:date(today)};
+}
