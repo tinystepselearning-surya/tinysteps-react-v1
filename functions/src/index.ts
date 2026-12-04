@@ -244,6 +244,7 @@ export {
 
 // Public website contact form
 export { contactForm } from "./contactForm";
+export { submitPreschoolTeacherInquiry } from './submitPreschoolTeacherInquiry';
 export { enrichPublicLeadAttribution } from "./enrichPublicLeadAttribution";
 export { onWebsiteLeadIdentityWrite } from "./websiteLeadDeduplication";
 // ARG-2: restricted, read-only prospective parent-child acquisition summary.

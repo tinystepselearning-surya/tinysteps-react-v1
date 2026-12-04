@@ -100,6 +100,7 @@ const LetterTracingWithSoundsGamePage = lazy(() => import('../pages/public/Lette
 const FreeBalloonPopGamePage = lazy(() => import('../pages/public/FreeBalloonPopGamePage'));
 const BookDemoPage = lazy(() => import('../pages/public/BookDemoPage'));
 const CareersPage = lazy(() => import('../pages/public/CareersPage'));
+const PreschoolTeacherJobPage = lazy(() => import('../pages/public/PreschoolTeacherJobPage'));
 const LearningPartnerPage = lazy(() => import('../pages/public/LearningPartnerPage'));
 const ReadingClassesForKidsPage = lazy(() => import('../pages/public/ReadingClassesForKidsPage'));
 const SpokenEnglishClassesForKidsPage = lazy(() => import('../pages/public/SpokenEnglishClassesForKidsPage'));
@@ -661,6 +662,7 @@ const router = createBrowserRouter(
         { path: 'class-samples', element: <ClassSamplesPage /> },
         { path: 'testimonials', element: <TestimonialsPage /> },
         { path: 'careers', element: <CareersPage /> },
+        { path: 'careers/preschool-teacher-dundigal', element: <PreschoolTeacherJobPage /> },
         { path: 'courses', element: <CoursesPage /> },
         { path: 'group-phonics-classes-for-kids', element: <GroupPhonicsClassesPage /> },
         { path: 'group-grammar-classes-for-kids', element: <GroupGrammarClassesPage /> },

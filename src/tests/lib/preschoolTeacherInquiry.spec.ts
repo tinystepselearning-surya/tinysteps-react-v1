@@ -1,0 +1,18 @@
+import { describe, expect, it } from 'vitest';
+import { parsePreschoolTeacherInquiry } from '../../../functions/src/preschoolTeacherInquiryInput';
+import { buildPreschoolJobSchema, PRESCHOOL_JOB_PATH, PRESCHOOL_JOB_FAQS } from '../../lib/preschoolRecruitment.js';
+describe('preschool teacher enquiry contract', () => {
+  const input = {name:'Test Candidate',phone:'+919999999999',sourcePath:PRESCHOOL_JOB_PATH};
+  it('accepts only name, mobile and approved source path', () => {
+    expect(parsePreschoolTeacherInquiry(input)).toEqual(input);
+    expect(parsePreschoolTeacherInquiry({...input, sourcePath:'/careers'})).not.toBeNull();
+    for (const bad of [{...input,name:' '},{...input,phone:'123'},{...input,sourcePath:'/admin'},{...input,stage:'closed'},{...input,adminNotes:'test'},{...input,campusSlug:'other'}]) {
+      expect(parsePreschoolTeacherInquiry(bad)).toBeNull();
+    }
+  });
+  it('describes the actual onsite role only', () => {
+    expect(buildPreschoolJobSchema()).toMatchObject({'@type':'JobPosting',datePosted:'2026-12-04',baseSalary:{currency:'INR',value:{value:12000,unitText:'MONTH'}},jobLocation:{address:{addressLocality:'Dundigal',addressCountry:'IN'}},totalJobOpenings:4,directApply:true});
+    expect(buildPreschoolJobSchema()).not.toHaveProperty('jobLocationType');
+    expect(PRESCHOOL_JOB_FAQS.some(f=>f.answer.includes('name and mobile number'))).toBe(true);
+  });
+});

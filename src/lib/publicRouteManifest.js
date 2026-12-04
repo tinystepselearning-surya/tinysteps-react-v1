@@ -48,6 +48,7 @@ export const PUBLIC_ROUTE_MANIFEST = [
   route('/class-samples', 'static'),
   route('/testimonials', 'static'),
   route('/careers', 'static'),
+  route('/careers/preschool-teacher-dundigal', 'static'),
   route('/courses', 'static'),
   route('/curriculum', 'static'),
   route('/faq', 'static'),
