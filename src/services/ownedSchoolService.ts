@@ -204,3 +204,26 @@ export async function assignOwnedSchoolClassroomTeacher(scope:SchoolClassroomSco
  const response=await callFunction<{changed:boolean}>('ownedSchoolManageStaff',{...scope,...input,action:'assign'});
  if(typeof response?.changed!=='boolean')throw new Error('Invalid classroom assignment response');
 }
+
+export type TeacherRosterStudent={learnerPersonId:string;displayName:string;admissionNumber?:string};
+export interface TeacherClassroomRoster extends SchoolClassroomScope {year:SchoolYearSummary;section:SchoolSectionSummary;students:TeacherRosterStudent[];nextCursor:string|null}
+export async function listMyTeacherCentres():Promise<OwnedSchoolCentreSummary[]>{
+ const result=await callFunction<{centres:OwnedSchoolCentreSummary[]}>('ownedSchoolTeacherWorkspace',{action:'centres'});
+ if(!Array.isArray(result?.centres)||result.centres.some(c=>c.status!=='active'||c.operatingModel!=='owned'))throw new Error('Invalid teacher centres');
+ return result.centres;
+}
+export async function listMyTeacherYears(organisationId:string):Promise<SchoolYearSummary[]>{
+ const result=await callFunction<{years:SchoolYearSummary[]}>('ownedSchoolTeacherWorkspace',{action:'years',organisationId});
+ if(!Array.isArray(result?.years)||result.years.some(y=>y.organisationId!==organisationId||y.status!=='open'))throw new Error('Invalid teacher years');
+ return result.years;
+}
+export async function listMyTeacherClassrooms(organisationId:string,yearId:string):Promise<SchoolSectionSummary[]>{
+ const result=await callFunction<{sections:SchoolSectionSummary[]}>('ownedSchoolTeacherWorkspace',{action:'classrooms',organisationId,yearId});
+ if(!Array.isArray(result?.sections)||result.sections.some(s=>s.organisationId!==organisationId||s.yearId!==yearId||s.status!=='active'))throw new Error('Invalid teacher classrooms');
+ return result.sections;
+}
+export async function readMyTeacherRoster(scope:SchoolClassroomScope,afterId:string|null):Promise<TeacherClassroomRoster>{
+ const result=await callFunction<TeacherClassroomRoster>('ownedSchoolTeacherWorkspace',{action:'roster',...scope,afterId});
+ if(!result||result.organisationId!==scope.organisationId||result.yearId!==scope.yearId||result.sectionId!==scope.sectionId||result.year?.organisationId!==scope.organisationId||result.year?.yearId!==scope.yearId||result.year?.status!=='open'||result.section?.organisationId!==scope.organisationId||result.section?.yearId!==scope.yearId||result.section?.sectionId!==scope.sectionId||!Array.isArray(result.students)||result.students.length>25||result.students.some(s=>typeof s.learnerPersonId!=='string'||typeof s.displayName!=='string')||(result.nextCursor!==null&&typeof result.nextCursor!=='string'))throw new Error('Invalid teacher roster');
+ return result;
+}

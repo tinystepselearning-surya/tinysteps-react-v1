@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { CentreTransaction, IdentityKeys, RecordData, OwnedCentreSummary } from './centreFoundation';
+import {requireSchoolTeacher,hasCurrentClassroomAssignment,requireClassroomTeacher,type StaffKeys,type ClassroomScope,type CentreTransaction,type IdentityKeys,type RecordData,type OwnedCentreSummary} from './centreFoundation';
 
 /** School-year placement, not a second canonical Person, guardian relationship or course enrollment. */
 export class SisError extends Error {
@@ -781,4 +781,59 @@ export async function importSchoolIntakes(tx:CentreTransaction,authority:SisAuth
   for(const plan of plans)if(plan.outcome==='new')tx.create(plan.path,{...fields,...plan.intake,sourceReference:plan.sourceReference,importSource:'existing-school',status:'submitted'});
  }
  return {preview:input.preview,newCount:plans.filter(p=>p.outcome==='new').length,existingCount:plans.filter(p=>p.outcome==='existing').length,rows:plans.map(p=>({sourceReference:p.sourceReference,intakeId:p.intake.intakeId,outcome:p.outcome}))};
+}
+
+/** Teacher workspace uses the same authoritative registration data, with no family/contact projection. */
+export interface TeacherRosterTransaction extends SisReadTransaction {
+ listSectionRegistrations(path:string,sectionId:string,afterId:string|null,limit:number):Promise<Array<{id:string;data:RecordData}>>;
+}
+export async function listTeacherYears(tx:SisReadTransaction,keys:StaffKeys,uid:string,organisationId:string):Promise<SchoolYear[]>{
+ await requireSchoolTeacher(tx,keys,uid,organisationId);
+ const rows=await boundedChildren(tx,root(organisationId)+'/academicYears',MAX_YEARS);
+ const years:SchoolYear[]=[];
+ for(const {id,data} of rows){
+  state(matches(data,{schemaVersion:1,organisationId,yearId:code(id)})&&(data.status==='open'||data.status==='closed'));
+  if(data.status==='open')years.push(await readYear(tx,organisationId,id,true));
+ }
+ return years.sort((a,b)=>b.startDate.localeCompare(a.startDate)||a.yearId.localeCompare(b.yearId));
+}
+export async function listTeacherClassrooms(tx:SisReadTransaction,keys:StaffKeys,uid:string,input:{organisationId:string;yearId:string}):Promise<SchoolSection[]>{
+ const {organisationId,yearId}=input;
+ const p=await requireSchoolTeacher(tx,keys,uid,organisationId);
+ await readYear(tx,organisationId,yearId,true);
+ const rows=await boundedChildren(tx,yearPath(organisationId,yearId)+'/sections',MAX_SECTIONS);
+ const sections:SchoolSection[]=[];
+ for(const {id,data} of rows){
+  const sectionId=code(id);
+  state(matches(data,{schemaVersion:1,organisationId,yearId,sectionId,status:'active'}));
+  if(await hasCurrentClassroomAssignment(tx,keys,p,{organisationId,yearId,sectionId}))sections.push(await readSection(tx,organisationId,yearId,sectionId));
+ }
+ return sections.sort((a,b)=>a.className.localeCompare(b.className)||a.sectionName.localeCompare(b.sectionName));
+}
+export async function readTeacherRoster(tx:TeacherRosterTransaction,keys:StaffKeys,uid:string,input:ClassroomScope&{afterId:string|null}){
+ const {organisationId,yearId,sectionId}=input;
+ await requireClassroomTeacher(tx,keys,uid,{organisationId,yearId,sectionId});
+ const year=await readYear(tx,organisationId,yearId,true);
+ const section=await readSection(tx,organisationId,yearId,sectionId);
+ const cursor=input.afterId===null?null:requireId(input.afterId);
+ const rows=await tx.listSectionRegistrations(yearPath(organisationId,yearId)+'/yearRegistrations',sectionId,cursor,101);
+ state(rows.length<=101);
+ const students:Array<{learnerPersonId:string;displayName:string;admissionNumber?:string}>=[];
+ let scanned=0;
+ for(const {id,data} of rows.slice(0,100)){
+  const learnerPersonId=requireId(id);
+  state(matches(data,{schemaVersion:1,organisationId,yearId,sectionId,learnerPersonId})&&(data.status==='registered'||data.status==='withdrawn'));
+  const admissionDate=date(data.admissionDate);
+  state(admissionDate>=year.startDate&&admissionDate<=year.endDate);
+  scanned++;
+  if(data.status==='withdrawn')continue;
+  const person=await tx.get('people/'+learnerPersonId);
+  state(matches(person,{schemaVersion:1,personId:learnerPersonId,kind:'learner'}));
+  state(person.status==='active'||person.status==='suspended'||person.status==='archived');
+  if(person.status!=='active')continue;
+  const admissionNumber=data.admissionNumber===undefined?undefined:admissionNumberCode(data.admissionNumber);
+  students.push({learnerPersonId,displayName:name(person.displayName),...(admissionNumber===undefined?{}:{admissionNumber})});
+  if(students.length===25)break;
+ }
+ return {organisationId,yearId,sectionId,year,section,students,nextCursor:scanned>0&&rows.length>scanned?rows[scanned-1].id:null};
 }

@@ -1,9 +1,9 @@
 import type * as admin from 'firebase-admin';
 import { FieldValue, FieldPath } from 'firebase-admin/firestore';
 import { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId, buildGuardianRelationshipId } from '../identity/idStrategy';
-import { createOwnedCentre, getOwnedCentre, setCentreHead, listOwnedCentres, requireAdmin, setSchoolTeacher, setClassroomTeacher, listSchoolTeachers, type StaffKeys, type CentreDirectoryMode, type CentreDirectoryTransaction } from './centreFoundation';
+import { createOwnedCentre, getOwnedCentre, setCentreHead, listOwnedCentres, requireAdmin, setSchoolTeacher, setClassroomTeacher, listSchoolTeachers, listTeacherCentres, type StaffKeys, type CentreDirectoryMode, type CentreDirectoryTransaction } from './centreFoundation';
 
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, type AcademicEditTransaction, type SchoolProfileTransaction, type SisIntakeTransaction, type SisFamilyTransaction, type SisFamilyAuthority, type SisReadTransaction } from './sisFoundation';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, type TeacherRosterTransaction, type AcademicEditTransaction, type SchoolProfileTransaction, type SisIntakeTransaction, type SisFamilyTransaction, type SisFamilyAuthority, type SisReadTransaction } from './sisFoundation';
 
 const keys: StaffKeys = {
   auth: uid => buildAuthIdentityId('firebase', uid),
@@ -12,7 +12,7 @@ const keys: StaffKeys = {
   teacherRole:(personId,organisationId)=>buildRoleAssignmentId({personId,role:'teacher',scopeType:'organisation',scopeId:organisationId}),
   teacherMembership:(personId,organisationId)=>buildOrganisationMembershipId({personId,organisationId,role:'teacher'}),
 };
-function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirectoryTransaction & SisReadTransaction & SisFamilyTransaction & SisIntakeTransaction & SchoolProfileTransaction & AcademicEditTransaction) => Promise<T>): Promise<T> {
+function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirectoryTransaction & SisReadTransaction & SisFamilyTransaction & SisIntakeTransaction & SchoolProfileTransaction & AcademicEditTransaction & TeacherRosterTransaction) => Promise<T>): Promise<T> {
   return db.runTransaction(async native => command({
     get: async path => {
       const snap = await native.get(db.doc(path));
@@ -29,6 +29,12 @@ function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirec
     listGuardianLinks: async (personId, limit) => {
       const snap = await native.get(db.collection('guardianRelationships').where('guardianPersonId','==',personId).limit(limit));
       return snap.docs.map(doc => ({id:doc.id,data:doc.data()}));
+    },
+    listSectionRegistrations:async(path,sectionId,afterId,limit)=>{
+      const ordered=db.collection(path).where('sectionId','==',sectionId).orderBy(FieldPath.documentId());
+      const query=afterId===null?ordered:ordered.startAfter(afterId);
+      const snap=await native.get(query.limit(limit));
+      return snap.docs.map(doc=>({id:doc.id,data:doc.data()}));
     },
     listOrderedChildren: async (path, afterId, limit) => {
       const ordered=db.collection(path).orderBy(FieldPath.documentId());
@@ -56,6 +62,14 @@ function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirec
     update: (path, data) => { native.update(db.doc(path), data); },
     timestamp: () => FieldValue.serverTimestamp(),
   }));
+}
+export function ownedSchoolTeacherService(db:admin.firestore.Firestore){
+ return {
+  centres:(uid:string)=>transaction(db,tx=>listTeacherCentres(tx,keys,uid)),
+  years:(uid:string,o:string)=>transaction(db,tx=>listTeacherYears(tx,keys,uid,o)),
+  classrooms:(uid:string,input:Parameters<typeof listTeacherClassrooms>[3])=>transaction(db,tx=>listTeacherClassrooms(tx,keys,uid,input)),
+  roster:(uid:string,input:Parameters<typeof readTeacherRoster>[3])=>transaction(db,tx=>readTeacherRoster(tx,keys,uid,input)),
+ };
 }
 export function ownedSchoolStaffService(db:admin.firestore.Firestore){
  return {

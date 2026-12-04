@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createOwnedCentre, setCentreHead, getOwnedCentre } from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
+import { createOwnedCentre, setCentreHead, getOwnedCentre, setSchoolTeacher, setClassroomTeacher, listTeacherCentres } from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
 
 import { parseSisReadRequest } from '../../functions/src/schoolOS/ownedSchool/sisReadRequest.ts';
 import { parseSisFamilyRequest } from '../../functions/src/schoolOS/ownedSchool/sisFamilyRequest.ts';
 
-const keys = {auth: uid=>`auth_${uid}`, role:(p,r,o)=>`role_${p}_${r}_${o??'global'}`,membership:(p,o)=>`member_${p}_${o}`};
+const keys = {auth: uid=>`auth_${uid}`, role:(p,r,o)=>`role_${p}_${r}_${o??'global'}`,membership:(p,o)=>`member_${p}_${o}`,teacherRole:(p,o)=>`teacher_${p}_${o}`,teacherMembership:(p,o)=>`teacher_member_${p}_${o}`};
 const authority={keys,authorize:getOwnedCentre,guardianKey:(g,l,t)=>`guardian_${g}_${l}_${t}`,parentRoleKey:p=>keys.role(p,'parent')};
 const org='owned-school-c1', other='owned-school-c2', yearId='2026-27', sectionId='NUR-A';
 const base=`ownedSchoolCentres/${org}/academicYears/${yearId}`;
@@ -31,13 +31,13 @@ async function fixture() {
   const run=async fn=>{
     const draft=new Map(structuredClone([...data])); let written=false;
     const rows=(path,field,value,limit)=>{assert(!written,'read after write');return [...draft].filter(([key,data])=>key.startsWith(path+'/')&&!key.slice(path.length+1).includes('/')&&data[field]===value).slice(0,limit).map(([key,data])=>({id:key.slice(path.length+1),data}));};
-    const tx={listYearApprovals:async(o,y,limit)=>rows('ownedSchoolCentres/'+o+'/admissionApprovals','yearId',y,limit),listLearnerGuardianLinks:async(p,limit)=>rows('guardianRelationships','learnerPersonId',p,limit),listOrderedChildren:async(path,afterId,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).map(([key,data])=>({id:key.slice(prefix.length),data})).filter(row=>afterId===null||row.id>afterId).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).slice(0,limit);},findUsersByEmail:async(email,limit)=>rows('users','email',email,limit),listGuardianLinks:async(p,limit)=>rows('guardianRelationships','guardianPersonId',p,limit),listChildren:async(path,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).slice(0,limit).map(([key,data])=>({id:key.slice(prefix.length),data}));},get:async path=>{assert(!written,'read after write');return draft.get(path)??null;},create:(path,v)=>{written=true;assert(!draft.has(path));draft.set(path,v);},update:(path,v)=>{written=true;assert(draft.has(path));draft.set(path,{...draft.get(path),...v});},timestamp:()=> 'server-time'};
+    const tx={listPersonMemberships:async(p,limit)=>rows('organisationMemberships','personId',p,limit),listSectionRegistrations:async(path,s,afterId,limit)=>rows(path,'sectionId',s,Number.MAX_SAFE_INTEGER).filter(row=>afterId===null||row.id>afterId).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).slice(0,limit),listYearApprovals:async(o,y,limit)=>rows('ownedSchoolCentres/'+o+'/admissionApprovals','yearId',y,limit),listLearnerGuardianLinks:async(p,limit)=>rows('guardianRelationships','learnerPersonId',p,limit),listOrderedChildren:async(path,afterId,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).map(([key,data])=>({id:key.slice(prefix.length),data})).filter(row=>afterId===null||row.id>afterId).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).slice(0,limit);},findUsersByEmail:async(email,limit)=>rows('users','email',email,limit),listGuardianLinks:async(p,limit)=>rows('guardianRelationships','guardianPersonId',p,limit),listChildren:async(path,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).slice(0,limit).map(([key,data])=>({id:key.slice(prefix.length),data}));},get:async path=>{assert(!written,'read after write');return draft.get(path)??null;},create:(path,v)=>{written=true;assert(!draft.has(path));draft.set(path,v);},update:(path,v)=>{written=true;assert(draft.has(path));draft.set(path,{...draft.get(path),...v});},timestamp:()=> 'server-time'};
     const result=await fn(tx);data.clear();for(const [k,v] of draft)data.set(k,v);return result;
   };
   for(const centreCode of ['C1','C2'])await run(tx=>createOwnedCentre(tx,keys,'admin',{centreCode,name:'Synthetic School'}));
   await run(tx=>setCentreHead(tx,keys,'admin',{organisationId:org,targetUid:'head',active:true}));
   const op=(fn,uid,input)=>run(tx=>fn(tx,authority,uid,input,'2026-12-04'));
-  return {data,guardianPath,op,createYear:(uid='head',input=year)=>op(createSchoolYear,uid,input),createSection:(uid='head',input=section)=>op(createSchoolSection,uid,input),register:(uid='admin',input=admission)=>op(registerExistingLearner,uid,input),get:(uid='head',input=lookup)=>op(getRegisteredLearner,uid,input),close:(uid='head')=>op(closeSchoolYear,uid,{organisationId:org,yearId})};
+  return {data,guardianPath,op,staff:(fn,uid,input)=>run(tx=>fn(tx,keys,uid,input)),createYear:(uid='head',input=year)=>op(createSchoolYear,uid,input),createSection:(uid='head',input=section)=>op(createSchoolSection,uid,input),register:(uid='admin',input=admission)=>op(registerExistingLearner,uid,input),get:(uid='head',input=lookup)=>op(getRegisteredLearner,uid,input),close:(uid='head')=>op(closeSchoolYear,uid,{organisationId:org,yearId})};
 }
 async function ready(){const f=await fixture();await f.createYear();await f.createSection();return f;}
 test('assigned head creates a custom academic year and section; records carry canonical scope and actor audit',async()=>{const f=await ready();assert.equal(f.data.get(base).createdBy,'headP');assert.equal(f.data.get(`${base}/sections/${sectionId}`).className,'Nursery');assert.equal(f.data.get(`${base}/sections/${sectionId}`).organisationId,org);});
@@ -500,4 +500,65 @@ test('cancelled migration source references are never silently revived',async()=
  await f.op(cancelSchoolIntake,'head',{organisationId:org,yearId,intakeId});
  const retry=await f.op(importSchoolIntakes,'admin',{...importInput,preview:false});
  assert.equal(retry.existingCount,1);assert.equal((await f.op(listSchoolIntakes,'head',{organisationId:org,yearId,afterId:null})).rows[0].status,'cancelled');
+});
+
+const classroomScope={organisationId:org,yearId,sectionId};
+const teacherGrant={organisationId:org,targetUid:'outsider',active:true};
+const teacherAssign={...classroomScope,teacherPersonId:'outsiderP',active:true};
+async function teacherReady(){
+ const f=await admitted();
+ await f.staff(setSchoolTeacher,'admin',teacherGrant);
+ await f.staff(setClassroomTeacher,'head',teacherAssign);
+ return f;
+}
+test('teacher workspace discovers only approved owned centres and open years, with no global role requirement',async()=>{
+ const f=await ready();
+ assert.deepEqual(await f.staff(listTeacherCentres,'outsider'),[]);
+ await f.staff(setSchoolTeacher,'admin',teacherGrant);
+ assert.deepEqual((await f.staff(listTeacherCentres,'outsider')).map(c=>c.organisationId),[org]);
+ assert.deepEqual((await f.staff(listTeacherYears,'outsider',org)).map(y=>y.yearId),[yearId]);
+ await assert.rejects(f.staff(listTeacherYears,'outsider',other),denied);
+ await f.close();
+ assert.deepEqual(await f.staff(listTeacherYears,'outsider',org),[]);
+});
+test('teacher sees only assigned classrooms with configured Pre-K, K1 and K2 labels',async()=>{
+ const f=await teacherReady();
+ await f.createSection('head',{...section,sectionId:'K1-A',className:'K1'});
+ await f.createSection('head',{...section,sectionId:'K2-A',className:'K2'});
+ const old=f.data.get(base+'/sections/'+sectionId);
+ f.data.set(base+'/sections/'+sectionId,{...old,className:'Pre-K'});
+ await f.staff(setClassroomTeacher,'head',{...teacherAssign,sectionId:'K1-A'});
+ const classes=await f.staff(listTeacherClassrooms,'outsider',{organisationId:org,yearId});
+ assert.deepEqual(classes.map(s=>s.className).sort(),['K1','Pre-K']);
+ await assert.rejects(f.staff(readTeacherRoster,'outsider',{...classroomScope,sectionId:'K2-A',afterId:null}),denied);
+});
+test('teacher roster returns only minimal active student identity for an assigned section',async()=>{
+ const f=await teacherReady();
+ const result=await f.staff(readTeacherRoster,'outsider',{...classroomScope,afterId:null});
+ assert.deepEqual(result.students,[{learnerPersonId:'child',displayName:'Synthetic Learner',admissionNumber:'TS-C1-0001'}]);
+ assert.equal(result.nextCursor,null);
+ await assert.rejects(f.staff(readTeacherRoster,'head',{...classroomScope,afterId:null}),denied);
+ const registration=f.data.get(registrationDoc);
+ f.data.set(registrationDoc,{...registration,status:'withdrawn'});
+ assert.deepEqual((await f.staff(readTeacherRoster,'outsider',{...classroomScope,afterId:null})).students,[]);
+ f.data.set(registrationDoc,registration);
+ f.data.set('people/child',{...f.data.get('people/child'),status:'suspended'});
+ assert.deepEqual((await f.staff(readTeacherRoster,'outsider',{...classroomScope,afterId:null})).students,[]);
+});
+test('teacher roster pagination has no duplicate or cross-class students and revocation denies later pages',async()=>{
+ const f=await teacherReady();populateRoster(f,40);
+ await f.createSection('head',{...section,sectionId:'K2-A',className:'K2'});
+ f.data.set(registrationDoc,{...f.data.get(registrationDoc),sectionId:'K2-A'});
+ const first=await f.staff(readTeacherRoster,'outsider',{...classroomScope,afterId:null});
+ assert.equal(first.students.length,25);assert(first.nextCursor);
+ const next=await f.staff(readTeacherRoster,'outsider',{...classroomScope,afterId:first.nextCursor});
+ assert.equal(next.students.length,15);assert.equal(next.nextCursor,null);
+ const all=[...first.students,...next.students];
+ assert.equal(new Set(all.map(s=>s.learnerPersonId)).size,40);assert(!all.some(s=>s.learnerPersonId==='child'));
+ await f.staff(setSchoolTeacher,'admin',{...teacherGrant,active:false});
+ assert.deepEqual(await f.staff(listTeacherCentres,'outsider'),[]);
+ await assert.rejects(f.staff(readTeacherRoster,'outsider',{...classroomScope,afterId:first.nextCursor}),denied);
+ await f.staff(setSchoolTeacher,'admin',teacherGrant);
+ assert.deepEqual(await f.staff(listTeacherClassrooms,'outsider',{organisationId:org,yearId}),[]);
+ await assert.rejects(f.staff(readTeacherRoster,'outsider',{...classroomScope,afterId:null}),denied);
 });

@@ -147,6 +147,7 @@ export { ownedSchoolManageAdmission } from './schoolOS/ownedSchool/sisAdmissionC
 export { ownedSchoolManageIntake } from './schoolOS/ownedSchool/sisIntakeCallable';
 export { ownedSchoolManageProfile } from './schoolOS/ownedSchool/sisProfileCallable';
 export { ownedSchoolManageStaff } from './schoolOS/ownedSchool/staffCallable';
+export { ownedSchoolTeacherWorkspace } from './schoolOS/ownedSchool/teacherCallable';
 export { ownedSchoolReviewFamily } from './schoolOS/ownedSchool/sisFamilyCallable';
 
 // Admin / school management

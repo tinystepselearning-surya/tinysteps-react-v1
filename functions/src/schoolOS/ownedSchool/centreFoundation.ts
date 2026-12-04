@@ -307,3 +307,37 @@ export async function requireClassroomTeacher(tx:CentreTransaction,keys:StaffKey
  if(!staffValid(assignment,{schemaVersion:1,organisationId:scope.organisationId,yearId:scope.yearId,sectionId:scope.sectionId,teacherPersonId:p,status:'active',generation:staff.generation}))throw new CentreError('permission-denied');
  return p;
 }
+
+/** Teacher discovery uses current canonical membership, not the legacy global role. */
+export async function listTeacherCentres(tx:CentreDirectoryTransaction,keys:StaffKeys,uid:string):Promise<OwnedCentreSummary[]>{
+ const p=await activePerson(tx,keys,uid);
+ const memberships=await tx.listPersonMemberships(p,51);
+ state(memberships.length<=50);
+ const results:OwnedCentreSummary[]=[];
+ for(const {id,data} of memberships){
+  if(data.personId!==p||data.role!=='teacher'||data.status!=='active')continue;
+  const o=staffId(data.organisationId),paths=rolePaths(keys,o,p);
+  if(id!==paths.memberFields.organisationMembershipId||!staffValid(data,{...paths.memberFields,status:'active'}))continue;
+  if(!await tx.get(root(o)))continue;
+  try{
+   const centre=await readCentre(tx,o);
+   await activeStaff(tx,keys,o,p);
+   results.push(centre);
+  }catch(error){if(!(error instanceof CentreError)||error.code!=='permission-denied')throw error;}
+ }
+ return results.sort((a,b)=>a.name.localeCompare(b.name)||a.organisationId.localeCompare(b.organisationId));
+}
+export async function requireSchoolTeacher(tx:CentreTransaction,keys:StaffKeys,uid:string,organisationId:string){
+ const p=await activePerson(tx,keys,uid);
+ await readCentre(tx,organisationId);
+ await activeStaff(tx,keys,organisationId,p);
+ return p;
+}
+export async function hasCurrentClassroomAssignment(tx:CentreTransaction,keys:StaffKeys,p:string,scope:ClassroomScope):Promise<boolean>{
+ const staff=await activeStaff(tx,keys,scope.organisationId,p);
+ const row=await tx.get(classroomAssignmentPath(scope,p));
+ if(!row)return false;
+ state(staffValid(row,{schemaVersion:1,organisationId:scope.organisationId,yearId:scope.yearId,sectionId:scope.sectionId,teacherPersonId:p}));
+ state((row.status==='active'||row.status==='inactive')&&typeof row.generation==='number'&&Number.isSafeInteger(row.generation)&&row.generation>=1&&row.generation<=staff.generation);
+ return row.status==='active'&&row.generation===staff.generation;
+}

@@ -47,7 +47,7 @@ export default function OwnedSchoolAcademicSetup(props: Props) {
         <h4 className="font-medium">{props.existing?'Edit':'New'} {kindLabel}</h4>
         <fieldset disabled={pending} className="space-y-3">
           <label className="block space-y-1 text-sm">Unique code
-            <input name="code" required maxLength={32} pattern={'[A-Za-z0-9][A-Za-z0-9\\-]{0,31}'} defaultValue={props.kind==='year'?props.existing?.yearId:props.existing?.sectionId} readOnly={Boolean(props.existing)} placeholder={props.kind === 'year' ? '2026-27' : 'NUR-A'} className={inputClass}/>
+            <input name="code" required maxLength={32} pattern={'[A-Za-z0-9][A-Za-z0-9\\-]{0,31}'} defaultValue={props.kind==='year'?props.existing?.yearId:props.existing?.sectionId} readOnly={Boolean(props.existing)} placeholder={props.kind === 'year' ? '2026-27' : 'PRE-K-A'} className={inputClass}/>
           </label>
           {props.kind === 'year' ? <>
             <label className="block space-y-1 text-sm">Year label<input name="label" defaultValue={props.existing?.label} required maxLength={120} className={inputClass} placeholder="2026–27"/></label>
@@ -56,7 +56,7 @@ export default function OwnedSchoolAcademicSetup(props: Props) {
               <label className="block space-y-1 text-sm">End date<input type="date" name="endDate" defaultValue={props.existing?.endDate} required className={inputClass}/></label>
             </div>
           </> : <>
-            <label className="block space-y-1 text-sm">Class name<input name="className" defaultValue={props.existing?.className} required maxLength={120} className={inputClass} placeholder="Nursery"/></label>
+            <label className="block space-y-1 text-sm">Class name<input name="className" defaultValue={props.existing?.className} required maxLength={120} className={inputClass} placeholder="Pre-K, K1 or K2"/></label>
             <label className="block space-y-1 text-sm">Section name<input name="sectionName" defaultValue={props.existing?.sectionName} required maxLength={120} className={inputClass} placeholder="A"/></label>
           </>}
           {props.existing&&<><p className="text-xs text-slate-500">{props.kind==='year'?'Dates can be extended after admission activity. Shortening the range is only allowed before any admissions or registrations.':'Correct the section labels, not the student placement. All students in this section will display the corrected labels.'} The original code remains unchanged.</p><label className="flex items-start gap-2 text-sm"><input type="checkbox" name="confirm" required className="mt-1"/><span>I confirm this academic configuration correction.</span></label></>}

@@ -1,11 +1,12 @@
 import React from 'react';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import useAuthStore from '../../store/useAuthStore';
 import OwnedSchoolPortalPage from '../../pages/school/OwnedSchoolPortalPage';
 
 vi.mock('../../pages/school/OwnedSchoolDirectory',()=>({default:({mode}:{mode:string})=><div>Server-authorized directory: {mode}</div>}));
+vi.mock('../../pages/school/OwnedSchoolTeacherWorkspace',()=>({default:({uid}:{uid:string})=><div>Teacher workspace for {uid}</div>}));
 vi.mock('../../components/common/TinyStepsBrand',()=>({default:()=> <div>Brand</div>}));
 vi.mock('../../lib/auth',()=>({performAppLogout:vi.fn()}));
 
@@ -27,4 +28,13 @@ describe('Owned school account context',()=>{
     expect(screen.queryByText('School partnerships')).not.toBeInTheDocument();
     expect(useAuthStore.getState().user?.role).toBe('teacher');
   });
+});
+
+it('allows teacher workspace selection without changing global account role',()=>{
+ useAuthStore.setState({user:{uid:'scoped-school-teacher',email:'teacher@example.test',displayName:'Teacher',role:'parent'},authStatus:'authenticated',isLoading:false});
+ mount();
+ fireEvent.click(screen.getByRole('button',{name:'Teacher workspace'}));
+ expect(screen.getByText('Teacher workspace for scoped-school-teacher')).toBeInTheDocument();
+ expect(screen.queryByText('Server-authorized directory: head')).not.toBeInTheDocument();
+ expect(useAuthStore.getState().user?.role).toBe('parent');
 });
