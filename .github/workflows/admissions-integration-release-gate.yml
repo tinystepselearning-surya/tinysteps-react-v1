@@ -73,6 +73,16 @@ jobs:
               docs/architecture/OWNED_SCHOOL_SMS_05A_FEE_ASSESSMENTS.md|\
               docs/architecture/OWNED_SCHOOL_SMS_05B_FEE_LEDGER.md|\
               docs/architecture/OWNED_SCHOOL_SMS_05C1_RECEIPTS_REVERSALS.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_05C2_FEE_BALANCE_REPORT.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_05C3_FEE_SUMMARY.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_05D1_ALLOCATED_PAYMENT_FOUNDATION.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_05D2_ALLOCATED_PAYMENT_UI.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_05E1_OPENING_BALANCE.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_05E2_MANUAL_OPENING_BALANCE.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_05F1_REFUND_FOUNDATION.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_05F2_REFUND_UI_REPORTING.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_06A_PARENT_ACCESS.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_06B_PARENT_WORKSPACE.md|\
               docs/architecture/OWNED_SCHOOL_SMS_PUBLIC_ENQUIRY_01.md|\
               docs/architecture/OWNED_SCHOOL_SMS_PUBLIC_ENQUIRY_02_READINESS.md|\
               src/pages/public/schools/SchoolWebsitePreviewPage.tsx|\
