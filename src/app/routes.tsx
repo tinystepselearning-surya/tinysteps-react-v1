@@ -618,8 +618,17 @@ const Layout: FC = () => {
   );
 };
 
+// Owned-school public marketing preview; no production routes until approved.
+const SchoolWebsitePreviewPage = import.meta.env.DEV
+  ? lazy(() => import('../pages/public/schools/SchoolWebsitePreviewPage'))
+  : () => null;
+
 const router = createBrowserRouter(
   [
+    ...(import.meta.env.DEV ? [
+      { path: 'schools', element: <Suspense fallback={null}><SchoolWebsitePreviewPage /></Suspense> },
+      { path: 'schools/:campusSlug', element: <Suspense fallback={null}><SchoolWebsitePreviewPage /></Suspense> },
+    ] : []),
     // Public chrome-less seasonal route (renders without main Layout/header)
     { path: 'seasonal/christmas-tree', element: <ChristmasTreeDecoratePublic /> },
     { path: 'dev/comet-courier', element: <CometCourierGame /> },

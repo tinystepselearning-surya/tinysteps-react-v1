@@ -1,0 +1,51 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { getPublicSchoolCampus, getPublishedSchoolPaths } from '../../src/lib/publicSchoolCampuses.js';
+import { getSchoolPreview, getSchoolPreviewDirectory, toSchoolPreview } from '../../src/lib/publicSchoolPreviewModel.js';
+const campus = getPublicSchoolCampus('dundigal');
+const source = path => readFileSync(new URL('../../' + path, import.meta.url),'utf8');
+test('directory and campus share one identity', () => {
+  assert.deepEqual(getSchoolPreviewDirectory().map(x => x.path), ['/schools/dundigal']);
+  assert.equal(getSchoolPreview('dundigal').brandName, 'Little Champs');
+  assert.equal(getSchoolPreview('unknown'), null);
+  assert.equal(toSchoolPreview({...campus,publication:'planned'}),null);
+  assert.equal(toSchoolPreview({...campus,pages:[]}),null);
+});
+test('projection excludes planned stages and unapproved contact fields', () => {
+  const view = getSchoolPreview('dundigal');
+  assert.deepEqual(view.offerings.map(item => item.key),['pre-primary','daycare']);
+  assert.equal(view.address,null);
+  assert.equal(view.admissionsPhone,null);
+  assert.equal('listedPhone' in view,false);
+  assert.equal('verifiedEntranceCoordinates' in view,false);
+  assert.deepEqual(getPublishedSchoolPaths(),[]);
+});
+test('maps URLs are validated independently', () => {
+  const view = getSchoolPreview('dundigal');
+  assert.equal(view.mapsShareUrl,campus.location.mapsShareUrl);
+  assert.equal(new URL(view.mapsEmbedUrl).origin,'https://www.google.com');
+  const invalid = toSchoolPreview({...campus,location:{...campus.location,mapsShareUrl:'javascript:alert(1)',mapsEmbedUrl:'https://www.google.com.example.org/maps/embed?pb=foo'}});
+  assert.equal(invalid.mapsShareUrl,null);
+  assert.equal(invalid.mapsEmbedUrl,null);
+});
+test('router preview is development only and does not replace school routes', () => {
+  const routes = source('src/app/routes.tsx');
+  const gate = routes.match(/\.\.\.\(import\.meta\.env\.DEV \? \[\s*\{ path: 'schools',[\s\S]*?\] : \[\]\),/);
+  assert.ok(gate);
+  assert.match(gate[0], /path: 'schools\/:campusSlug'/);
+  assert.doesNotMatch(gate[0], /path: 'school'/);
+  assert.match(routes,/path: 'for-schools'/);
+});
+test('homepage uses noindex, deferred map and no unapproved admissions transport', () => {
+  const page = source('src/pages/public/schools/SchoolWebsitePreviewPage.tsx');
+  assert.equal((page.match(/robots="noindex, nofollow"/g)||[]).length,3);
+  assert.match(page,/showMap && campus\.mapsEmbedUrl/);
+  assert.match(page,/loading="lazy"/);
+  assert.match(page,/title=\{'Google Maps location/);
+  assert.doesNotMatch(page,/listedPhone|listedAddress|<form\b|fetch\(|firebase/);
+  for(const id of ['approach','programmes','admissions','visit','faq']) assert.ok(page.includes('id="' + id + '"'));
+});
+test('school drafts are not added to sitemap manifest or public analytics policy', () => {
+  for (const path of ['src/lib/publicRouteManifest.js','src/lib/publicAnalyticsPathPolicy.js']) assert.doesNotMatch(source(path), /['"]\/schools(?:\/|['"])/);
+});
