@@ -11,7 +11,7 @@ if (!/^(127\.0\.0\.1|localhost):[0-9]+$/.test(host)) {
 }
 const require = createRequire(new URL('../../functions/package.json', import.meta.url));
 const admin = require('firebase-admin');
-const { ownedCentreService, ownedSchoolSisService, ownedSchoolEnquiryService, ownedSchoolFeeService, ownedSchoolParentService } = require('./lib/schoolOS/ownedSchool/centreFirestore.js');
+const { ownedCentreService, ownedSchoolSisService, ownedSchoolEnquiryService, ownedSchoolFeeService, ownedSchoolParentService, ownedSchoolAttendanceService } = require('./lib/schoolOS/ownedSchool/centreFirestore.js');
 const { refreshAuthAccessReadModelStrict } = require('./lib/schoolOS/identity/authAccessReadModelMaintenance.js');
 const { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId, buildGuardianRelationshipId } = require('./lib/schoolOS/identity/idStrategy.js');
 
@@ -144,7 +144,15 @@ test('real Firestore concurrent admissions allocate distinct sequential numbers 
   assert.equal((await parents.list(parentUid)).children.length,1);
   assert.equal((await parents.child(parentUid,studentScope)).child.learnerPersonId,learners[0]);
   await assert.rejects(parents.child(parentUid,{...studentScope,learnerPersonId:learners[1]}),{code:'permission-denied'});
+  const schoolDay=(await parents.child(parentUid,studentScope)).asOf,month=schoolDay.slice(0,7);
+  const attendance=ownedSchoolAttendanceService(db);
+  await attendance.save(adminUid,{...feeScope,sectionId,mode:'management',day:schoolDay,changes:[{learnerPersonId:learners[0],status:'present',expectedRevision:0},{learnerPersonId:learners[1],status:'absent',expectedRevision:0}],correctionReason:null});
+  const parentAttendance=await parents.attendance(parentUid,{...studentScope,month});
+  assert.equal(parentAttendance.present,1);assert.equal(parentAttendance.absent,0);
+  assert.deepEqual(parentAttendance.days.find(d=>d.day===schoolDay),{day:schoolDay,status:'present'});
+  await assert.rejects(parents.attendance(parentUid,{...studentScope,learnerPersonId:learners[1],month}),{code:'permission-denied'});
   await parents.set(adminUid,{...grant,active:false});
+  await assert.rejects(parents.attendance(parentUid,{...studentScope,month}),{code:'permission-denied'});
   assert.deepEqual(await parents.list(parentUid),{children:[]});
   const next='2027-28';
   await sis.createYear(adminUid,{...year,yearId:next,label:next,startDate:'2027-06-01',endDate:'2028-03-31'});

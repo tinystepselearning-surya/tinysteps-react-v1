@@ -993,19 +993,24 @@ export async function readSchoolAttendanceDay(tx:SisReadTransaction,keys:Teacher
  }));
  return {organisationId,yearId,day,sectionId:selected,present,absent,sections,marks,nextCursor:filtered.length>25?marks[24].learnerPersonId:null,yearOpen:year.status==='open'};
 }
-export async function readStudentAttendanceMonth(tx:CentreTransaction,keys:TeacherAuthority,uid:string,input:AttendanceStudentScope&{month:string},today:string){
- const {year}=await reportContext(tx,keys,uid,input);
+async function monthlyAttendanceMarks(tx:SisReadTransaction,input:AttendanceStudentScope&{month:string},year:SchoolYear,admissionDate:string,today:string){
  const {organisationId,yearId,learnerPersonId,month}=input;
  if(typeof month!=='string'||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month))throw new SisError('invalid-argument');
- const student=await reportStudent(tx,{organisationId,yearId,learnerPersonId});
  const last=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0)).getUTCDate();
- const days=Array.from({length:last},(_,i)=>month+'-'+String(i+1).padStart(2,'0')).filter(d=>d>=year.startDate&&d<=year.endDate&&d>=student.admissionDate&&d<=date(today));
+ const days=Array.from({length:last},(_,i)=>month+'-'+String(i+1).padStart(2,'0')).filter(d=>d>=year.startDate&&d<=year.endDate&&d>=admissionDate&&d<=date(today));
  const marks=await Promise.all(days.map(async(day)=>{
   const mark=existingMark(await tx.get(attendancePath(organisationId,day,learnerPersonId)),organisationId,day,learnerPersonId);
   return {day,status:mark?.yearId===yearId?mark.status:null,sectionId:mark?.yearId===yearId?mark.sectionId:null};
  }));
  const present=marks.filter(m=>m.status==='present').length,absent=marks.filter(m=>m.status==='absent').length;
- return {organisationId,yearId,month,student,present,absent,recordedDays:present+absent,days:marks};
+ return {present,absent,recordedDays:present+absent,days:marks};
+}
+export async function readStudentAttendanceMonth(tx:SisReadTransaction,keys:TeacherAuthority,uid:string,input:AttendanceStudentScope&{month:string},today:string){
+ const {year}=await reportContext(tx,keys,uid,input);
+ const {organisationId,yearId,learnerPersonId,month}=input;
+ if(typeof month!=='string'||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month))throw new SisError('invalid-argument');
+ const student=await reportStudent(tx,{organisationId,yearId,learnerPersonId});
+ return {organisationId,yearId,month,student,...await monthlyAttendanceMarks(tx,input,year,student.admissionDate,today)};
 }
 export async function readAttendanceHistory(tx:SisReadTransaction,keys:TeacherAuthority,uid:string,input:AttendanceStudentScope&{day:string},today:string){
  const {year}=await reportContext(tx,keys,uid,input),day=reportDay(input.day,year,today);
@@ -1660,4 +1665,14 @@ export async function listSchoolParentApprovals(tx:SchoolProfileTransaction,auth
   if(eligible||approved)approvals.push({guardianPersonId,relationshipType,displayName:person&&typeof person.displayName==='string'?name(person.displayName):'Guardian requires review',eligible,approved,requiresReview:approved&&(!eligible||grant?.relationshipVersion!==version)});
  }
  return {approvals};
+}
+
+/** SMS-06C — family-safe monthly attendance, independently authorized per read. */
+export async function readSchoolParentAttendance(tx:SisReadTransaction,authority:SchoolParentAuthority,uid:string,input:SchoolProfileScope&{month:string},today:string){
+ const {child,asOf}=await readSchoolParentChild(tx,authority,uid,input,today);
+ const year=await readYear(tx,input.organisationId,input.yearId);
+ const month=input.month;
+ if(typeof month!=='string'||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)||month<child.admissionDate.slice(0,7)||month>asOf.slice(0,7))throw new SisError('invalid-argument');
+ const r=await monthlyAttendanceMarks(tx,input,year,child.admissionDate,asOf);
+ return {organisationId:child.organisationId,yearId:child.yearId,learnerPersonId:child.learnerPersonId,month,asOf,present:r.present,absent:r.absent,recordedDays:r.recordedDays,days:r.days.map(d=>({day:d.day,status:d.status}))};
 }

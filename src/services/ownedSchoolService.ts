@@ -460,3 +460,12 @@ export async function setOwnedSchoolParentAccess(scope:OwnedSchoolProfileScope,c
  const r=await callFunction<{changed:boolean}>('ownedSchoolParentWorkspace',{action:'set',...scope,guardianPersonId:choice.guardianPersonId,relationshipType:choice.relationshipType,active,reviewConfirmed:true});
  if(!r||typeof r.changed!=='boolean')throw new Error('Invalid school access response');
 }
+
+export interface SchoolParentAttendance extends OwnedSchoolProfileScope {
+ month:string;asOf:string;present:number;absent:number;recordedDays:number;days:Array<{day:string;status:SchoolAttendanceStatus|null}>;
+}
+export async function readOwnedSchoolParentAttendance(scope:OwnedSchoolProfileScope,month:string):Promise<SchoolParentAttendance>{
+ const r=await callFunction<SchoolParentAttendance>('ownedSchoolParentWorkspace',{action:'attendance',...scope,month});
+ if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.learnerPersonId!==scope.learnerPersonId||r.month!==month||typeof r.asOf!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(r.asOf)||!Array.isArray(r.days)||r.days.length>31||!r.days.every((d,i)=>!!d&&typeof d.day==='string'&&d.day.startsWith(month+'-')&&/^20\d{2}-\d{2}-(0[1-9]|[12]\d|3[01])$/.test(d.day)&&d.day<=r.asOf&&(i===0||r.days[i-1].day<d.day)&&(d.status===null||d.status==='present'||d.status==='absent'))||r.present!==r.days.filter(d=>d.status==='present').length||r.absent!==r.days.filter(d=>d.status==='absent').length||r.recordedDays!==r.present+r.absent)throw new Error('Invalid school parent attendance response');
+ return r;
+}

@@ -18,6 +18,7 @@ export const ownedSchoolParentWorkspace=onCall({region:'asia-south1',memory:'256
   switch(input.action){
    case 'list':return await service.list(uid);
    case 'child':return await service.child(uid,input);
+   case 'attendance':return await service.attendance(uid,input);
    case 'approvals':return await service.approvals(uid,input);
    case 'set':return await service.set(uid,input);
   }

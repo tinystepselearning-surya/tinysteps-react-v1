@@ -83,6 +83,7 @@ jobs:
               docs/architecture/OWNED_SCHOOL_SMS_05F2_REFUND_UI_REPORTING.md|\
               docs/architecture/OWNED_SCHOOL_SMS_06A_PARENT_ACCESS.md|\
               docs/architecture/OWNED_SCHOOL_SMS_06B_PARENT_WORKSPACE.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_06C_PARENT_ATTENDANCE.md|\
               docs/architecture/OWNED_SCHOOL_SMS_PUBLIC_ENQUIRY_01.md|\
               docs/architecture/OWNED_SCHOOL_SMS_PUBLIC_ENQUIRY_02_READINESS.md|\
               src/pages/public/schools/SchoolWebsitePreviewPage.tsx|\
