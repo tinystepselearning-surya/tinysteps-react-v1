@@ -20,7 +20,7 @@ export const ownedSchoolReadSis = onCall({region: 'asia-south1', memory: '256MiB
     const service = ownedSchoolSisService(admin.firestore());
     return input.action === 'years'
       ? {years: await service.listYears(uid, input.organisationId)}
-      : await service.listRoster(uid, {organisationId: input.organisationId, yearId: input.yearId});
+      : await service.listRoster(uid, input);
   } catch (error) {
     if (error instanceof HttpsError) throw error;
     if (error instanceof CentreError || error instanceof SisError) {

@@ -328,10 +328,12 @@ export async function changeSchoolRegistration(tx: CentreTransaction, authority:
 /** SMS-02C1: bounded, school-scoped administrative directory reads. */
 export interface SisReadTransaction extends CentreTransaction {
   listChildren(path: string, limit: number): Promise<Array<{id: string; data: RecordData}>>;
+  listOrderedChildren(path:string,afterId:string|null,limit:number):Promise<Array<{id:string;data:RecordData}>>;
 }
 const MAX_YEARS = 30;
 const MAX_SECTIONS = 60;
-const MAX_STUDENTS = 200;
+const ROSTER_PAGE_SIZE = 25;
+const ROSTER_SEARCH_SCAN = 100;
 async function boundedChildren(tx: SisReadTransaction, path: string, max: number) {
   const rows = await tx.listChildren(path, max + 1);
   state(rows.length <= max);
@@ -354,24 +356,39 @@ export interface SchoolRosterRow extends SchoolRegistration {
   displayName: string; className: string; sectionName: string;
   admissionNumber?: string; revision?: number;
 }
-export async function listSchoolRoster(tx: SisReadTransaction, authority: SisAuthority, uid: string, input: {organisationId: string; yearId: string}): Promise<{year: SchoolYear; sections: SchoolSection[]; students: SchoolRosterRow[]}> {
+export interface SchoolRosterInput {
+  organisationId:string;yearId:string;afterId?:string|null;sectionId?:string|null;
+  status?:'all'|'registered'|'withdrawn';search?:string;
+}
+export async function listSchoolRoster(tx: SisReadTransaction, authority: SisAuthority, uid: string, input: SchoolRosterInput): Promise<{year: SchoolYear; sections: SchoolSection[]; students: SchoolRosterRow[]; nextCursor:string|null; scannedCount:number}> {
   const {organisationId, yearId} = input;
   await actor(tx, authority, uid, organisationId);
   const year = await readYear(tx, organisationId, yearId);
   const path = yearPath(organisationId, yearId);
+  const afterId=input.afterId==null?null:requireId(input.afterId);
+  const selectedSection=input.sectionId==null?null:code(input.sectionId);
+  const status=input.status??'all';
+  if(status!=='all'&&status!=='registered'&&status!=='withdrawn')throw new SisError('invalid-argument');
+  const rawSearch=input.search??'';
+  if(typeof rawSearch!=='string'||rawSearch.length>120||/[\u0000-\u001f\u007f]/.test(rawSearch))throw new SisError('invalid-argument');
+  const search=rawSearch.trim().toLowerCase();
+  const scanLimit=search||selectedSection||status!=='all'?ROSTER_SEARCH_SCAN:ROSTER_PAGE_SIZE;
   const [sectionRows, registrationRows] = await Promise.all([
     boundedChildren(tx, path + '/sections', MAX_SECTIONS),
-    boundedChildren(tx, path + '/yearRegistrations', MAX_STUDENTS),
+    tx.listOrderedChildren(path + '/yearRegistrations',afterId,scanLimit+1),
   ]);
+  state(registrationRows.length<=scanLimit+1);
   const sections: SchoolSection[] = sectionRows.map(({id, data}) => {
     const sectionId = code(id);
     state(matches(data, {schemaVersion: 1, organisationId, yearId, sectionId, status: 'active'}));
     return {organisationId, yearId, sectionId, className: name(data.className), sectionName: name(data.sectionName), status: 'active'};
   });
   const sectionMap = new Map(sections.map(item => [item.sectionId, item]));
-  // Read only canonical people already registered in this exact centre/year.
-  // Never query the global learner directory or copy contact/health/guardian data.
-  const students: SchoolRosterRow[] = await Promise.all(registrationRows.map(async ({id, data}) => {
+  if(selectedSection!==null&&!sectionMap.has(selectedSection))throw new SisError('invalid-argument');
+  // Scan only scoped registration documents. Canonical people are read only for
+  // matching placements; name search uses the current canonical name, not a stale copy.
+  const candidates=registrationRows.slice(0,scanLimit);
+  const rows=await Promise.all(candidates.map(async({id,data}):Promise<SchoolRosterRow|null>=>{
     const learnerPersonId = requireId(id);
     state(matches(data, {schemaVersion: 1, organisationId, yearId, learnerPersonId}));
     state(data.status === 'registered' || data.status === 'withdrawn');
@@ -379,18 +396,30 @@ export async function listSchoolRoster(tx: SisReadTransaction, authority: SisAut
     state(admissionDate >= year.startDate && admissionDate <= year.endDate);
     const section = sectionMap.get(sectionId);
     state(section !== undefined);
+    const revision = data.revision;
+    state(revision === undefined || (typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0));
+    const admissionNumber=data.admissionNumber===undefined?undefined:admissionNumberCode(data.admissionNumber);
+    if((selectedSection&&sectionId!==selectedSection)||(status!=='all'&&data.status!==status))return null;
     const person = await tx.get('people/' + learnerPersonId);
     state(matches(person, {schemaVersion: 1, personId: learnerPersonId, kind: 'learner'}));
     state(person.status === 'active' || person.status === 'suspended' || person.status === 'archived');
-    const revision = data.revision;
-    state(revision === undefined || (typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0));
-    return {organisationId, yearId, sectionId, learnerPersonId, admissionDate, status: data.status as SchoolRegistration['status'], displayName: name(person.displayName), className: section.className, sectionName: section.sectionName,
-      ...(data.admissionNumber === undefined ? {} : {admissionNumber: admissionNumberCode(data.admissionNumber)}),
-      ...(typeof revision === 'number' ? {revision} : {})};
+    const displayName=name(person.displayName);
+    if(search&&!displayName.toLowerCase().includes(search)&&!(admissionNumber??'').toLowerCase().includes(search))return null;
+    return {organisationId,yearId,sectionId,learnerPersonId,admissionDate,status:data.status as SchoolRegistration['status'],displayName,className:section.className,sectionName:section.sectionName,
+      ...(admissionNumber===undefined?{}:{admissionNumber}),...(typeof revision==='number'?{revision}:{})};
   }));
+  const students:SchoolRosterRow[]=[];
+  let scannedCount=0;
+  for(const row of rows){
+    scannedCount++;
+    if(row)students.push(row);
+    if(students.length===ROSTER_PAGE_SIZE)break;
+  }
+  // Use the last scanned registration, not the last match. An empty filtered
+  // batch may still have a continuation; never claim the whole year is empty.
+  const nextCursor=scannedCount>0&&(scannedCount<candidates.length||registrationRows.length>scanLimit)?candidates[scannedCount-1].id:null;
   sections.sort((a,b) => a.className.localeCompare(b.className) || a.sectionName.localeCompare(b.sectionName) || a.sectionId.localeCompare(b.sectionId));
-  students.sort((a,b) => a.displayName.localeCompare(b.displayName) || a.learnerPersonId.localeCompare(b.learnerPersonId));
-  return {year, sections, students};
+  return {year,sections,students,nextCursor,scannedCount};
 }
 
 /** SMS-02C3A: central-admin-only family identity review. No identity writes. */
@@ -456,7 +485,7 @@ export interface SchoolIntakeRow {
   learnerName?:string; guardianName?:string; guardianEmail?:string; approvalId?:string;
 }
 export interface SisIntakeTransaction extends CentreTransaction {
-  listIntakePage(path:string, afterId:string|null, limit:number):Promise<Array<{id:string;data:RecordData}>>;
+  listOrderedChildren(path:string, afterId:string|null, limit:number):Promise<Array<{id:string;data:RecordData}>>;
 }
 function intakePath(organisationId:string,yearId:string,intakeId:string){
   return yearPath(organisationId,yearId)+'/admissionIntakes/'+code(intakeId);
@@ -521,7 +550,7 @@ export async function listSchoolIntakes(tx:SisIntakeTransaction,authority:SisAut
   await actor(tx,authority,uid,input.organisationId);
   const year=await readYear(tx,input.organisationId,input.yearId);
   const afterId=input.afterId===null?null:code(input.afterId);
-  const page=await tx.listIntakePage(yearPath(input.organisationId,input.yearId)+'/admissionIntakes',afterId,26);
+  const page=await tx.listOrderedChildren(yearPath(input.organisationId,input.yearId)+'/admissionIntakes',afterId,26);
   state(page.length<=26);
   const rows:SchoolIntakeRow[]=[];
   for(const {id,data} of page.slice(0,25)){

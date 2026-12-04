@@ -31,7 +31,7 @@ async function fixture() {
   const run=async fn=>{
     const draft=new Map(structuredClone([...data])); let written=false;
     const rows=(path,field,value,limit)=>{assert(!written,'read after write');return [...draft].filter(([key,data])=>key.startsWith(path+'/')&&!key.slice(path.length+1).includes('/')&&data[field]===value).slice(0,limit).map(([key,data])=>({id:key.slice(path.length+1),data}));};
-    const tx={listLearnerGuardianLinks:async(p,limit)=>rows('guardianRelationships','learnerPersonId',p,limit),listIntakePage:async(path,afterId,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).map(([key,data])=>({id:key.slice(prefix.length),data})).filter(row=>afterId===null||row.id>afterId).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).slice(0,limit);},findUsersByEmail:async(email,limit)=>rows('users','email',email,limit),listGuardianLinks:async(p,limit)=>rows('guardianRelationships','guardianPersonId',p,limit),listChildren:async(path,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).slice(0,limit).map(([key,data])=>({id:key.slice(prefix.length),data}));},get:async path=>{assert(!written,'read after write');return draft.get(path)??null;},create:(path,v)=>{written=true;assert(!draft.has(path));draft.set(path,v);},update:(path,v)=>{written=true;assert(draft.has(path));draft.set(path,{...draft.get(path),...v});},timestamp:()=> 'server-time'};
+    const tx={listLearnerGuardianLinks:async(p,limit)=>rows('guardianRelationships','learnerPersonId',p,limit),listOrderedChildren:async(path,afterId,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).map(([key,data])=>({id:key.slice(prefix.length),data})).filter(row=>afterId===null||row.id>afterId).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).slice(0,limit);},findUsersByEmail:async(email,limit)=>rows('users','email',email,limit),listGuardianLinks:async(p,limit)=>rows('guardianRelationships','guardianPersonId',p,limit),listChildren:async(path,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).slice(0,limit).map(([key,data])=>({id:key.slice(prefix.length),data}));},get:async path=>{assert(!written,'read after write');return draft.get(path)??null;},create:(path,v)=>{written=true;assert(!draft.has(path));draft.set(path,v);},update:(path,v)=>{written=true;assert(draft.has(path));draft.set(path,{...draft.get(path),...v});},timestamp:()=> 'server-time'};
     const result=await fn(tx);data.clear();for(const [k,v] of draft)data.set(k,v);return result;
   };
   for(const centreCode of ['C1','C2'])await run(tx=>createOwnedCentre(tx,keys,'admin',{centreCode,name:'Synthetic School'}));
@@ -84,6 +84,11 @@ test('SIS directory request rejects unexpected role, caller identity, and scope 
   assert.deepEqual(parseSisReadRequest({action:'roster',organisationId:org,yearId}),{action:'roster',organisationId:org,yearId});
   for(const input of [null,[],{action:'years',organisationId:org,uid:'admin'},{action:'roster',organisationId:org,yearId,role:'admin'},{action:'years',organisationId:'../bad'},{action:'roster',organisationId:org,yearId:'../bad'},{action:'roster',organisationId:org},{action:'write',organisationId:org}]) assert.equal(parseSisReadRequest(input),null);
 });
+test('paged roster request accepts exact filters and rejects cursor and authority injection',()=>{
+ const input={action:'roster',organisationId:org,yearId,afterId:'child',sectionId,status:'registered',search:'  student  '};
+ assert.deepEqual(parseSisReadRequest(input),{...input,search:'student'});
+ for(const value of [{...input,afterId:'../bad'},{...input,status:'all-users'},{...input,sectionId:'../bad'},{...input,search:'x'.repeat(121)},{...input,role:'admin'},{...input,limit:1000}])assert.equal(parseSisReadRequest(value),null);
+});
 test('directory lists only authorised centre years, and blocks unrelated actors',async()=>{
   const f=await ready();
   await f.createYear('admin',{...year,organisationId:other});
@@ -121,10 +126,54 @@ test('directory fails closed on mismatched registration scope or missing section
   f.data.set(registrationDoc,{...original,sectionId:'MISSING'});
   await assert.rejects(f.op(listSchoolRoster,'head',{organisationId:org,yearId}),failed);
 });
-test('directory rejects oversized year roster rather than silently returning partial totals',async()=>{
-  const f=await admitted();
-  for(let i=0;i<200;i++)f.data.set(base+'/yearRegistrations/extra'+i,{});
-  await assert.rejects(f.op(listSchoolRoster,'head',{organisationId:org,yearId}),failed);
+function populateRoster(f,count){
+  const registration=f.data.get(registrationDoc),person=f.data.get('people/child');
+  for(let i=0;i<count;i++){
+    const learnerPersonId='student-'+String(i).padStart(4,'0');
+    f.data.set('people/'+learnerPersonId,{...person,personId:learnerPersonId,displayName:i===count-1?'Last unique match':'Student '+i});
+    f.data.set(base+'/yearRegistrations/'+learnerPersonId,{...registration,learnerPersonId,admissionNumber:'TS-C1-'+String(i+2).padStart(4,'0')});
+  }
+}
+test('roster pages beyond 200 registrations without gaps, duplicates or false totals',async()=>{
+  const f=await admitted();populateRoster(f,230);
+  const seen=[];let afterId=null;let pages=0;
+  do{
+    const page=await f.op(listSchoolRoster,'head',{organisationId:org,yearId,afterId});
+    assert(page.students.length<=25);assert(page.scannedCount<=25);
+    seen.push(...page.students.map(s=>s.learnerPersonId));afterId=page.nextCursor;pages++;
+    assert(pages<=10);
+  }while(afterId!==null);
+  assert.equal(seen.length,231);assert.equal(new Set(seen).size,231);assert.equal(seen.at(-1),'student-0229');
+});
+test('bounded canonical-name search continues after empty batches and reaches the final match',async()=>{
+  const f=await admitted();populateRoster(f,230);
+  const filter={organisationId:org,yearId,search:'last unique'};
+  const p1=await f.op(listSchoolRoster,'head',{...filter,afterId:null});
+  assert.equal(p1.students.length,0);assert.equal(p1.scannedCount,100);assert(p1.nextCursor);
+  const p2=await f.op(listSchoolRoster,'head',{...filter,afterId:p1.nextCursor});
+  assert.equal(p2.students.length,0);assert.equal(p2.scannedCount,100);assert(p2.nextCursor);
+  const p3=await f.op(listSchoolRoster,'head',{...filter,afterId:p2.nextCursor});
+  assert.equal(p3.students.length,1);assert.equal(p3.students[0].learnerPersonId,'student-0229');assert.equal(p3.nextCursor,null);
+});
+test('filtered page cursor advances from last displayed match without skipping later matches',async()=>{
+ const f=await admitted();populateRoster(f,70);
+ const filter={organisationId:org,yearId,search:'student',status:'registered',sectionId};
+ const p1=await f.op(listSchoolRoster,'head',filter);
+ assert.equal(p1.students.length,25);assert.equal(p1.scannedCount,26);assert.equal(p1.nextCursor,'student-0024');
+ const p2=await f.op(listSchoolRoster,'head',{...filter,afterId:p1.nextCursor});
+ assert.equal(p2.students[0].learnerPersonId,'student-0025');
+ const p3=await f.op(listSchoolRoster,'head',{...filter,afterId:p2.nextCursor});
+ assert.equal(p3.students.length,19);assert.equal(p3.nextCursor,null);
+});
+test('roster filters are scoped and invalid cursor, section or status are rejected',async()=>{
+ const f=await admitted();
+ const filter={organisationId:org,yearId};
+ assert.equal((await f.op(listSchoolRoster,'head',{...filter,search:'ts-c1-0001'})).students.length,1);
+ assert.equal((await f.op(listSchoolRoster,'head',{...filter,status:'withdrawn'})).students.length,0);
+ await assert.rejects(f.op(listSchoolRoster,'head',{...filter,sectionId:'MISSING'}),invalid);
+ await assert.rejects(f.op(listSchoolRoster,'head',{...filter,afterId:'../bad'}),invalid);
+ await assert.rejects(f.op(listSchoolRoster,'head',{...filter,status:'forged'}),invalid);
+ await assert.rejects(f.op(listSchoolRoster,'head',{...filter,organisationId:other,afterId:'child'}),denied);
 });
 
 const familyInput={organisationId:org,email:'guardian@example.test'};

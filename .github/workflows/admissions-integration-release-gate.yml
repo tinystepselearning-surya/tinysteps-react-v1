@@ -63,6 +63,7 @@ jobs:
               docs/architecture/OWNED_SCHOOL_SMS_02D1_PARENT_ONBOARDING.md|\
               docs/architecture/OWNED_SCHOOL_SMS_02D1B_PROFILE.md|\
               docs/architecture/OWNED_SCHOOL_SMS_02D2_ADMISSION_NUMBERS.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_02D2_ROSTER_PAGINATION.md|\
               functions/src/schoolOS/ownedSchool/sisProfileCallable.ts|\
               functions/src/schoolOS/ownedSchool/sisProfileRequest.ts|\
               scripts/test/owned-school-sis-profile-request.node-test.mjs|\

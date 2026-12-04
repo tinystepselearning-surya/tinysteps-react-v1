@@ -27,16 +27,18 @@ export interface SchoolStudentSummary {
 }
 export interface SchoolRoster {
   year: SchoolYearSummary; sections: SchoolSectionSummary[]; students: SchoolStudentSummary[];
+  nextCursor:string|null;scannedCount:number;
 }
 export async function listOwnedSchoolYears(organisationId: string): Promise<SchoolYearSummary[]> {
   const response = await callFunction<{years: SchoolYearSummary[]}>('ownedSchoolReadSis', {action: 'years', organisationId});
   if (!Array.isArray(response?.years) || response.years.some(item => item.organisationId !== organisationId)) throw new Error('Invalid academic year response');
   return response.years;
 }
-export async function readOwnedSchoolRoster(organisationId: string, yearId: string): Promise<SchoolRoster> {
-  const response = await callFunction<SchoolRoster>('ownedSchoolReadSis', {action: 'roster', organisationId, yearId});
+export type SchoolRosterFilters={afterId:string|null;sectionId:string|null;status:'all'|'registered'|'withdrawn';search:string};
+export async function readOwnedSchoolRoster(organisationId: string, yearId: string,filters:SchoolRosterFilters={afterId:null,sectionId:null,status:'all',search:''}): Promise<SchoolRoster> {
+  const response = await callFunction<SchoolRoster>('ownedSchoolReadSis', {action: 'roster', organisationId, yearId,...filters});
   const inScope = (item: {organisationId: string; yearId: string}) => item.organisationId === organisationId && item.yearId === yearId;
-  if (!response?.year || !inScope(response.year) || !Array.isArray(response.sections) || !Array.isArray(response.students) || !response.sections.every(inScope) || !response.students.every(inScope)) throw new Error('Invalid school roster response');
+  if (!response?.year || !inScope(response.year) || !Array.isArray(response.sections) || !Array.isArray(response.students) || !response.sections.every(inScope) || !response.students.every(inScope) || response.students.length>25 || (response.nextCursor!==null&&typeof response.nextCursor!=='string') || !Number.isSafeInteger(response.scannedCount) || response.scannedCount<response.students.length || response.scannedCount>100) throw new Error('Invalid school roster response');
   return response;
 }
 

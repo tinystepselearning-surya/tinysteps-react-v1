@@ -28,7 +28,7 @@ function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirec
       const snap = await native.get(db.collection('guardianRelationships').where('guardianPersonId','==',personId).limit(limit));
       return snap.docs.map(doc => ({id:doc.id,data:doc.data()}));
     },
-    listIntakePage: async (path, afterId, limit) => {
+    listOrderedChildren: async (path, afterId, limit) => {
       const ordered=db.collection(path).orderBy(FieldPath.documentId());
       const query=afterId===null?ordered:ordered.startAfter(afterId);
       const snap=await native.get(query.limit(limit));
