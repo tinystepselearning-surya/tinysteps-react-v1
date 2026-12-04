@@ -349,3 +349,55 @@ export async function listSchoolRoster(tx: SisReadTransaction, authority: SisAut
   students.sort((a,b) => a.displayName.localeCompare(b.displayName) || a.learnerPersonId.localeCompare(b.learnerPersonId));
   return {year, sections, students};
 }
+
+/** SMS-02C3A: central-admin-only family identity review. No identity writes. */
+export interface SisFamilyTransaction extends CentreTransaction {
+  findUsersByEmail(email: string, limit: number): Promise<Array<{id: string; data: RecordData}>>;
+  listGuardianLinks(personId: string, limit: number): Promise<Array<{id: string; data: RecordData}>>;
+}
+export interface SisFamilyAuthority extends SisAuthority {
+  parentRoleKey(personId: string): string;
+}
+export interface SchoolFamilyReview {
+  parent: {accountUid: string; personId: string; displayName: string};
+  learners: Array<{personId: string; displayName: string; relationshipType: 'parent' | 'guardian'; eligible: boolean}>;
+}
+export async function reviewSchoolFamily(tx: SisFamilyTransaction, authority: SisFamilyAuthority, uid: string, input: {organisationId: string; email: string}): Promise<SchoolFamilyReview | null> {
+  // Global family lookup must NEVER be available to centre heads.
+  await adminActor(tx, authority, uid, input.organisationId);
+  if (typeof input.email !== 'string' || input.email.length > 254 || input.email !== input.email.trim().toLowerCase() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email)) throw new SisError('invalid-argument');
+  const users = await tx.findUsersByEmail(input.email, 2);
+  if (!users.length) return null;
+  state(users.length === 1);
+  const {id: accountUid, data: user} = users[0];
+  requireId(accountUid);
+  state(user.email === input.email && user.role === 'parent' && user.status === 'active');
+  state((user.uid === undefined || user.uid === accountUid) && (user.userId === undefined || user.userId === accountUid));
+  const personId = requireId(user.canonicalPersonId === undefined ? accountUid : user.canonicalPersonId);
+  const authId = authority.keys.auth(accountUid);
+  const identity = await tx.get('authIdentities/' + authId);
+  state(matches(identity,{schemaVersion:1,authIdentityId:authId,provider:'firebase',providerSubject:accountUid,personId,status:'active'}));
+  const parent = await tx.get('people/' + personId);
+  state(matches(parent,{schemaVersion:1,personId,kind:'adult',status:'active'}));
+  const roleId = authority.parentRoleKey(personId);
+  state(matches(await tx.get('roleAssignments/' + roleId),{schemaVersion:1,roleAssignmentId:roleId,personId,role:'parent',scopeType:'global',scopeId:null,status:'active'}));
+  const links = await tx.listGuardianLinks(personId, 51);
+  state(links.length <= 50);
+  const learners: SchoolFamilyReview['learners'] = [];
+  for (const {id, data: link} of links) {
+    state(link.guardianPersonId === personId && link.schemaVersion === 1 && link.guardianRelationshipId === id);
+    if (link.status === 'ended' || link.relationshipType === 'other') continue;
+    state(link.status === 'active' && (link.relationshipType === 'parent' || link.relationshipType === 'guardian'));
+    const relationshipType = link.relationshipType as 'parent' | 'guardian';
+    const learnerId = requireId(link.learnerPersonId);
+    state(learnerId !== personId && id === authority.guardianKey(personId,learnerId,relationshipType));
+    const learner = await tx.get('people/' + learnerId);
+    const profile = await tx.get('learnerProfiles/' + learnerId);
+    state(matches(learner,{schemaVersion:1,personId:learnerId,kind:'learner'}));
+    state(learner.status === 'active' || learner.status === 'suspended' || learner.status === 'archived');
+    state(matches(profile,{schemaVersion:1,learnerProfileId:learnerId,personId:learnerId,status:learner.status}));
+    learners.push({personId:learnerId,displayName:name(learner.displayName),relationshipType,eligible:learner.status === 'active'});
+  }
+  learners.sort((a,b)=>a.displayName.localeCompare(b.displayName) || a.personId.localeCompare(b.personId) || a.relationshipType.localeCompare(b.relationshipType));
+  return {parent:{accountUid,personId,displayName:name(parent.displayName)},learners};
+}

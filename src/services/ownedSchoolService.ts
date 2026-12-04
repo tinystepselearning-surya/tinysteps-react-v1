@@ -78,3 +78,13 @@ export async function changeOwnedSchoolRegistration(input: OwnedSchoolRegistrati
   const result = await callFunction<{revision: number; status: string; sectionId: string}>('ownedSchoolManageAdmission', input);
   if (result?.revision !== input.expectedRevision + 1 || result.status !== (input.action === 'withdraw' ? 'withdrawn' : 'registered') || (input.action === 'transfer' && result.sectionId !== input.targetSectionId)) throw new Error('Invalid registration response');
 }
+
+export interface OwnedSchoolFamily {
+  parent: {accountUid: string; personId: string; displayName: string};
+  learners: Array<{personId: string; displayName: string; relationshipType: 'parent' | 'guardian'; eligible: boolean}>;
+}
+export async function reviewOwnedSchoolFamily(organisationId: string,email: string): Promise<OwnedSchoolFamily | null> {
+  const result = await callFunction<{family: OwnedSchoolFamily | null}>('ownedSchoolReviewFamily',{organisationId,email});
+  if (!result || (result.family !== null && (!result.family?.parent || !Array.isArray(result.family.learners)))) throw new Error('Invalid family review response');
+  return result.family;
+}

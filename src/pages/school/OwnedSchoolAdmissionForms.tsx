@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import OwnedSchoolFamilyReview, { type ReviewedFamilySelection } from './OwnedSchoolFamilyReview';
 import { Button } from '@components/ui/button';
 import { approveOwnedSchoolAdmission, completeOwnedSchoolAdmission, revokeOwnedSchoolAdmission, changeOwnedSchoolRegistration } from '../../services/ownedSchoolService';
 import type { OwnedSchoolMode, SchoolYearSummary, SchoolSectionSummary, SchoolStudentSummary } from '../../services/ownedSchoolService';
@@ -31,18 +32,20 @@ function Notice({notice}: {notice: {text: string; error: boolean} | null}) {
 }
 export function OwnedSchoolAdmissionForms({mode,year,sections,onSaved}: {mode: OwnedSchoolMode; year: SchoolYearSummary; sections: SchoolSectionSummary[]; onSaved: () => void}) {
   const [action,setAction] = useState<'approve'|'complete'|'revoke'|null>(null);
+  const [selection,setSelection]=useState<ReviewedFamilySelection|null>(null);
   return <div className="space-y-3">
     <h4 className="text-sm font-semibold">Admissions</h4>
     <div className="flex flex-wrap gap-2">
-      {mode === 'admin' && year.status === 'open' && sections.length > 0 && <Button type="button" variant="outline" onClick={() => setAction('approve')}>Approve admission</Button>}
-      <Button type="button" variant="outline" onClick={() => setAction('complete')}>Complete approved admission</Button>
-      {mode === 'admin' && <Button type="button" variant="outline" onClick={() => setAction('revoke')}>Revoke approval</Button>}
-      {action && <Button type="button" variant="outline" onClick={() => setAction(null)}>Close form</Button>}
+      {mode === 'admin' && year.status === 'open' && sections.length > 0 && <Button type="button" variant="outline" onClick={() => {setSelection(null);setAction('approve');}}>Approve admission</Button>}
+      <Button type="button" variant="outline" onClick={() => {setSelection(null);setAction('complete');}}>Complete approved admission</Button>
+      {mode === 'admin' && <Button type="button" variant="outline" onClick={() => {setSelection(null);setAction('revoke');}}>Revoke approval</Button>}
+      {action && <Button type="button" variant="outline" onClick={() => {setSelection(null);setAction(null);}}>Close form</Button>}
     </div>
-    {action && <AdmissionForm key={action} action={action} year={year} sections={sections} onSaved={onSaved}/>}
+    {action==='approve' && mode==='admin' && <OwnedSchoolFamilyReview organisationId={year.organisationId} onSelect={setSelection}/>}
+    {action && <AdmissionForm key={action+':'+(selection?.learnerPersonId??'')+':'+(selection?.guardianPersonId??'')+':'+(selection?.relationshipType??'')} action={action} year={year} sections={sections} onSaved={onSaved} selection={selection}/>}
   </div>;
 }
-function AdmissionForm({action,year,sections,onSaved}: {action:'approve'|'complete'|'revoke'; year:SchoolYearSummary; sections:SchoolSectionSummary[]; onSaved:()=>void}) {
+function AdmissionForm({action,year,sections,onSaved,selection}: {action:'approve'|'complete'|'revoke'; year:SchoolYearSummary; sections:SchoolSectionSummary[]; onSaved:()=>void;selection:ReviewedFamilySelection|null}) {
   const {pending,notice,run}=useSubmission();
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -52,8 +55,8 @@ function AdmissionForm({action,year,sections,onSaved}: {action:'approve'|'comple
     if (!data.has('confirm')) return;
     void run(async()=>{
       if(action==='approve') {
-        const relationshipType = value('relationshipType') === 'guardian' ? 'guardian' : 'parent';
-        const id = await approveOwnedSchoolAdmission({organisationId:year.organisationId,yearId:year.yearId,sectionId:value('sectionId'),learnerPersonId:value('learnerPersonId'),guardianPersonId:value('guardianPersonId'),relationshipType,admissionDate:value('admissionDate'),approvalId,admissionNumber:value('admissionNumber').toUpperCase()});
+        const relationshipType = selection?.relationshipType ?? (value('relationshipType') === 'guardian' ? 'guardian' : 'parent');
+        const id = await approveOwnedSchoolAdmission({organisationId:year.organisationId,yearId:year.yearId,sectionId:value('sectionId'),learnerPersonId:selection?.learnerPersonId??value('learnerPersonId'),guardianPersonId:selection?.guardianPersonId??value('guardianPersonId'),relationshipType,admissionDate:value('admissionDate'),approvalId,admissionNumber:value('admissionNumber').toUpperCase()});
         return 'Approval '+id+' saved. Complete it using this approval code.';
       }
       if(action==='revoke') { await revokeOwnedSchoolAdmission(year.organisationId,approvalId); return 'Approval revoked.'; }
@@ -67,9 +70,10 @@ function AdmissionForm({action,year,sections,onSaved}: {action:'approve'|'comple
       <label className="block space-y-1 text-sm font-medium">Approval code<input name="approvalId" required maxLength={32} pattern={codePattern} className={inputClass} autoComplete="off"/></label>
       {action==='approve' ? <>
         <p className="text-xs text-slate-500">Use verified existing canonical person IDs from central identity management. This does not create a new student, guardian or account.</p>
+        {selection ? <div className="rounded border p-2 text-sm"><p>Selected learner: {selection.learnerName}</p><p>Guardian: {selection.guardianName} ({selection.relationshipType})</p></div> : <>
         <label className="block space-y-1 text-sm">Learner person ID<input name="learnerPersonId" required maxLength={128} className={inputClass} autoComplete="off"/></label>
         <label className="block space-y-1 text-sm">Guardian person ID<input name="guardianPersonId" required maxLength={128} className={inputClass} autoComplete="off"/></label>
-        <label className="block space-y-1 text-sm">Relationship<select name="relationshipType" className={inputClass}><option value="parent">Parent</option><option value="guardian">Guardian</option></select></label>
+        <label className="block space-y-1 text-sm">Relationship<select name="relationshipType" className={inputClass}><option value="parent">Parent</option><option value="guardian">Guardian</option></select></label></>}
         <label className="block space-y-1 text-sm">Class and section<select name="sectionId" required className={inputClass}><option value="">Select section</option>{sections.map(s=><option key={s.sectionId} value={s.sectionId}>{s.className} · {s.sectionName}</option>)}</select></label>
         <label className="block space-y-1 text-sm">Admission number<input name="admissionNumber" required maxLength={32} pattern={codePattern} className={inputClass} autoComplete="off"/></label>
         <label className="block space-y-1 text-sm">Admission date<input type="date" name="admissionDate" required min={year.startDate} max={year.endDate} className={inputClass}/></label>

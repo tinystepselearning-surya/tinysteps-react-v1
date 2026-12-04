@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createOwnedCentre, setCentreHead, getOwnedCentre } from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
 
 import { parseSisReadRequest } from '../../functions/src/schoolOS/ownedSchool/sisReadRequest.ts';
+import { parseSisFamilyRequest } from '../../functions/src/schoolOS/ownedSchool/sisFamilyRequest.ts';
 
 const keys = {auth: uid=>`auth_${uid}`, role:(p,r,o)=>`role_${p}_${r}_${o??'global'}`,membership:(p,o)=>`member_${p}_${o}`};
-const authority={keys,authorize:getOwnedCentre,guardianKey:(g,l,t)=>`guardian_${g}_${l}_${t}`};
+const authority={keys,authorize:getOwnedCentre,guardianKey:(g,l,t)=>`guardian_${g}_${l}_${t}`,parentRoleKey:p=>keys.role(p,'parent')};
 const org='owned-school-ts01', other='owned-school-ts02', yearId='2026-27', sectionId='NUR-A';
 const base=`ownedSchoolCentres/${org}/academicYears/${yearId}`;
 const year={organisationId:org,yearId,label:'2026–27',startDate:'2026-06-01',endDate:'2027-03-31'};
@@ -29,7 +30,8 @@ async function fixture() {
   data.set(guardianPath,{schemaVersion:1,guardianRelationshipId:authority.guardianKey('guardian','child','parent'),guardianPersonId:'guardian',learnerPersonId:'child',relationshipType:'parent',status:'active'});
   const run=async fn=>{
     const draft=new Map(structuredClone([...data])); let written=false;
-    const tx={listChildren:async(path,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).slice(0,limit).map(([key,data])=>({id:key.slice(prefix.length),data}));},get:async path=>{assert(!written,'read after write');return draft.get(path)??null;},create:(path,v)=>{written=true;assert(!draft.has(path));draft.set(path,v);},update:(path,v)=>{written=true;assert(draft.has(path));draft.set(path,{...draft.get(path),...v});},timestamp:()=> 'server-time'};
+    const rows=(path,field,value,limit)=>{assert(!written,'read after write');return [...draft].filter(([key,data])=>key.startsWith(path+'/')&&!key.slice(path.length+1).includes('/')&&data[field]===value).slice(0,limit).map(([key,data])=>({id:key.slice(path.length+1),data}));};
+    const tx={findUsersByEmail:async(email,limit)=>rows('users','email',email,limit),listGuardianLinks:async(p,limit)=>rows('guardianRelationships','guardianPersonId',p,limit),listChildren:async(path,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).slice(0,limit).map(([key,data])=>({id:key.slice(prefix.length),data}));},get:async path=>{assert(!written,'read after write');return draft.get(path)??null;},create:(path,v)=>{written=true;assert(!draft.has(path));draft.set(path,v);},update:(path,v)=>{written=true;assert(draft.has(path));draft.set(path,{...draft.get(path),...v});},timestamp:()=> 'server-time'};
     const result=await fn(tx);data.clear();for(const [k,v] of draft)data.set(k,v);return result;
   };
   for(const centreCode of ['TS01','TS02'])await run(tx=>createOwnedCentre(tx,keys,'admin',{centreCode,name:'Synthetic School'}));
@@ -123,4 +125,67 @@ test('directory rejects oversized year roster rather than silently returning par
   const f=await admitted();
   for(let i=0;i<200;i++)f.data.set(base+'/yearRegistrations/extra'+i,{});
   await assert.rejects(f.op(listSchoolRoster,'head',{organisationId:org,yearId}),failed);
+});
+
+const familyInput={organisationId:org,email:'guardian@example.test'};
+async function familyReady(){
+  const f=await ready();
+  f.data.set('users/guardianUid',{uid:'guardianUid',userId:'guardianUid',email:familyInput.email,role:'parent',status:'active',canonicalPersonId:'guardian',phone:'private'});
+  f.data.set('people/guardian',{...f.data.get('people/guardian'),displayName:'Synthetic Guardian'});
+  const authId=keys.auth('guardianUid'),roleId=authority.parentRoleKey('guardian');
+  f.data.set('authIdentities/'+authId,{schemaVersion:1,authIdentityId:authId,provider:'firebase',providerSubject:'guardianUid',personId:'guardian',status:'active'});
+  f.data.set('roleAssignments/'+roleId,{schemaVersion:1,roleAssignmentId:roleId,personId:'guardian',role:'parent',scopeType:'global',scopeId:null,status:'active'});
+  return f;
+}
+test('family request uses exact email and centre and rejects extra authority fields',()=>{
+  assert.deepEqual(parseSisFamilyRequest({...familyInput,email:' Guardian@Example.Test '}),familyInput);
+  for(const input of [null,[],{...familyInput,uid:'admin'},{...familyInput,role:'admin'},{...familyInput,email:'guardian'},{...familyInput,organisationId:'../bad'},{...familyInput,email:'a@example.test\u0000'}])assert.equal(parseSisFamilyRequest(input),null);
+});
+test('family review resolves a decoupled parent UID and canonical person, returning only linked learners',async()=>{
+  const f=await familyReady();
+  f.data.set('people/unrelated',{schemaVersion:1,personId:'unrelated',kind:'learner',status:'active',displayName:'Unrelated'});
+  const before=structuredClone([...f.data]);
+  const result=await f.op(reviewSchoolFamily,'admin',familyInput);
+  assert.deepEqual(result,{parent:{accountUid:'guardianUid',personId:'guardian',displayName:'Synthetic Guardian'},learners:[{personId:'child',displayName:'Synthetic Learner',relationshipType:'parent',eligible:true}]});
+  assert.deepEqual([...f.data],before);
+});
+test('family discovery is central admin only even when a head has the exact email',async()=>{
+  const f=await familyReady();
+  await assert.rejects(f.op(reviewSchoolFamily,'head',familyInput),denied);
+  await assert.rejects(f.op(reviewSchoolFamily,'outsider',familyInput),denied);
+  const roleId=keys.role('adminP','admin');
+  f.data.set('roleAssignments/'+roleId,{...f.data.get('roleAssignments/'+roleId),status:'inactive'});
+  await assert.rejects(f.op(reviewSchoolFamily,'admin',familyInput),denied);
+});
+test('exact no-match returns null and ambiguous or inconsistent parent mappings fail closed',async()=>{
+  const f=await familyReady();
+  assert.equal(await f.op(reviewSchoolFamily,'admin',{...familyInput,email:'missing@example.test'}),null);
+  const user=f.data.get('users/guardianUid');
+  f.data.set('users/duplicate',{...user,uid:'duplicate',userId:'duplicate'});
+  await assert.rejects(f.op(reviewSchoolFamily,'admin',familyInput),failed);
+  f.data.delete('users/duplicate');
+  f.data.set('users/guardianUid',{...user,canonicalPersonId:'different'});
+  await assert.rejects(f.op(reviewSchoolFamily,'admin',familyInput),failed);
+});
+test('disabled canonical parent or revoked parent role prevents review',async()=>{
+  const f=await familyReady();const a='authIdentities/'+keys.auth('guardianUid'),r='roleAssignments/'+authority.parentRoleKey('guardian');
+  const auth=f.data.get(a);f.data.set(a,{...auth,status:'disabled'});
+  await assert.rejects(f.op(reviewSchoolFamily,'admin',familyInput),failed);
+  f.data.set(a,auth);f.data.set(r,{...f.data.get(r),status:'inactive'});
+  await assert.rejects(f.op(reviewSchoolFamily,'admin',familyInput),failed);
+});
+test('ended guardian links are excluded and inactive learners cannot be selected for admission',async()=>{
+  const f=await familyReady();const link=f.data.get(f.guardianPath);
+  f.data.set(f.guardianPath,{...link,status:'ended'});
+  assert.deepEqual((await f.op(reviewSchoolFamily,'admin',familyInput)).learners,[]);
+  f.data.set(f.guardianPath,link);
+  for(const key of ['people/child','learnerProfiles/child'])f.data.set(key,{...f.data.get(key),status:'archived'});
+  assert.equal((await f.op(reviewSchoolFamily,'admin',familyInput)).learners[0].eligible,false);
+});
+test('forged guardian links and excessive family size fail closed',async()=>{
+  const f=await familyReady();
+  f.data.set(f.guardianPath,{...f.data.get(f.guardianPath),learnerPersonId:'wrong'});
+  await assert.rejects(f.op(reviewSchoolFamily,'admin',familyInput),failed);
+  for(let i=0;i<50;i++)f.data.set('guardianRelationships/extra'+i,{guardianPersonId:'guardian'});
+  await assert.rejects(f.op(reviewSchoolFamily,'admin',familyInput),failed);
 });
