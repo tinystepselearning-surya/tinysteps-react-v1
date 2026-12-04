@@ -1045,3 +1045,23 @@ test('opening snapshot commit is immutable, canonical and idempotent; legacy fin
  await assert.rejects(f.op(readSchoolFeeSummary,'head',feeScope),failed);
  assert.deepEqual(f.data.get(snapshotPath),persisted);
 });
+
+test('opening-aware ledger and reports keep historic collections separate from new payments and reversals',async()=>{
+ const f=await feeReady(),commit=(tx,authority,uid,input,today)=>prepareSchoolFeeOpening(tx,authority,uid,input,today,true);
+ await f.op(commit,'admin',openingInput);
+ const ledger=()=>f.op((tx,a,u,i,t)=>readSchoolFeeLedger(tx,a,u,i,t,true,true),'head',lookup);
+ const post=(input)=>f.op((tx,a,u,i,t)=>postSchoolFeeEntry(tx,a,u,i,t,true,true),'head',input);
+ const r=await ledger();assert.equal(r.historicalPaidPaise,160000);assert.equal(r.historicalConcessionPaise,50050);assert.equal(r.paidPaise,0);assert.equal(r.balancePaise,140000);
+ await assert.rejects(post({...payment,receivedDate:'2026-12-03'}),failed);
+ await assert.rejects(post({...payment,amountPaise:40001}),failed);
+ const p=await post(payment);assert.equal(p.entry.receiptNumber,'TS-C1-R-000001');
+ const current=await ledger();assert.equal(current.paidPaise,40000);assert.equal(current.historicalPaidPaise,160000);assert.equal(current.balancePaise,100000);
+ const summary=await f.op((tx,a,u,i,t)=>readSchoolFeeSummary(tx,a,u,i,t,true),'head',feeScope);assert.equal(summary.totals.paidPaise,40000);assert.equal(summary.totals.historicalPaidPaise,160000);assert.equal(summary.totals.balancePaise,100000);
+ await f.op((tx,a,u,i,t)=>reverseSchoolFeePayment(tx,a,u,i,t,true,true),'admin',reversal);
+ assert.equal((await ledger()).balancePaise,140000);assert.equal((await ledger()).historicalPaidPaise,160000);
+});
+test('opening commit rejects a stale preview fingerprint without any write',async()=>{
+ const f=await feeReady(),before=structuredClone([...f.data]);
+ await assert.rejects(f.op((tx,a,u,i,t)=>prepareSchoolFeeOpening(tx,a,u,i,t,true,'0'.repeat(64)),'admin',openingInput),failed);
+ assert.deepEqual([...f.data],before);
+});

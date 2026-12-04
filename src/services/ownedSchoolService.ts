@@ -314,22 +314,23 @@ export type SchoolFeeLedgerEntry={allocations?:SchoolFeeAllocation[];operationId
 export type SchoolFeeLedgerCommand={operationId:string;itemId:string;amountPaise:number}&({kind:'payment';receivedDate:string;method:SchoolFeePaymentMethod;reference:string|null}|{kind:'concession';reason:string});
 export interface SchoolFeeLedger extends OwnedSchoolProfileScope {
  yearOpen:boolean;admissionNumber:string;currency:'INR';asOf:string;totalPaise:number;paidPaise:number;concessionPaise:number;balancePaise:number;overduePaise:number;revision:number;
- items:Array<SchoolFeeItem&{paidPaise:number;concessionPaise:number;balancePaise:number}>;
+ historicalPaidPaise:number;historicalConcessionPaise:number;openingCutoffDate:string|null;openingSourceReference:string|null;
+ items:Array<SchoolFeeItem&{paidPaise:number;concessionPaise:number;historicalPaidPaise:number;historicalConcessionPaise:number;balancePaise:number}>;
  entries:SchoolFeeLedgerEntry[];
 }
 export async function readOwnedSchoolFeeLedger(scope:OwnedSchoolProfileScope):Promise<SchoolFeeLedger>{
- const r=await callFunction<SchoolFeeLedger>('ownedSchoolManageFees',{action:'ledger-v2',...scope});
- if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.learnerPersonId!==scope.learnerPersonId||r.currency!=='INR'||!Array.isArray(r.items)||!Array.isArray(r.entries)||r.entries.length>200||r.entries.length!==r.revision||!r.entries.every(validLedgerAllocations)||![r.totalPaise,r.paidPaise,r.concessionPaise,r.balancePaise,r.overduePaise].every(n=>Number.isSafeInteger(n)&&n>=0)||r.totalPaise!==r.paidPaise+r.concessionPaise+r.balancePaise||r.overduePaise>r.balancePaise)throw new Error('Invalid fee ledger');
+ const r=await callFunction<SchoolFeeLedger>('ownedSchoolManageFees',{action:'ledger-v3',...scope});
+ if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.learnerPersonId!==scope.learnerPersonId||r.currency!=='INR'||!Array.isArray(r.items)||!Array.isArray(r.entries)||r.entries.length>200||r.entries.length!==r.revision||!r.entries.every(validLedgerAllocations)||![r.totalPaise,r.paidPaise,r.concessionPaise,r.historicalPaidPaise,r.historicalConcessionPaise,r.balancePaise,r.overduePaise].every(n=>Number.isSafeInteger(n)&&n>=0)||r.totalPaise!==r.paidPaise+r.concessionPaise+r.historicalPaidPaise+r.historicalConcessionPaise+r.balancePaise||r.overduePaise>r.balancePaise)throw new Error('Invalid fee ledger');
  return r;
 }
 export async function postOwnedSchoolFeeEntry(scope:OwnedSchoolProfileScope,input:SchoolFeeLedgerCommand){
- const r=await callFunction<{entry:SchoolFeeLedgerEntry;changed:boolean}>('ownedSchoolManageFees',{action:'post-v2',...scope,...input,reviewConfirmed:true});
+ const r=await callFunction<{entry:SchoolFeeLedgerEntry;changed:boolean}>('ownedSchoolManageFees',{action:'post-v3',...scope,...input,reviewConfirmed:true});
  if(!r||typeof r.changed!=='boolean'||r.entry?.operationId!==input.operationId||r.entry?.kind!==input.kind||r.entry?.itemId!==input.itemId||r.entry?.amountPaise!==input.amountPaise)throw new Error('Invalid financial entry response');
  return r;
 }
 
 export async function postOwnedSchoolAllocatedPayment(scope:OwnedSchoolProfileScope,input:SchoolFeeAllocatedCommand){
- const r=await callFunction<{entry:SchoolFeeLedgerEntry;changed:boolean}>('ownedSchoolManageFees',{action:'allocate-payment',...scope,...input,reviewConfirmed:true});
+ const r=await callFunction<{entry:SchoolFeeLedgerEntry;changed:boolean}>('ownedSchoolManageFees',{action:'allocate-payment-v3',...scope,...input,reviewConfirmed:true});
  const expected=[...input.allocations].sort((a,b)=>a.itemId<b.itemId?-1:a.itemId>b.itemId?1:0);
  if(!r||typeof r.changed!=='boolean'||r.entry?.kind!=='payment'||r.entry.operationId!==input.operationId||r.entry.amountPaise!==expected.reduce((sum,a)=>sum+a.amountPaise,0)||!validLedgerAllocations(r.entry)||r.entry.allocations?.length!==expected.length||!expected.every((a,i)=>a.itemId===r.entry.allocations?.[i]?.itemId&&a.amountPaise===r.entry.allocations?.[i]?.amountPaise))throw new Error('Invalid allocated payment response');
  return r;
@@ -345,12 +346,12 @@ export interface SchoolPaymentReceipt extends OwnedSchoolProfileScope {
  centreName:string;yearLabel:string;studentName:string;admissionNumber:string;itemLabel:string;allocationItems?:Array<SchoolFeeAllocation&{label:string}>;currency:'INR';payment:Extract<SchoolFeeLedgerEntry,{kind:'payment'}>;status:'void'|'recorded';reversalDate:string|null;asOf:string;
 }
 export async function reverseOwnedSchoolPayment(scope:OwnedSchoolProfileScope,input:SchoolFeeReversalCommand){
- const r=await callFunction<{entry:SchoolFeeLedgerEntry;changed:boolean}>('ownedSchoolManageFees',{action:'reverse-v2',...scope,...input,reviewConfirmed:true});
+ const r=await callFunction<{entry:SchoolFeeLedgerEntry;changed:boolean}>('ownedSchoolManageFees',{action:'reverse-v3',...scope,...input,reviewConfirmed:true});
  if(!r||typeof r.changed!=='boolean'||r.entry?.kind!=='reversal'||r.entry.operationId!==input.operationId||r.entry.originalOperationId!==input.originalOperationId||r.entry.reason!==input.reason.trim())throw new Error('Invalid reversal response');
  return r;
 }
 export async function readOwnedSchoolReceipt(scope:OwnedSchoolProfileScope,operationId:string):Promise<SchoolPaymentReceipt>{
- const r=await callFunction<SchoolPaymentReceipt>('ownedSchoolManageFees',{action:'receipt-v2',...scope,operationId});
+ const r=await callFunction<SchoolPaymentReceipt>('ownedSchoolManageFees',{action:'receipt-v3',...scope,operationId});
  if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.learnerPersonId!==scope.learnerPersonId||r.currency!=='INR'||r.payment?.kind!=='payment'||r.payment.operationId!==operationId||!Number.isSafeInteger(r.payment.amountPaise)||r.payment.amountPaise<=0||(r.status!=='recorded'&&r.status!=='void')||(r.status==='void'?typeof r.reversalDate!=='string':r.reversalDate!==null))throw new Error('Invalid receipt response');
  if(!validLedgerAllocations(r.payment)||(r.payment.allocations?(!Array.isArray(r.allocationItems)||r.allocationItems.length!==r.payment.allocations.length||!r.allocationItems.every((a,i)=>!!a&&typeof a.label==='string'&&a.label.trim().length>0&&a.itemId===r.payment.allocations?.[i]?.itemId&&a.amountPaise===r.payment.allocations?.[i]?.amountPaise)):r.allocationItems!==undefined))throw new Error('Invalid receipt allocations');
  return r;
@@ -381,16 +382,16 @@ export async function eraseOwnedSchoolEnquiry(organisationId:string,enquiryId:st
  return r;
 }
 
-export type SchoolFeeReportAmounts=Pick<SchoolFeeLedger,'totalPaise'|'paidPaise'|'concessionPaise'|'balancePaise'|'overduePaise'>;
+export type SchoolFeeReportAmounts=Pick<SchoolFeeLedger,'totalPaise'|'paidPaise'|'concessionPaise'|'historicalPaidPaise'|'historicalConcessionPaise'|'balancePaise'|'overduePaise'>;
 export type SchoolFeeReportRow=Pick<SchoolStudentSummary,'learnerPersonId'|'displayName'|'sectionId'|'className'|'sectionName'|'status'>&{admissionNumber:string|null;fees:SchoolFeeReportAmounts|null};
 export interface SchoolFeeReport extends SchoolAttendanceReportScope {
  yearOpen:boolean;currency:'INR';asOf:string;students:SchoolFeeReportRow[];nextCursor:string|null;
 }
 function validFeeReportAmounts(fees:SchoolFeeReportAmounts){
- return !!fees&&[fees.totalPaise,fees.paidPaise,fees.concessionPaise,fees.balancePaise,fees.overduePaise].every(n=>Number.isSafeInteger(n)&&n>=0)&&fees.totalPaise===fees.paidPaise+fees.concessionPaise+fees.balancePaise&&fees.overduePaise<=fees.balancePaise;
+ return !!fees&&[fees.totalPaise,fees.paidPaise,fees.concessionPaise,fees.historicalPaidPaise,fees.historicalConcessionPaise,fees.balancePaise,fees.overduePaise].every(n=>Number.isSafeInteger(n)&&n>=0)&&fees.totalPaise===fees.paidPaise+fees.concessionPaise+fees.historicalPaidPaise+fees.historicalConcessionPaise+fees.balancePaise&&fees.overduePaise<=fees.balancePaise;
 }
 export async function readOwnedSchoolFeeReport(scope:SchoolAttendanceReportScope,afterId:string|null):Promise<SchoolFeeReport>{
- const r=await callFunction<SchoolFeeReport>('ownedSchoolManageFees',{action:'report',...scope,afterId});
+ const r=await callFunction<SchoolFeeReport>('ownedSchoolManageFees',{action:'report-v3',...scope,afterId});
  if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.currency!=='INR'||typeof r.yearOpen!=='boolean'||typeof r.asOf!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(r.asOf)||!Array.isArray(r.students)||r.students.length>10)throw new Error('Invalid school fee report');
  if(!r.students.every(s=>!!s&&typeof s.learnerPersonId==='string'&&s.learnerPersonId.length>0&&typeof s.displayName==='string'&&typeof s.className==='string'&&typeof s.sectionName==='string'&&typeof s.sectionId==='string'&&(s.status==='registered'||s.status==='withdrawn')&&(s.admissionNumber===null||typeof s.admissionNumber==='string')&&(s.fees===null||validFeeReportAmounts(s.fees)))||new Set(r.students.map(s=>s.learnerPersonId)).size!==r.students.length||(r.nextCursor!==null&&(r.students.length!==10||r.nextCursor!==r.students[9].learnerPersonId||r.nextCursor===afterId)))throw new Error('Invalid school fee report rows');
  return r;
@@ -400,9 +401,20 @@ export interface SchoolFeeSummary extends SchoolAttendanceReportScope {
  yearOpen:boolean;currency:'INR';asOf:string;registrationCount:number;assessedCount:number;unassessedCount:number;settledCount:number;outstandingCount:number;overdueCount:number;totals:SchoolFeeReportAmounts;
 }
 export async function readOwnedSchoolFeeSummary(scope:SchoolAttendanceReportScope):Promise<SchoolFeeSummary>{
- const r=await callFunction<SchoolFeeSummary>('ownedSchoolManageFees',{action:'summary',...scope});
+ const r=await callFunction<SchoolFeeSummary>('ownedSchoolManageFees',{action:'summary-v3',...scope});
  if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.currency!=='INR'||typeof r.yearOpen!=='boolean'||typeof r.asOf!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(r.asOf)||!validFeeReportAmounts(r.totals))throw new Error('Invalid fee summary');
  const counts=[r.registrationCount,r.assessedCount,r.unassessedCount,r.settledCount,r.outstandingCount,r.overdueCount];
  if(!counts.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=100)||r.registrationCount!==r.assessedCount+r.unassessedCount||r.assessedCount!==r.settledCount+r.outstandingCount||r.overdueCount>r.outstandingCount||(r.outstandingCount===0)!==(r.totals.balancePaise===0)||(r.overdueCount===0)!==(r.totals.overduePaise===0)||(r.assessedCount===0)!==(r.totals.totalPaise===0))throw new Error('Invalid fee summary counts');
+ return r;
+}
+
+export type SchoolOpeningItem={itemId:string;historicalPaidPaise:number;historicalConcessionPaise:number};
+export type SchoolOpeningInput={cutoffDate:string;sourceReference:string;items:SchoolOpeningItem[]};
+export interface SchoolOpeningResult extends OwnedSchoolProfileScope,SchoolOpeningInput {
+ admissionNumber:string;totalPaise:number;historicalPaidPaise:number;historicalConcessionPaise:number;openingOutstandingPaise:number;fingerprint:string;changed:boolean;alreadyRecorded:boolean;
+}
+export async function reviewOwnedSchoolOpening(scope:OwnedSchoolProfileScope,input:SchoolOpeningInput,fingerprint?:string):Promise<SchoolOpeningResult>{
+ const r=await callFunction<SchoolOpeningResult>('ownedSchoolManageFees',{...scope,...input,reviewConfirmed:true,...(fingerprint?{action:'opening-commit',fingerprint}:{action:'opening-preview'})});
+ if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.learnerPersonId!==scope.learnerPersonId||r.cutoffDate!==input.cutoffDate||r.sourceReference!==input.sourceReference||!Array.isArray(r.items)||r.items.length!==input.items.length||!input.items.every(i=>r.items.some(j=>i.itemId===j.itemId&&i.historicalPaidPaise===j.historicalPaidPaise&&i.historicalConcessionPaise===j.historicalConcessionPaise))||!(/^[a-f0-9]{64}$/.test(r.fingerprint))||(fingerprint&&r.fingerprint!==fingerprint)||typeof r.changed!=='boolean'||typeof r.alreadyRecorded!=='boolean'||(!fingerprint&&r.changed)||![r.totalPaise,r.historicalPaidPaise,r.historicalConcessionPaise,r.openingOutstandingPaise].every(n=>Number.isSafeInteger(n)&&n>=0)||r.totalPaise!==r.historicalPaidPaise+r.historicalConcessionPaise+r.openingOutstandingPaise||r.historicalPaidPaise!==input.items.reduce((s,i)=>s+i.historicalPaidPaise,0)||r.historicalConcessionPaise!==input.items.reduce((s,i)=>s+i.historicalConcessionPaise,0))throw new Error('Invalid opening balance response');
  return r;
 }

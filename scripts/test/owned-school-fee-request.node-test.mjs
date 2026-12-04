@@ -47,3 +47,10 @@ test('allocated payments and allocation-aware versioned requests accept only exa
 test('allocated request rejects duplicate items, client totals, invalid amount, extra fields and unconfirmed entry',()=>{
  for(const input of [{...allocate,totalPaise:300},{...allocate,reviewConfirmed:false},{...allocate,role:'admin'},{...allocate,reference:null},{...allocate,action:'post'},{...allocate,allocations:[allocate.allocations[0]]},{...allocate,allocations:[allocate.allocations[0],allocate.allocations[0]]},{...allocate,allocations:[{itemId:'F-01',amountPaise:100000000},allocate.allocations[1]]},{...allocate,allocations:[{itemId:'F-01',amountPaise:0.5},allocate.allocations[1]]}])assert.equal(parseFeeRequest(input),null);
 });
+
+test('historical opening API requires exact manual amounts and preview fingerprint for commit',()=>{
+ const input={...scope,action:'opening-preview',learnerPersonId:'child',cutoffDate:'2026-12-03',sourceReference:'HANDOVER-001',items:[{itemId:'F-01',historicalPaidPaise:100,historicalConcessionPaise:0}],reviewConfirmed:true};
+ assert.deepEqual(parseFeeRequest(input),input);
+ const committed={...input,action:'opening-commit',fingerprint:'a'.repeat(64)};assert.deepEqual(parseFeeRequest(committed),committed);
+ for(const invalid of [{...input,action:'opening-commit'},{...input,totalPaise:100},{...input,items:[{...input.items[0],historicalPaidPaise:-1}]},{...input,items:[input.items[0],input.items[0]]},{...input,reviewConfirmed:false}])assert.equal(parseFeeRequest(invalid),null);
+});

@@ -2,7 +2,7 @@ import {useRef,useState} from 'react';
 import type {FormEvent} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {Button} from '@components/ui/button';
-import {readOwnedSchoolFeeLedger,postOwnedSchoolFeeEntry,postOwnedSchoolAllocatedPayment,type SchoolFeeAllocatedCommand,reverseOwnedSchoolPayment,readOwnedSchoolReceipt,type SchoolFeeReversalCommand,type SchoolPaymentReceipt,type SchoolFeeLedger,type SchoolFeeLedgerCommand,type SchoolFeePaymentMethod,type OwnedSchoolProfileScope,type OwnedSchoolMode} from '../../services/ownedSchoolService';
+import {reviewOwnedSchoolOpening,type SchoolOpeningInput,type SchoolOpeningResult,readOwnedSchoolFeeLedger,postOwnedSchoolFeeEntry,postOwnedSchoolAllocatedPayment,type SchoolFeeAllocatedCommand,reverseOwnedSchoolPayment,readOwnedSchoolReceipt,type SchoolFeeReversalCommand,type SchoolPaymentReceipt,type SchoolFeeLedger,type SchoolFeeLedgerCommand,type SchoolFeePaymentMethod,type OwnedSchoolProfileScope,type OwnedSchoolMode} from '../../services/ownedSchoolService';
 const field='w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
 const money=(n:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(n/100);
 function paise(value:string){
@@ -17,6 +17,7 @@ export default function OwnedSchoolFeeLedger({uid,mode,scope}:{uid:string;mode:O
  return <Ledger key={q.dataUpdatedAt} ledger={q.data} scope={scope} mode={mode} refresh={()=>void q.refetch()}/>;
 }
 function Ledger({ledger,scope,mode,refresh}:{ledger:SchoolFeeLedger;scope:OwnedSchoolProfileScope;mode:OwnedSchoolMode;refresh:()=>void}){
+ const [openingForm,setOpeningForm]=useState(false);
  const [kind,setKind]=useState<'payment'|'concession'>('payment'),[multi,setMulti]=useState(false),[method,setMethod]=useState<SchoolFeePaymentMethod>('cash');
  const [pending,setPending]=useState(false),[notice,setNotice]=useState(''),[uncertain,setUncertain]=useState<SchoolFeeLedgerCommand|SchoolFeeAllocatedCommand|null>(null);
  const lock=useRef(false);
@@ -69,10 +70,13 @@ function Ledger({ledger,scope,mode,refresh}:{ledger:SchoolFeeLedger;scope:OwnedS
  }
  return <section className="space-y-3 border-t pt-3" aria-label="Student payment ledger">
   <div className="flex flex-wrap justify-between gap-2"><h4 className="font-semibold">Payment and concession ledger</h4><Button type="button" variant="outline" disabled={pending} onClick={refresh}>Refresh ledger</Button></div>
-  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{[['Assessed',ledger.totalPaise],['Net recorded payments',ledger.paidPaise],['Concessions',ledger.concessionPaise],['Outstanding',ledger.balancePaise],['Overdue',ledger.overduePaise]].map(([label,value])=><div key={label} className="rounded border p-2"><p className="text-xs">{label}</p><p className="font-semibold">{money(Number(value))}</p></div>)}</div>
+  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{[['Assessed',ledger.totalPaise],['Historical payments',ledger.historicalPaidPaise],['Historical concessions',ledger.historicalConcessionPaise],['New net recorded payments',ledger.paidPaise],['New concessions',ledger.concessionPaise],['Outstanding',ledger.balancePaise],['Overdue',ledger.overduePaise]].map(([label,value])=><div key={label} className="rounded border p-2"><p className="text-xs">{label}</p><p className="font-semibold">{money(Number(value))}</p></div>)}</div>
   <p className="text-xs text-slate-500">As of {ledger.asOf}. Overdue means unpaid fees with a due date before today. Recorded collections only; no bank verification or payment processing.</p>
-  <ul className="divide-y rounded border">{ledger.items.map(i=><li key={i.itemId} className="space-y-1 p-2 text-sm"><p className="font-medium">{i.label} · Due {i.dueDate}</p><p>Net recorded payments {money(i.paidPaise)} · Concession {money(i.concessionPaise)} · Remaining {money(i.balancePaise)}</p></li>)}</ul>
-  {ledger.yearOpen&&available.length>0&&!uncertain&&!uncertainReversal&&!reversalTarget&&<form onSubmit={submit} className="space-y-3 rounded border p-3"><fieldset disabled={pending} className="space-y-2">
+  <ul className="divide-y rounded border">{ledger.items.map(i=><li key={i.itemId} className="space-y-1 p-2 text-sm"><p className="font-medium">{i.label} · Due {i.dueDate}</p><p>Historical paid {money(i.historicalPaidPaise)} · Historical concession {money(i.historicalConcessionPaise)} · New net paid {money(i.paidPaise)} · New concession {money(i.concessionPaise)} · Remaining {money(i.balancePaise)}</p></li>)}</ul>
+  {ledger.openingCutoffDate&&<p className="text-sm">Historical balance recorded through {ledger.openingCutoffDate} · Source {ledger.openingSourceReference}. New transactions must be dated after this cutoff.</p>}
+  {mode==='admin'&&ledger.yearOpen&&ledger.revision===0&&!ledger.openingCutoffDate&&!uncertain&&!uncertainReversal&&!pending&&!openingForm&&<Button type="button" variant="outline" onClick={()=>setOpeningForm(true)}>Enter historical opening balance</Button>}
+  {openingForm&&<OpeningBalanceForm scope={scope} ledger={ledger} refresh={refresh} cancel={()=>setOpeningForm(false)}/>}
+  {!openingForm&&ledger.yearOpen&&available.length>0&&!uncertain&&!uncertainReversal&&!reversalTarget&&<form onSubmit={submit} className="space-y-3 rounded border p-3"><fieldset disabled={pending} className="space-y-2">
    <h5 className="font-medium">Record verified financial entry</h5>
    <label className="block text-sm">Entry type<select className={field} value={kind} onChange={e=>setKind(e.target.value as typeof kind)}><option value="payment">Payment received</option>{mode==='admin'&&<option value="concession">Approved concession</option>}</select></label>
    {kind==='payment'&&available.length>=2&&<label className="flex gap-2 text-sm"><input type="checkbox" checked={multi} onChange={e=>setMulti(e.target.checked)}/>Allocate one payment across multiple fee items</label>}
@@ -138,4 +142,32 @@ function ReceiptActions({scope,operationId,disabled}:{scope:OwnedSchoolProfileSc
   })();
  }
  return <div className="space-y-2"><Button type="button" variant="outline" disabled={disabled||busy} onClick={()=>void load()}>{busy?'Verifying…':'View receipt'}</Button>{receipt&&<div className="rounded border p-2 text-xs"><p>{receipt.payment.receiptNumber} · {receipt.status==='void'?'VOID':'Recorded'} · {money(receipt.payment.amountPaise)}</p>{receipt.allocationItems&&<ul>{receipt.allocationItems.map(a=><li key={a.itemId}>{a.label} · {money(a.amountPaise)}</li>)}</ul>}<Button type="button" variant="outline" disabled={disabled||busy} onClick={print}>Print / Save PDF</Button></div>}{error&&<p role="alert" className="text-xs">{error}</p>}</div>;
+}
+
+function OpeningBalanceForm({scope,ledger,refresh,cancel}:{scope:OwnedSchoolProfileScope;ledger:SchoolFeeLedger;refresh:()=>void;cancel:()=>void}){
+ const [preview,setPreview]=useState<{input:SchoolOpeningInput;result:SchoolOpeningResult}|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[uncertainCommit,setUncertainCommit]=useState(false);
+ const lock=useRef(false);
+ function zeroAmount(raw:string){const v=raw.trim();return /^0(?:\.0{1,2})?$/.test(v)?0:paise(v);}
+ async function submit(e:FormEvent<HTMLFormElement>){
+  e.preventDefault();if(lock.current)return;setNotice('');
+  const d=new FormData(e.currentTarget),v=(k:string)=>String(d.get(k)??'').trim();
+  lock.current=true;setBusy(true);
+  try{
+   const input:SchoolOpeningInput={cutoffDate:v('cutoff'),sourceReference:v('source').toUpperCase(),items:ledger.items.map(i=>({itemId:i.itemId,historicalPaidPaise:zeroAmount(v('paid-'+i.itemId)),historicalConcessionPaise:zeroAmount(v('concession-'+i.itemId))}))};
+   setPreview({input,result:await reviewOwnedSchoolOpening(scope,input)});
+  }catch(error){setNotice(error instanceof Error?error.message:'Opening balance preview failed.');}
+  finally{lock.current=false;setBusy(false);}
+ }
+ async function commit(){
+  if(!preview||lock.current)return;lock.current=true;setBusy(true);setNotice('');
+  try{await reviewOwnedSchoolOpening(scope,preview.input,preview.result.fingerprint);refresh();}
+  catch{setUncertainCommit(true);setNotice('Save could not be confirmed. Retry exactly this reviewed balance, or refresh and reconcile before entering another balance.');}
+  finally{lock.current=false;setBusy(false);}
+ }
+ return <section className="space-y-3 rounded border p-3" aria-label="Historical opening balance">
+  <h5 className="font-semibold">Manual historical fee entry</h5><p className="text-sm">Use verified school handover records. Enter the amounts already received and concessions approved through the inclusive cutoff date. No new receipts are issued. The saved opening balance cannot be edited here.</p>
+  {!preview?<form onSubmit={submit} className="space-y-3"><fieldset disabled={busy} className="space-y-2"><label className="block text-sm">Last historical date<input name="cutoff" type="date" max={ledger.asOf} required className={field}/></label><label className="block text-sm">Source record code<input name="source" required maxLength={32} pattern="[A-Za-z0-9][A-Za-z0-9-]{0,31}" className={field} placeholder="HANDOVER-001"/></label>{ledger.items.map(i=><div key={i.itemId} className="space-y-2 rounded border p-2"><p className="font-medium text-sm">{i.label} · Assessed {money(i.amountPaise)}</p><label className="block text-sm">Previously received (₹)<input name={'paid-'+i.itemId} inputMode="decimal" required className={field}/></label><label className="block text-sm">Previous concession (₹)<input name={'concession-'+i.itemId} inputMode="decimal" required className={field}/></label></div>)}<label className="flex gap-2 text-sm"><input type="checkbox" required/>I reviewed these figures against the original fee records.</label><Button type="submit" disabled={busy}>Preview opening balance</Button></fieldset></form>:<div className="space-y-2"><p className="font-medium text-sm">Review through {preview.result.cutoffDate} · {preview.result.sourceReference}</p><ul className="text-sm">{preview.result.items.map(i=><li key={i.itemId}>{ledger.items.find(a=>a.itemId===i.itemId)?.label??i.itemId}: historical paid {money(i.historicalPaidPaise)} · concession {money(i.historicalConcessionPaise)}</li>)}</ul><p className="text-sm">Assessed {money(preview.result.totalPaise)} · Historical paid {money(preview.result.historicalPaidPaise)} · Historical concession {money(preview.result.historicalConcessionPaise)}</p><p className="font-semibold">Opening outstanding: {money(preview.result.openingOutstandingPaise)}</p><Button type="button" disabled={busy} onClick={()=>void commit()}>{uncertainCommit?'Retry exact reviewed save':'Confirm and save opening balance'}</Button>{!uncertainCommit&&<Button type="button" variant="outline" disabled={busy} onClick={()=>setPreview(null)}>Edit before saving</Button>}</div>}
+  {!uncertainCommit&&<Button type="button" variant="outline" disabled={busy} onClick={cancel}>Cancel historical entry</Button>}
+  {notice&&<p role="alert" className="text-sm">{notice}</p>}
+ </section>;
 }

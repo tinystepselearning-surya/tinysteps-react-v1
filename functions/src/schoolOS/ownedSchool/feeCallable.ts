@@ -21,16 +21,25 @@ export const ownedSchoolManageFees=onCall({region:'asia-south1',memory:'256MiB',
    case 'read':return await service.read(uid,input);
    case 'assign':return await service.assign(uid,input);
    case 'ledger':return await service.ledger(uid,input,false);
-   case 'ledger-v2':return await service.ledger(uid,input,true);
-   case 'report':return await service.report(uid,input);
-   case 'summary':return await service.summary(uid,input);
+   case 'ledger-v2':return await service.ledger(uid,input,true,false);
+   case 'ledger-v3':return await service.ledger(uid,input,true,true);
+   case 'report':return await service.report(uid,input,false);
+   case 'report-v3':return await service.report(uid,input,true);
+   case 'summary':return await service.summary(uid,input,false);
+   case 'summary-v3':return await service.summary(uid,input,true);
    case 'post':return await service.post(uid,input,false);
-   case 'post-v2':return await service.post(uid,input,true);
-   case 'allocate-payment':return await service.post(uid,input,true);
+   case 'post-v2':return await service.post(uid,input,true,false);
+   case 'post-v3':return await service.post(uid,input,true,true);
+   case 'allocate-payment':return await service.post(uid,input,true,false);
+   case 'allocate-payment-v3':return await service.post(uid,input,true,true);
+   case 'opening-preview':return await service.opening(uid,input,false);
+   case 'opening-commit':return await service.opening(uid,input,true,input.fingerprint);
    case 'reverse':return await service.reverse(uid,input,false);
-   case 'reverse-v2':return await service.reverse(uid,input,true);
+   case 'reverse-v2':return await service.reverse(uid,input,true,false);
+   case 'reverse-v3':return await service.reverse(uid,input,true,true);
    case 'receipt':return await service.receipt(uid,input,false);
-   case 'receipt-v2':return await service.receipt(uid,input,true);
+   case 'receipt-v2':return await service.receipt(uid,input,true,false);
+   case 'receipt-v3':return await service.receipt(uid,input,true,true);
   }
  }catch(error){
   if(error instanceof HttpsError)throw error;
