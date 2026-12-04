@@ -8,6 +8,8 @@ import EarlyYearsPathway from './EarlyYearsPathway';
 import { schoolVisitGuidance } from '../../../lib/publicSchoolLocalDiscovery.js';
 import Meta from '../../../components/common/Meta';
 import SchoolAdmissionsActions, { trackSchoolContact } from './SchoolAdmissionsActions';
+import type { SubmitSchoolEnquiry } from '../../../lib/publicSchoolEnquiryForm.js';
+import type { SchoolEnquiryIntent } from '../../../lib/publicSchoolAdmissions.js';
 import { getSchoolPreview, getSchoolPreviewDirectory, getPublishedSchoolDirectory, type SchoolPreview } from '../../../lib/publicSchoolPreviewModel.js';
 
 import { buildSchoolCampusSeo, buildSchoolDetailSeo, buildSchoolDirectorySeo, SCHOOL_PRODUCTION_RENDERED_PATHS, schoolCampusFaq, schoolCampusSummary } from '../../../lib/publicSchoolSeo.js';
@@ -21,7 +23,7 @@ const offeringCopy: Record<string, { title: string; description: string; questio
   'pre-primary': { title: 'Preschool & pre-primary', description: 'A thoughtful start to early education — building language, curiosity and the confidence to learn.', questions: ['Age eligibility and class placement', 'Learning approach and daily routine', 'School hours and admission requirements'] },
   daycare: { title: 'Daycare', description: 'A separate childcare offering for families exploring care that fits their child’s routines and needs.', questions: ['Age eligibility and available care hours', 'Daily routines and care arrangements', 'Pickup arrangements and fees'] },
 };
-function Header({ campus, preview }: { campus?: SchoolPreview; preview: boolean }) {
+function Header({ campus, preview, enquiryHref, enquiryAvailable }: { campus?: SchoolPreview; preview: boolean; enquiryHref?: string; enquiryAvailable?: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const navId = useId();
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -46,7 +48,7 @@ function Header({ campus, preview }: { campus?: SchoolPreview; preview: boolean 
           {campus && <span className="block text-xs text-[var(--ts-sunrise-body)]">Managed by {campus.managementName}</span>}</span>
         </Link>
         <div className="flex shrink-0 items-center gap-2 xl:order-3">
-          {admissions && <Link to={admissions.path} onClick={() => setMenuOpen(false)} className="inline-flex min-h-11 items-center justify-center rounded-full bg-[var(--ts-sunrise-navy)] px-4 py-2 text-sm font-semibold text-white motion-safe:transition-colors motion-safe:duration-200 hover:bg-[var(--ts-sunrise-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ts-sunrise-purple)]">Admissions</Link>}
+          {admissions && <Link to={enquiryHref ?? admissions.path} onClick={() => setMenuOpen(false)} className="inline-flex min-h-11 items-center justify-center rounded-full bg-[var(--ts-sunrise-navy)] px-4 py-2 text-sm font-semibold text-white motion-safe:transition-colors motion-safe:duration-200 hover:bg-[var(--ts-sunrise-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ts-sunrise-purple)]">{enquiryAvailable ? 'Enquire' : 'Admissions'}</Link>}
           <button ref={menuButton} type="button" aria-label={menuOpen ? 'Close school menu' : 'Open school menu'} aria-expanded={menuOpen} aria-controls={navId} onClick={() => setMenuOpen(open => !open)} className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--ts-sunrise-border)] text-[var(--ts-sunrise-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ts-sunrise-purple)] lg:hidden">{menuOpen ? <X aria-hidden="true" className="h-5 w-5" /> : <Menu aria-hidden="true" className="h-5 w-5" />}</button>
         </div>
         <nav id={navId} aria-label="School navigation" className={(menuOpen ? 'flex' : 'hidden') + ' w-full flex-col gap-1 border-t border-[var(--ts-sunrise-border)] pt-3 text-sm font-medium lg:order-3 lg:flex lg:flex-row lg:flex-wrap lg:items-center lg:gap-1 xl:order-2 xl:w-auto xl:border-t-0 xl:pt-0'}>
@@ -92,13 +94,16 @@ function Directory({ preview, campuses }: { preview: boolean; campuses: SchoolPr
     <SchoolFooter />
   </div>;
 }
-function Campus({ campus, preview }: { campus: SchoolPreview; preview: boolean }) {
+function Campus({ campus, preview, submitEnquiry }: { campus: SchoolPreview; preview: boolean; submitEnquiry?: SubmitSchoolEnquiry }) {
   const seo = buildSchoolCampusSeo(campus, { preview });
   const faq = schoolCampusFaq(campus);
   const [programme, setProgramme] = useState('not-sure');
+  const [intent, setIntent] = useState<SchoolEnquiryIntent>('admissions');
+  const enquiryAvailable = import.meta.env.DEV || Boolean(submitEnquiry || campus.admissionsPhone || campus.admissionsWhatsApp);
+  const chooseClass = (key: string) => { setProgramme(key); setIntent('admissions'); };
   return <div data-ts-surface="public" className="flex min-h-screen flex-col font-body print:block print:min-h-0">
     <Meta title={seo.title} description={seo.description} canonical={seo.canonical} robots={seo.robots} jsonLd={seo.jsonLd} />
-    <Header campus={campus} preview={preview} />
+    <Header campus={campus} preview={preview} enquiryHref={enquiryAvailable ? "#admissions" : undefined} enquiryAvailable={enquiryAvailable} />
     <main id="school-main" tabIndex={-1} className="flex-1 print:block">
       <section className="ts-sunrise-hero">
         <div className={frame + ' grid items-center gap-7 py-10 sm:py-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-12'}>
@@ -108,7 +113,7 @@ function Campus({ campus, preview }: { campus: SchoolPreview; preview: boolean }
             <p className="mt-3 font-heading text-xl font-semibold leading-snug text-[var(--ts-sunrise-text-purple)] sm:text-2xl">Little learners. Big possibilities.</p>
             <p className="mt-5 max-w-xl text-lg leading-relaxed">{schoolCampusSummary(campus)}</p>
             <p className="mt-3 max-w-xl text-base leading-relaxed text-[var(--ts-sunrise-body)]">Our vision is to nurture curiosity, confidence and independence through meaningful early learning.</p>
-            <div className="mt-8 flex flex-wrap gap-3"><a href="#admissions" className={primary}>Explore admissions</a><a href="#programmes" className={secondary}>Our programmes</a></div>
+            <div className="mt-8 flex flex-wrap gap-3"><a href="#admissions" onClick={() => setIntent('admissions')} className={primary}>{enquiryAvailable ? 'Enquire about admissions' : 'Explore admissions'}</a><a href="#programmes" className={secondary}>Our programmes</a></div>
           </div>
           <SchoolHeroVisual campus={campus} />
         </div>
@@ -128,22 +133,22 @@ function Campus({ campus, preview }: { campus: SchoolPreview; preview: boolean }
             const copy = offeringCopy[offering.key];
             return <article key={offering.key} className={card}><span className="mb-5 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--ts-sunrise-blue)] text-[var(--ts-sunrise-navy)]">{offering.key === 'daycare' ? <HeartHandshake aria-hidden="true" className="h-7 w-7" /> : <BookOpen aria-hidden="true" className="h-7 w-7" />}</span><h3 className="text-2xl font-bold">{copy?.title ?? offering.label}</h3>{offering.key === 'pre-primary' && campus.earlyYears && <p className="mt-2 text-sm font-semibold text-[var(--ts-sunrise-text-purple)]">{campus.earlyYears.title} · {campus.earlyYears.classes.map(level => level.name).join(' · ')}</p>}<p className="mt-4 leading-relaxed">{copy?.description ?? 'Contact the school for programme details.'}</p>
               {copy && <><p className="mt-5 text-xs font-semibold uppercase tracking-wider text-[var(--ts-sunrise-text-purple)]">Explore the essentials</p><ul className="mt-3 list-disc space-y-2 pl-5">{copy.questions.map(question => <li key={question}>{question}</li>)}</ul></>}
-              <div className="mt-6 flex flex-wrap gap-4">{getSchoolDetailPage(campus, offering.key) && <Link to={campus.path + '/' + offering.key} className="font-semibold underline">Explore {copy?.title ?? offering.label}</Link>}<a href="#admissions" onClick={() => setProgramme(offering.key)} className="font-semibold underline">Enquire about {copy?.title ?? offering.label}</a></div>
+              <div className="mt-6 flex flex-wrap gap-4">{getSchoolDetailPage(campus, offering.key) && <Link to={campus.path + '/' + offering.key} className="font-semibold underline">Explore {copy?.title ?? offering.label}</Link>}{enquiryAvailable && <a href="#admissions" onClick={() => chooseClass(offering.key)} className="inline-flex min-h-11 items-center font-semibold underline">Enquire about {copy?.title ?? offering.label}</a>}</div>
             </article>;
           })}</div>
         </div>
       </section>
-      {campus.earlyYears && <section className={frame + ' py-9 sm:py-12'}><EarlyYearsPathway programme={campus.earlyYears} /></section>}
+      {campus.earlyYears && <section className={frame + ' py-9 sm:py-12'}><EarlyYearsPathway programme={campus.earlyYears} enquiryHref={enquiryAvailable ? "#admissions" : undefined} onChooseClass={chooseClass} /></section>}
       <SchoolCampusGallery campus={campus} />
-      <section id="admissions" className={frame + ' scroll-mt-8 py-10 sm:py-14'}>
+      <section id="admissions" tabIndex={-1} className={frame + ' scroll-mt-8 py-10 sm:py-14'}>
         <h2 className={display + ' text-3xl sm:text-5xl'}>Find the right start for your child</h2>
         <p className="mt-4 max-w-3xl text-lg">We encourage families to understand the learning approach, ask questions and experience the campus before making a decision.</p>
-        <div className="mt-8 grid gap-4 md:grid-cols-3">{[['01', 'Explore the offerings', 'Understand the difference between early education and daycare.'], ['02', 'Plan a campus visit', 'Find the campus and prepare questions about learning, routines and care.'], ['03', 'Discuss admission', 'Confirm eligibility, availability, fees and next steps with the school.']].map(([num, title, description]) => <article key={num} className={card}><p className="font-semibold text-[var(--ts-sunrise-text-purple)]">{num}</p><h3 className="mt-3 text-xl font-bold">{title}</h3><p className="mt-3">{description}</p></article>)}</div>
-        <SchoolAdmissionsActions campus={campus} programme={programme} onProgrammeChange={setProgramme} />
+        <SchoolAdmissionsActions campus={campus} programme={programme} onProgrammeChange={setProgramme} intent={intent} onIntentChange={setIntent} submitEnquiry={submitEnquiry} />
+        <div className="mt-6 grid gap-3 md:grid-cols-3">{[['01', 'Explore the offerings', 'Understand the difference between early education and daycare.'], ['02', 'Plan a campus visit', 'Find the campus and prepare questions about learning, routines and care.'], ['03', 'Discuss admission', 'Confirm eligibility, availability, fees and next steps with the school.']].map(([num, title, description]) => <article key={num} className={card}><p className="font-semibold text-[var(--ts-sunrise-text-purple)]">{num}</p><h3 className="mt-3 text-xl font-bold">{title}</h3><p className="mt-3">{description}</p></article>)}</div>
       </section>
       <section id="visit" className="scroll-mt-8 bg-[var(--ts-sunrise-blue)]">
         <div className={frame + ' grid gap-8 py-14 md:grid-cols-2 sm:py-20'}>
-          <div><h2 className="text-3xl font-bold">Visit our campus</h2><p className="mt-4 text-lg font-semibold">{campus.brandName}</p><p className="mt-2">{campus.address ?? campus.locality + ', ' + campus.region + ' ' + campus.postalCode + ', ' + campus.country}</p><p className="mt-5">Ask about the learning spaces, classroom routines, teacher guidance and care arrangements when visiting.</p>{!campus.admissionsPhone && <p className="mt-4 text-sm">Admissions phone and visit booking are pending confirmation.</p>}</div>
+          <div><h2 className="text-3xl font-bold">Visit our campus</h2><p className="mt-4 text-lg font-semibold">{campus.brandName}</p><p className="mt-2">{campus.address ?? campus.locality + ', ' + campus.region + ' ' + campus.postalCode + ', ' + campus.country}</p><p className="mt-5">Ask about the learning spaces, classroom routines, teacher guidance and care arrangements when visiting.</p>{enquiryAvailable && <a href="#admissions" onClick={() => setIntent('campus-visit')} className={primary + ' mt-5'}>Request a campus visit</a>}</div>
           <PreviewMap key={campus.slug} campus={campus} />
         </div>
       </section>
@@ -160,29 +165,32 @@ function Campus({ campus, preview }: { campus: SchoolPreview; preview: boolean }
     <SchoolFooter campus={campus} />
   </div>;
 }
-function Detail({ campus, detail, preview }: { campus: SchoolPreview; detail: SchoolDetailPage; preview: boolean }) {
+function Detail({ campus, detail, preview, submitEnquiry }: { campus: SchoolPreview; detail: SchoolDetailPage; preview: boolean; submitEnquiry?: SubmitSchoolEnquiry }) {
   const seo = buildSchoolDetailSeo(campus, detail.segment, { preview });
   const [programme, setProgramme] = useState(detail.programme);
+  const [intent, setIntent] = useState<SchoolEnquiryIntent>(detail.segment === 'contact' ? 'campus-visit' : 'admissions');
+  const enquiryAvailable = import.meta.env.DEV || Boolean(submitEnquiry || campus.admissionsPhone || campus.admissionsWhatsApp);
+  const chooseClass = (key: string) => { setProgramme(key); setIntent('admissions'); };
   const links = getSchoolDetailPages(campus).filter(item => item.segment !== detail.segment);
   return <div data-ts-surface="public" className="flex min-h-screen flex-col font-body print:block print:min-h-0">
     <Meta title={seo.title} description={seo.description} canonical={seo.canonical} robots={seo.robots} jsonLd={seo.jsonLd} />
-    <Header campus={campus} preview={preview} />
+    <Header campus={campus} preview={preview} enquiryHref={enquiryAvailable ? "#school-enquiry" : undefined} enquiryAvailable={enquiryAvailable} />
     <main id="school-main" tabIndex={-1} className="flex-1 print:block">
       <section className="ts-sunrise-hero">
         <div className={frame + ' py-8 sm:py-11'}>
           <nav aria-label="Breadcrumb" className="mb-5 flex flex-wrap gap-2 text-xs text-[var(--ts-sunrise-body)] sm:text-sm"><Link to="/schools" className="underline">Our schools</Link><span aria-hidden="true">/</span><Link to={campus.path} className="underline">{campus.brandName}</Link><span aria-hidden="true">/</span><span aria-current="page">{detail.label}</span></nav>
           <div className="grid items-center gap-7 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-            <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ts-sunrise-text-purple)]">{campus.brandName} · {campus.locality}</p><h1 className={display + ' mt-3 max-w-3xl text-[clamp(2rem,4.3vw,3.5rem)]'}>{detail.heading}</h1><p className="mt-4 max-w-2xl text-base leading-relaxed text-[var(--ts-sunrise-body)] sm:text-lg">{detail.introduction}</p><div className="mt-6 flex flex-wrap gap-3"><a href="#school-enquiry" className={primary + ' gap-2'}>{detail.segment === 'contact' ? 'Plan a visit' : detail.segment === 'admissions' ? 'Explore enquiry options' : 'Discuss your child’s needs'} <ArrowRight aria-hidden="true" className="h-4 w-4" /></a><Link to={campus.path} className={secondary}>Campus home</Link></div></div>
+            <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ts-sunrise-text-purple)]">{campus.brandName} · {campus.locality}</p><h1 className={display + ' mt-3 max-w-3xl text-[clamp(2rem,4.3vw,3.5rem)]'}>{detail.heading}</h1><p className="mt-4 max-w-2xl text-base leading-relaxed text-[var(--ts-sunrise-body)] sm:text-lg">{detail.introduction}</p><div className="mt-6 flex flex-wrap gap-3"><a href="#school-enquiry" onClick={() => setIntent(detail.segment === 'contact' ? 'campus-visit' : 'admissions')} className={primary + ' gap-2'}>{enquiryAvailable ? (detail.segment === 'contact' ? 'Request a campus visit' : 'Enquire now') : 'Admissions & contact information'} <ArrowRight aria-hidden="true" className="h-4 w-4" /></a><Link to={campus.path} className={secondary}>Campus home</Link></div></div>
             <SchoolDetailVisual segment={detail.segment} />
           </div>
         </div>
       </section>
-      {campus.earlyYears && ['pre-primary', 'curriculum', 'admissions'].includes(detail.segment) && <section className={frame + ' py-9 sm:py-12'}><EarlyYearsPathway programme={campus.earlyYears} /></section>}
+      {campus.earlyYears && ['pre-primary', 'curriculum', 'admissions'].includes(detail.segment) && <section className={frame + ' py-9 sm:py-12'}><EarlyYearsPathway programme={campus.earlyYears} enquiryHref={enquiryAvailable ? "#school-enquiry" : undefined} onChooseClass={chooseClass} /></section>}
       <section className={frame + ' py-9 sm:py-12'}><SchoolDetailContent detail={detail} /></section>
       {detail.segment === 'contact' && <section className="bg-[var(--ts-sunrise-blue)]"><div className={frame + ' grid gap-8 py-12 md:grid-cols-2'}><div><h2 className="text-3xl font-bold">Campus location</h2><p className="mt-4 font-semibold">{campus.brandName}</p><p className="mt-2">{campus.address ?? campus.locality + ', ' + campus.region + ' ' + campus.postalCode + ', ' + campus.country}</p></div><PreviewMap key={campus.slug} campus={campus} /></div></section>}
-      <section id="school-enquiry" className={frame + ' scroll-mt-8 py-9 sm:py-12'}>
+      <section id="school-enquiry" tabIndex={-1} className={frame + ' scroll-mt-8 py-9 sm:py-12'}>
         <h2 className="text-3xl font-bold">Talk to the school</h2>
-        <SchoolAdmissionsActions campus={campus} programme={programme} onProgrammeChange={setProgramme} initialIntent={detail.segment === 'contact' ? 'campus-visit' : 'admissions'} />
+        <SchoolAdmissionsActions campus={campus} programme={programme} onProgrammeChange={setProgramme} intent={intent} onIntentChange={setIntent} submitEnquiry={submitEnquiry} />
       </section>
       <section className={frame + ' py-9 sm:py-12'}>
         <h2 className="text-3xl font-bold">Frequently asked questions</h2>
@@ -193,7 +201,7 @@ function Detail({ campus, detail, preview }: { campus: SchoolPreview; detail: Sc
     <SchoolFooter campus={campus} />
   </div>;
 }
-export default function SchoolWebsitePreviewPage({ publishedPath }: { publishedPath?: string } = {}) {
+export default function SchoolWebsitePreviewPage({ publishedPath, submitEnquiry }: { publishedPath?: string; submitEnquiry?: SubmitSchoolEnquiry } = {}) {
   const params = useParams<{ campusSlug: string; section: string }>();
   const preview = publishedPath === undefined;
   const segments = publishedPath?.split('/').filter(Boolean) ?? [];
@@ -203,10 +211,10 @@ export default function SchoolWebsitePreviewPage({ publishedPath }: { publishedP
   const validRoute = preview ? import.meta.env.DEV : SCHOOL_PRODUCTION_RENDERED_PATHS.includes(publishedPath!);
   if (validRoute && !campusSlug) return <Directory preview={preview} campuses={campuses} />;
   const campus = validRoute && campusSlug ? (preview ? getSchoolPreview(campusSlug) : campuses.find(item => item.slug === campusSlug)) : null;
-  if (campus && !section) return <Campus key={campus.slug} campus={campus} preview={preview} />;
+  if (campus && !section) return <Campus key={campus.slug} campus={campus} preview={preview} submitEnquiry={submitEnquiry} />;
   if (campus && section) {
     const detail = getSchoolDetailPage(campus, section);
-    if (detail) return <Detail key={detail.path} campus={campus} detail={detail} preview={preview} />;
+    if (detail) return <Detail key={detail.path} campus={campus} detail={detail} preview={preview} submitEnquiry={submitEnquiry} />;
   }
   return <main className={frame + ' py-16'}><Meta title="School not found | Tiny Steps" robots="noindex, nofollow" /><h1 className="text-3xl font-bold">School not found</h1><Link className="mt-4 inline-block underline" to="/schools">View our schools</Link></main>;
 }
