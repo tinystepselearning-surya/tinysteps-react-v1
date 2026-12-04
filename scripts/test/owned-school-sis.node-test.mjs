@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createOwnedCentre, setCentreHead, getOwnedCentre, setSchoolTeacher, setClassroomTeacher, listTeacherCentres, requireSchoolTeacher, hasCurrentClassroomAssignment, requireClassroomTeacher, resolvePublicOwnedCentre } from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance, createSchoolFeePlan, listSchoolFeePlans, readSchoolFeeAssessment, assignSchoolFeePlan, readSchoolFeeLedger, postSchoolFeeEntry, reverseSchoolFeePayment, readSchoolPaymentReceipt, readSchoolFeeReport, readSchoolFeeSummary, prepareSchoolFeeOpening, recordSchoolFeeRefund, setSchoolParentAccess, readSchoolParentChild } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance, createSchoolFeePlan, listSchoolFeePlans, readSchoolFeeAssessment, assignSchoolFeePlan, readSchoolFeeLedger, postSchoolFeeEntry, reverseSchoolFeePayment, readSchoolPaymentReceipt, readSchoolFeeReport, readSchoolFeeSummary, prepareSchoolFeeOpening, recordSchoolFeeRefund, setSchoolParentAccess, readSchoolParentChild, listSchoolParentChildren, listSchoolParentApprovals } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
 
 import { parseSisReadRequest } from '../../functions/src/schoolOS/ownedSchool/sisReadRequest.ts';
 import { parseSisFamilyRequest } from '../../functions/src/schoolOS/ownedSchool/sisFamilyRequest.ts';
@@ -1139,6 +1139,7 @@ test('v4 refund-aware ledger can accept new payments without altering historical
 const parentGrant={...lookup,guardianPersonId:'guardian',relationshipType:'parent',active:true,reviewConfirmed:true};
 async function parentReady(){
  const f=await admitted();
+ f.data.set(f.guardianPath,{...f.data.get(f.guardianPath),updatedAt:{seconds:1796400000,nanoseconds:0}});
  const authId=keys.auth('parent'),roleId=authority.parentRoleKey('guardian');
  f.data.set('authIdentities/'+authId,{schemaVersion:1,authIdentityId:authId,provider:'firebase',providerSubject:'parent',personId:'guardian',status:'active'});
  f.data.set('users/parent',{uid:'parent',canonicalPersonId:'guardian',role:'parent',status:'active'});
@@ -1170,9 +1171,9 @@ test('school parent loses access immediately after relationship, account, identi
  assert.equal((await f.op(setSchoolParentAccess,'admin',{...parentGrant,active:false})).changed,false);
 });
 test('closed year, withdrawn registration and paused centre deny parent reads; approval does not create a second identity',async()=>{
- const f=await parentReady(),identities=structuredClone([...f.data].filter(([k])=>!k.startsWith('ownedSchoolCentres/')));
+ const f=await parentReady(),identities=structuredClone([...f.data].filter(([k])=>!k.startsWith('ownedSchoolCentres/')&&!k.startsWith('ownedSchoolParentAccess/')));
  await f.op(setSchoolParentAccess,'admin',parentGrant);
- assert.deepEqual([...f.data].filter(([k])=>!k.startsWith('ownedSchoolCentres/')),identities);
+ assert.deepEqual([...f.data].filter(([k])=>!k.startsWith('ownedSchoolCentres/')&&!k.startsWith('ownedSchoolParentAccess/')),identities);
  const reg=f.data.get(registrationDoc);f.data.set(registrationDoc,{...reg,status:'withdrawn'});await assert.rejects(f.op(readSchoolParentChild,'parent',lookup),denied);f.data.set(registrationDoc,reg);
  const centre=f.data.get('organisations/'+org);f.data.set('organisations/'+org,{...centre,status:'paused'});await assert.rejects(f.op(readSchoolParentChild,'parent',lookup),denied);f.data.set('organisations/'+org,centre);
  await f.close();await assert.rejects(f.op(readSchoolParentChild,'parent',lookup),denied);
@@ -1184,4 +1185,22 @@ test('parent grant cannot approve unrelated guardian or bypass an inactive canon
  assert.deepEqual([...f.data],before);
  const path='roleAssignments/'+authority.parentRoleKey('guardian');f.data.set(path,{...f.data.get(path),status:'inactive'});
  await assert.rejects(f.op(setSchoolParentAccess,'admin',parentGrant),failed);
+});
+
+const discover=(tx,a,u,_i,t)=>listSchoolParentChildren(tx,a,u,t);
+test('guardian-scoped discovery respects review, revocation and updated relationship version',async()=>{
+ const f=await parentReady();assert.deepEqual(await f.op(discover,'parent'),{children:[]});
+ await f.op(setSchoolParentAccess,'admin',parentGrant);
+ assert.equal((await f.op(discover,'parent')).children.length,1);
+ await assert.rejects(f.op(discover,'outsider'),denied);
+ f.data.set(f.guardianPath,{...f.data.get(f.guardianPath),updatedAt:{seconds:1796400001,nanoseconds:0}});
+ assert.deepEqual(await f.op(discover,'parent'),{children:[]});await assert.rejects(f.op(readSchoolParentChild,'parent',lookup),denied);
+ assert.equal((await f.op(listSchoolParentApprovals,'admin',lookup)).approvals[0].requiresReview,true);
+ await f.op(setSchoolParentAccess,'admin',parentGrant);assert.equal((await f.op(discover,'parent')).children.length,1);
+ await f.op(setSchoolParentAccess,'admin',{...parentGrant,active:false});assert.deepEqual(await f.op(discover,'parent'),{children:[]});
+});
+test('only central admin can inspect parent approvals',async()=>{
+ const f=await parentReady();assert.equal((await f.op(listSchoolParentApprovals,'admin',lookup)).approvals[0].approved,false);
+ await f.op(setSchoolParentAccess,'admin',parentGrant);assert.equal((await f.op(listSchoolParentApprovals,'admin',lookup)).approvals[0].approved,true);
+ await assert.rejects(f.op(listSchoolParentApprovals,'head',lookup),denied);await assert.rejects(f.op(listSchoolParentApprovals,'parent',lookup),denied);
 });

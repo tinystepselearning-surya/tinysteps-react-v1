@@ -4,7 +4,7 @@ import { FieldValue, FieldPath } from 'firebase-admin/firestore';
 import { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId, buildGuardianRelationshipId } from '../identity/idStrategy';
 import { createOwnedCentre, resolvePublicOwnedCentre, getOwnedCentre, setCentreHead, listOwnedCentres, requireAdmin, setSchoolTeacher, setClassroomTeacher, listSchoolTeachers, listTeacherCentres, requireSchoolTeacher, hasCurrentClassroomAssignment, requireClassroomTeacher, type StaffKeys, type CentreDirectoryMode, type CentreDirectoryTransaction } from './centreFoundation';
 
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance, createSchoolFeePlan, listSchoolFeePlans, readSchoolFeeAssessment, assignSchoolFeePlan, readSchoolFeeLedger, postSchoolFeeEntry, reverseSchoolFeePayment, readSchoolPaymentReceipt, readSchoolFeeReport, readSchoolFeeSummary, prepareSchoolFeeOpening, recordSchoolFeeRefund, type TeacherAuthority, type TeacherRosterTransaction, type AcademicEditTransaction, type SchoolProfileTransaction, type SisIntakeTransaction, type SisFamilyTransaction, type SisFamilyAuthority, type SisReadTransaction } from './sisFoundation';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance, createSchoolFeePlan, listSchoolFeePlans, readSchoolFeeAssessment, assignSchoolFeePlan, readSchoolFeeLedger, postSchoolFeeEntry, reverseSchoolFeePayment, readSchoolPaymentReceipt, readSchoolFeeReport, readSchoolFeeSummary, prepareSchoolFeeOpening, recordSchoolFeeRefund, setSchoolParentAccess, readSchoolParentChild, listSchoolParentChildren, listSchoolParentApprovals, type SchoolParentAuthority, type TeacherAuthority, type TeacherRosterTransaction, type AcademicEditTransaction, type SchoolProfileTransaction, type SisIntakeTransaction, type SisFamilyTransaction, type SisReadTransaction } from './sisFoundation';
 
 const keys: StaffKeys = {
   auth: uid => buildAuthIdentityId('firebase', uid),
@@ -125,7 +125,8 @@ export function ownedCentreService(db: admin.firestore.Firestore) {
   };
 }
 
-const sisAuthority: SisFamilyAuthority = {
+const sisAuthority: SchoolParentAuthority = {
+  resolveCentre: resolvePublicOwnedCentre,
   parentRoleKey: personId => buildRoleAssignmentId({personId, role:'parent', scopeType:'global', scopeId:null}),
   keys,
   authorize: getOwnedCentre,
@@ -180,3 +181,10 @@ export function ownedSchoolSisService(db: admin.firestore.Firestore) {
     getLearner: (uid: string, input: Parameters<typeof getRegisteredLearner>[3]) => transaction(db, tx => getRegisteredLearner(tx, sisAuthority, uid, input)),
   };
 }
+
+export function ownedSchoolParentService(db:admin.firestore.Firestore){return {
+ list:(uid:string)=>transaction(db,tx=>listSchoolParentChildren(tx,sisAuthority,uid,schoolLocalDate())),
+ child:(uid:string,input:Parameters<typeof readSchoolParentChild>[3])=>transaction(db,tx=>readSchoolParentChild(tx,sisAuthority,uid,input,schoolLocalDate())),
+ approvals:(uid:string,input:Parameters<typeof listSchoolParentApprovals>[3])=>transaction(db,tx=>listSchoolParentApprovals(tx,sisAuthority,uid,input)),
+ set:(uid:string,input:Parameters<typeof setSchoolParentAccess>[3])=>transaction(db,tx=>setSchoolParentAccess(tx,sisAuthority,uid,input,schoolLocalDate())),
+};}

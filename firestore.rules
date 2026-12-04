@@ -326,6 +326,9 @@ service cloud.firestore {
     match /ownedSchoolPublicCampusMappings/{document=**} {
       allow read, write: if false;
     }
+    match /ownedSchoolParentAccess/{document=**} {
+      allow read, write: if false;
+    }
     match /ownedSchoolCentres/{document=**} {
       allow read, write: if false;
     }

@@ -90,6 +90,9 @@ jobs:
               src/pages/school/OwnedSchoolEnquiries.tsx|\
               src/lib/ownedSchoolPublicEnquiry.ts|\
               scripts/audit-owned-school-campus-mapping.mjs|\
+              functions/src/schoolOS/ownedSchool/parentCallable.ts|\
+              functions/src/schoolOS/ownedSchool/parentRequest.ts|\
+              scripts/test/owned-school-parent-request.node-test.mjs|\
               src/pages/school/OwnedSchoolFeeLedger.tsx|\
               functions/src/schoolOS/ownedSchool/feeCallable.ts|\
               functions/src/schoolOS/ownedSchool/feeRequest.ts|\

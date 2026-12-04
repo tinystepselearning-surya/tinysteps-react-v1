@@ -336,3 +336,5 @@ export {
 
 // Closed-day business analytics: capture once after midnight; publish at 01:00 IST.
 export { captureMonthlyBusinessTrendsDaily, refreshMonthlyBusinessTrendsDaily } from './scheduled/monthlyBusinessTrends';
+
+export { ownedSchoolParentWorkspace } from './schoolOS/ownedSchool/parentCallable';

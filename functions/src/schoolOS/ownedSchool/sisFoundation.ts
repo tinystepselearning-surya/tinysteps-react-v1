@@ -1548,8 +1548,14 @@ export interface SchoolParentAuthority extends SisFamilyAuthority {
  resolveCentre(tx:CentreTransaction,organisationId:string):Promise<OwnedCentreSummary>;
 }
 export type SchoolParentGrantInput=SchoolProfileScope&{guardianPersonId:string;relationshipType:'parent'|'guardian';active:boolean;reviewConfirmed:true};
-function parentGrantPath(scope:SchoolProfileScope,guardianPersonId:string){
- return registrationPath(scope.organisationId,scope.yearId,scope.learnerPersonId)+'/parentAccess/'+requireId(guardianPersonId);
+function parentGrantDirectory(guardianPersonId:string){return 'ownedSchoolParentAccess/'+requireId(guardianPersonId)+'/grants';}
+function parentGrantId(scope:SchoolProfileScope){return createHash('sha256').update(JSON.stringify([requireId(scope.organisationId),code(scope.yearId),requireId(scope.learnerPersonId)])).digest('hex');}
+function parentGrantPath(scope:SchoolProfileScope,guardianPersonId:string){return parentGrantDirectory(guardianPersonId)+'/'+parentGrantId(scope);}
+function parentRelationshipVersion(raw:unknown):string|null{
+ if(!raw||typeof raw!=='object')return null;
+ const t=raw as {seconds?:number;nanoseconds?:number};
+ if(typeof t.seconds!=='number'||!Number.isSafeInteger(t.seconds)||typeof t.nanoseconds!=='number'||!Number.isInteger(t.nanoseconds)||t.nanoseconds<0||t.nanoseconds>=1000000000)return null;
+ return t.seconds+':'+t.nanoseconds;
 }
 function parentGrantIdentity(scope:SchoolProfileScope,guardianPersonId:string){
  return {schemaVersion:1,organisationId:scope.organisationId,yearId:scope.yearId,learnerPersonId:scope.learnerPersonId,guardianPersonId};
@@ -1592,10 +1598,13 @@ export async function setSchoolParentAccess(tx:CentreTransaction,authority:Schoo
  const year=await readYear(tx,input.organisationId,input.yearId);
  await currentParentStudent(tx,input,year,today);
  await requireGuardian(tx,authority,input.learnerPersonId,guardianPersonId,input.relationshipType);
+ const relationship=await tx.get('guardianRelationships/'+requireId(authority.guardianKey(guardianPersonId,input.learnerPersonId,input.relationshipType)));
+ const relationshipVersion=parentRelationshipVersion(relationship?.updatedAt);
+ state(relationshipVersion!==null);
  const roleId=authority.parentRoleKey(guardianPersonId);
  state(matches(await tx.get('roleAssignments/'+roleId),{schemaVersion:1,roleAssignmentId:roleId,personId:guardianPersonId,role:'parent',scopeType:'global',scopeId:null,status:'active'}));
- if(prior?.status==='active'&&prior.relationshipType===input.relationshipType)return {changed:false};
- const fields={relationshipType:input.relationshipType,status:'active',updatedAt:tx.timestamp(),updatedBy:actorId};
+ if(prior?.status==='active'&&prior.relationshipType===input.relationshipType&&prior.relationshipVersion===relationshipVersion)return {changed:false};
+ const fields={relationshipType:input.relationshipType,relationshipVersion,status:'active',updatedAt:tx.timestamp(),updatedBy:actorId};
  if(prior)tx.update(path,fields);else tx.create(path,{...audit(tx,actorId),...identity,...fields});
  return {changed:true};
 }
@@ -1604,7 +1613,10 @@ export async function readSchoolParentChild(tx:SisReadTransaction,authority:Scho
  const grant=await tx.get(parentGrantPath(input,personId));
  if(!matches(grant,{...parentGrantIdentity(input,personId),status:'active'})||(grant.relationshipType!=='parent'&&grant.relationshipType!=='guardian'))throw new SisError('permission-denied');
  const relationshipId=authority.guardianKey(personId,input.learnerPersonId,grant.relationshipType);
- if(!matches(await tx.get('guardianRelationships/'+requireId(relationshipId)),{schemaVersion:1,guardianRelationshipId:relationshipId,guardianPersonId:personId,learnerPersonId:input.learnerPersonId,relationshipType:grant.relationshipType,status:'active'}))throw new SisError('permission-denied');
+ const relationship=await tx.get('guardianRelationships/'+requireId(relationshipId));
+ if(!matches(relationship,{schemaVersion:1,guardianRelationshipId:relationshipId,guardianPersonId:personId,learnerPersonId:input.learnerPersonId,relationshipType:grant.relationshipType,status:'active'}))throw new SisError('permission-denied');
+ const version=parentRelationshipVersion(relationship.updatedAt);
+ if(version===null||grant.relationshipVersion!==version)throw new SisError('permission-denied');
  const centre=await authority.resolveCentre(tx,input.organisationId);
  if(centre.status!=='active'||centre.operatingModel!=='owned'||centre.organisationId!==input.organisationId)throw new SisError('permission-denied');
  const year=await readYear(tx,input.organisationId,input.yearId);
@@ -1612,4 +1624,40 @@ export async function readSchoolParentChild(tx:SisReadTransaction,authority:Scho
  // Only public-to-this-family fields. No staff, contact, emergency, other
  // guardian, other learner, internal audit or private-note data.
  return {child,schoolName:centre.name,academicYearLabel:year.label,asOf:date(today)};
+}
+
+/** No centre-wide query: discovery reads only the verified guardian's grant directory. */
+export async function listSchoolParentChildren(tx:SisReadTransaction,authority:SchoolParentAuthority,uid:string,today:string){
+ const personId=await currentParentPerson(tx,authority,uid);
+ const rows=await boundedChildren(tx,parentGrantDirectory(personId),50);
+ const children:Awaited<ReturnType<typeof readSchoolParentChild>>[]=[];
+ for(const {id,data} of rows){
+  const scope={organisationId:requireId(data.organisationId),yearId:code(data.yearId),learnerPersonId:requireId(data.learnerPersonId)};
+  state(id===parentGrantId(scope)&&matches(data,parentGrantIdentity(scope,personId))&&(data.status==='active'||data.status==='revoked'));
+  if(data.status==='revoked')continue;
+  try{children.push(await readSchoolParentChild(tx,authority,uid,scope,today));}
+  catch(error){if(!(error instanceof Error)||!('code' in error)||error.code!=='permission-denied')throw error;}
+ }
+ children.sort((a,b)=>a.child.displayName.localeCompare(b.child.displayName)||a.child.organisationId.localeCompare(b.child.organisationId)||a.child.learnerPersonId.localeCompare(b.child.learnerPersonId));
+ return {children};
+}
+export async function listSchoolParentApprovals(tx:SchoolProfileTransaction,authority:SchoolParentAuthority,uid:string,scope:SchoolProfileScope){
+ await adminActor(tx,authority,uid,scope.organisationId);
+ const registration=await tx.get(registrationPath(scope.organisationId,scope.yearId,scope.learnerPersonId));
+ state(matches(registration,{schemaVersion:1,...scope}));
+ const links=await tx.listLearnerGuardianLinks(scope.learnerPersonId,51);state(links.length<=50);
+ const approvals:Array<{guardianPersonId:string;relationshipType:'parent'|'guardian';displayName:string;eligible:boolean;approved:boolean;requiresReview:boolean}>=[];
+ for(const {id,data} of links){
+  state(matches(data,{schemaVersion:1,guardianRelationshipId:id,learnerPersonId:scope.learnerPersonId}));
+  if(data.relationshipType!=='parent'&&data.relationshipType!=='guardian')continue;
+  const guardianPersonId=requireId(data.guardianPersonId),relationshipType=data.relationshipType;
+  state(authority.guardianKey(guardianPersonId,scope.learnerPersonId,relationshipType)===id);
+  const grant=await tx.get(parentGrantPath(scope,guardianPersonId));
+  if(grant)state(matches(grant,parentGrantIdentity(scope,guardianPersonId))&&(grant.status==='active'||grant.status==='revoked'));
+  const approved=grant?.status==='active'&&grant.relationshipType===relationshipType;
+  const person=await tx.get('people/'+guardianPersonId),roleId=authority.parentRoleKey(guardianPersonId),version=parentRelationshipVersion(data.updatedAt);
+  const eligible=data.status==='active'&&version!==null&&matches(person,{schemaVersion:1,personId:guardianPersonId,kind:'adult',status:'active'})&&matches(await tx.get('roleAssignments/'+roleId),{schemaVersion:1,roleAssignmentId:roleId,personId:guardianPersonId,role:'parent',scopeType:'global',scopeId:null,status:'active'});
+  if(eligible||approved)approvals.push({guardianPersonId,relationshipType,displayName:person&&typeof person.displayName==='string'?name(person.displayName):'Guardian requires review',eligible,approved,requiresReview:approved&&(!eligible||grant?.relationshipVersion!==version)});
+ }
+ return {approvals};
 }
