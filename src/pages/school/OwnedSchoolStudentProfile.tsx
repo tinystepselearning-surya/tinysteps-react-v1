@@ -3,6 +3,7 @@ import type {FormEvent} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {Button} from '@components/ui/button';
 import {StudentAttendanceMonth} from './OwnedSchoolAttendanceReports';
+import {StudentSchoolFees} from './OwnedSchoolFeeManagement';
 import {readOwnedSchoolProfile,updateOwnedSchoolProfile,nominateOwnedSchoolGuardian,type OwnedSchoolProfileScope,type OwnedSchoolStudentProfile,type OwnedSchoolMode,type OwnedSchoolGuardianChoice} from '../../services/ownedSchoolService';
 const field='w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
 export default function OwnedSchoolStudentProfile({uid,mode,scope,onClose}:{uid:string;mode:OwnedSchoolMode;scope:OwnedSchoolProfileScope;onClose:()=>void}){
@@ -10,7 +11,7 @@ export default function OwnedSchoolStudentProfile({uid,mode,scope,onClose}:{uid:
  return <section aria-label="School student profile" className="space-y-3 rounded-md border p-3">
   <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-semibold">School student profile</h4><div className="flex gap-2"><Button type="button" variant="outline" disabled={query.isFetching} onClick={()=>void query.refetch()}>Refresh</Button><Button type="button" variant="outline" onClick={onClose}>Close</Button></div></div>
   {query.isFetching?<p role="status" className="text-sm">Verifying profile access…</p>:query.isError||!query.data?<p role="alert" className="text-sm">School profile could not be verified.</p>:<ProfileEditor key={query.data.student.learnerPersonId+':'+(query.data.details?.revision??'inactive')} scope={scope} mode={mode} profile={query.data} refresh={()=>void query.refetch()}/>}
-  {!query.isFetching&&!query.isError&&query.data&&<StudentAttendanceMonth key={scope.learnerPersonId} uid={uid} scope={scope}/>}
+  {!query.isFetching&&!query.isError&&query.data&&<><StudentAttendanceMonth key={scope.learnerPersonId} uid={uid} scope={scope}/><StudentSchoolFees uid={uid} mode={mode} scope={scope}/></>}
  </section>;
 }
 function guardianKey(g:OwnedSchoolGuardianChoice){return JSON.stringify([g.guardianPersonId,g.relationshipType]);}

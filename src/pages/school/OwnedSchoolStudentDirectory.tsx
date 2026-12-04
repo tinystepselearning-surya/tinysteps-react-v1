@@ -5,6 +5,7 @@ import OwnedSchoolAcademicSetup from './OwnedSchoolAcademicSetup';
 import OwnedSchoolClassroomTeachers from './OwnedSchoolTeacherManagement';
 import {OwnedSchoolManagementAttendance} from './OwnedSchoolDailyAttendance';
 import {SchoolAttendanceReports} from './OwnedSchoolAttendanceReports';
+import {SchoolFeePlans} from './OwnedSchoolFeeManagement';
 import OwnedSchoolIntake from './OwnedSchoolIntake';
 import OwnedSchoolStudentProfile from './OwnedSchoolStudentProfile';
 import { OwnedSchoolAdmissionForms, OwnedSchoolRegistrationForm } from './OwnedSchoolAdmissionForms';
@@ -72,6 +73,7 @@ function Roster({uid,mode,organisationId,yearId,onYearSaved}:{uid:string;mode:Ow
     <OwnedSchoolClassroomTeachers uid={uid} year={year} sections={sections}/>
     <OwnedSchoolManagementAttendance uid={uid} year={year} sections={sections}/>
     <SchoolAttendanceReports uid={uid} year={year} sections={sections}/>
+    <SchoolFeePlans uid={uid} mode={mode} year={year} sections={sections}/>
     <OwnedSchoolIntake uid={uid} mode={mode} year={year} sections={sections} onRegistrationSaved={refresh}/>
     <OwnedSchoolAdmissionForms mode={mode} year={year} sections={sections} onSaved={refresh}/>
     {year.status === 'open' && managedStudent && <OwnedSchoolRegistrationForm key={managedStudent.learnerPersonId+':'+(managedStudent.revision??0)} student={managedStudent} year={year} sections={sections} onSaved={refresh} onClose={() => setManagedId(null)}/>}

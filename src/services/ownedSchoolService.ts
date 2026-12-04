@@ -277,3 +277,32 @@ export async function correctSchoolAttendance(scope:OwnedSchoolProfileScope,inpu
  if(!r||r.day!==input.day||typeof r.changed!=='boolean'||r.revision!==input.expectedRevision+(r.changed?1:0))throw new Error('Invalid correction response');
  return r;
 }
+
+export type SchoolFeeItem={itemId:string;label:string;kind:'admission'|'tuition'|'other';dueDate:string;amountPaise:number};
+export interface SchoolFeePlanInput extends SchoolAttendanceReportScope {planId:string;sectionId:string;label:string;items:SchoolFeeItem[]}
+export interface SchoolFeePlan extends SchoolFeePlanInput {currency:'INR';totalPaise:number}
+export interface SchoolFeeAssessment extends SchoolFeePlan {learnerPersonId:string;admissionNumber:string;assessedDate:string}
+export interface SchoolFeeAssessmentResult extends OwnedSchoolProfileScope {yearOpen:boolean;student:SchoolStudentSummary;assessment:SchoolFeeAssessment|null}
+function validSchoolFeePlan(p:SchoolFeePlan,scope:SchoolAttendanceReportScope){
+ return !!p&&p.organisationId===scope.organisationId&&p.yearId===scope.yearId&&p.currency==='INR'&&Array.isArray(p.items)&&p.items.length>=1&&p.items.length<=24&&p.items.every(i=>Number.isSafeInteger(i.amountPaise)&&i.amountPaise>0)&&Number.isSafeInteger(p.totalPaise)&&p.totalPaise===p.items.reduce((sum,i)=>sum+i.amountPaise,0);
+}
+export async function listOwnedSchoolFeePlans(scope:SchoolAttendanceReportScope){
+ const r=await callFunction<SchoolAttendanceReportScope&{yearOpen:boolean;plans:SchoolFeePlan[]}>('ownedSchoolManageFees',{action:'list',...scope});
+ if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||!Array.isArray(r.plans)||r.plans.length>100||!r.plans.every(p=>validSchoolFeePlan(p,scope))||typeof r.yearOpen!=='boolean')throw new Error('Invalid fee plans');
+ return r;
+}
+export async function createOwnedSchoolFeePlan(input:SchoolFeePlanInput){
+ const r=await callFunction<{plan:SchoolFeePlan}>('ownedSchoolManageFees',{action:'create',...input});
+ if(!r||!validSchoolFeePlan(r.plan,input)||r.plan.planId!==input.planId||r.plan.sectionId!==input.sectionId)throw new Error('Invalid fee plan');
+ return r.plan;
+}
+export async function readOwnedSchoolFeeAssessment(scope:OwnedSchoolProfileScope):Promise<SchoolFeeAssessmentResult>{
+ const r=await callFunction<SchoolFeeAssessmentResult>('ownedSchoolManageFees',{action:'read',...scope});
+ if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.learnerPersonId!==scope.learnerPersonId||r.student?.learnerPersonId!==scope.learnerPersonId||typeof r.yearOpen!=='boolean'||(r.assessment!==null&&(!validSchoolFeePlan(r.assessment,scope)||r.assessment.learnerPersonId!==scope.learnerPersonId||r.assessment.admissionNumber!==r.student.admissionNumber)))throw new Error('Invalid fee assessment');
+ return r;
+}
+export async function assignOwnedSchoolFeePlan(scope:OwnedSchoolProfileScope,planId:string){
+ const r=await callFunction<{assessment:SchoolFeeAssessment;changed:boolean}>('ownedSchoolManageFees',{action:'assign',...scope,planId,reviewConfirmed:true});
+ if(!r||typeof r.changed!=='boolean'||!validSchoolFeePlan(r.assessment,scope)||r.assessment.planId!==planId||r.assessment.learnerPersonId!==scope.learnerPersonId)throw new Error('Invalid assessment result');
+ return r;
+}

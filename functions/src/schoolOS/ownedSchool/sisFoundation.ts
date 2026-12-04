@@ -707,6 +707,7 @@ export async function editSchoolYear(tx:AcademicEditTransaction,authority:SisAut
    tx.listChildren(path+'/yearRegistrations',1),tx.listChildren(path+'/admissionIntakes',1),tx.listYearApprovals(organisationId,yearId,1),
   ]);
   state(registrations.length===0&&intakes.length===0&&approvals.length===0);
+  state((await tx.listChildren(path+'/feePlans',1)).length===0);
  }
  if(label!==prior.label||startDate!==prior.startDate||endDate!==prior.endDate){
   tx.update(yearPath(organisationId,yearId),{label,startDate,endDate,updatedAt:tx.timestamp(),updatedBy:actorId});
@@ -1042,4 +1043,86 @@ export async function correctHistoricalAttendance(tx:CentreTransaction,keys:Teac
  tx.update(path,{status:input.status,revision,updatedAt:fields.updatedAt,updatedBy:actorId});
  tx.create(eventPath,{...fields,organisationId,yearId,sectionId:prior.sectionId,day,learnerPersonId,revision,previousStatus:prior.status,status:input.status,reason,actorMode:'management'});
  return {day,revision,changed:true};
+}
+
+/** SMS-05A: school fee assessment, not online billing or a payment receipt. */
+export type FeeScope={organisationId:string;yearId:string};
+export type FeeStudentScope=FeeScope&{learnerPersonId:string};
+export type FeeItem={itemId:string;label:string;kind:'admission'|'tuition'|'other';dueDate:string;amountPaise:number};
+export type FeePlanInput=FeeScope&{planId:string;sectionId:string;label:string;items:FeeItem[]};
+export type SchoolFeePlan=FeePlanInput&{currency:'INR';totalPaise:number};
+const MAX_FEE_PAISE=100000000;
+function feeItems(value:unknown,year:SchoolYear):FeeItem[]{
+ if(!Array.isArray(value)||value.length<1||value.length>24)throw new SisError('invalid-argument');
+ const seen=new Set<string>();
+ let total=0;
+ return value.map(raw=>{
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).length!==5)throw new SisError('invalid-argument');
+  const itemId=code(raw.itemId),label=name(raw.label),dueDate=date(raw.dueDate);
+  if(seen.has(itemId)||(raw.kind!=='admission'&&raw.kind!=='tuition'&&raw.kind!=='other')||dueDate<year.startDate||dueDate>year.endDate||typeof raw.amountPaise!=='number'||!Number.isSafeInteger(raw.amountPaise)||raw.amountPaise<1||raw.amountPaise>MAX_FEE_PAISE)throw new SisError('invalid-argument');
+  seen.add(itemId);total+=raw.amountPaise;
+  if(total>MAX_FEE_PAISE)throw new SisError('invalid-argument');
+  return {itemId,label,kind:raw.kind,dueDate,amountPaise:raw.amountPaise};
+ });
+}
+function feePlanPath(scope:FeeScope,planId:string){return yearPath(scope.organisationId,scope.yearId)+'/feePlans/'+code(planId);}
+function feeAccountPath(scope:FeeStudentScope){return registrationPath(scope.organisationId,scope.yearId,scope.learnerPersonId)+'/finance/assessment';}
+function feePlanFrom(raw:RecordData|null,scope:FeeScope,planId:string,year:SchoolYear):SchoolFeePlan{
+ state(matches(raw,{schemaVersion:1,organisationId:scope.organisationId,yearId:scope.yearId,planId,currency:'INR'}));
+ const items=feeItems(raw.items,year),totalPaise=items.reduce((sum,item)=>sum+item.amountPaise,0);
+ state(raw.totalPaise===totalPaise);
+ return {organisationId:scope.organisationId,yearId:scope.yearId,planId,sectionId:code(raw.sectionId),label:name(raw.label),items,currency:'INR',totalPaise};
+}
+export async function createSchoolFeePlan(tx:CentreTransaction,authority:SisAuthority,uid:string,input:FeePlanInput):Promise<SchoolFeePlan>{
+ const actorId=await adminActor(tx,authority,uid,input.organisationId);
+ const year=await readYear(tx,input.organisationId,input.yearId,true);
+ const section=await readSection(tx,input.organisationId,input.yearId,input.sectionId);
+ const planId=code(input.planId),label=name(input.label),items=feeItems(input.items,year);
+ const path=feePlanPath(input,planId);
+ if(await tx.get(path))throw new SisError('already-exists');
+ const plan:SchoolFeePlan={organisationId:input.organisationId,yearId:input.yearId,planId,sectionId:section.sectionId,label,items,currency:'INR',totalPaise:items.reduce((sum,item)=>sum+item.amountPaise,0)};
+ tx.create(path,{...audit(tx,actorId),...plan});
+ return plan;
+}
+export async function listSchoolFeePlans(tx:SisReadTransaction,authority:SisAuthority,uid:string,scope:FeeScope){
+ await actor(tx,authority,uid,scope.organisationId);
+ const year=await readYear(tx,scope.organisationId,scope.yearId);
+ const rows=await boundedChildren(tx,yearPath(scope.organisationId,scope.yearId)+'/feePlans',100);
+ const plans=rows.map(({id,data})=>feePlanFrom(data,scope,code(id),year));
+ return {organisationId:scope.organisationId,yearId:scope.yearId,yearOpen:year.status==='open',plans};
+}
+export type SchoolFeeAssessment=SchoolFeePlan&{learnerPersonId:string;admissionNumber:string;assessedDate:string};
+function feeAssessmentFrom(raw:RecordData|null,scope:FeeStudentScope,year:SchoolYear):SchoolFeeAssessment|null{
+ if(!raw)return null;
+ state(matches(raw,{schemaVersion:1,organisationId:scope.organisationId,yearId:scope.yearId,learnerPersonId:scope.learnerPersonId,currency:'INR'}));
+ return {...feePlanFrom(raw,scope,code(raw.planId),year),learnerPersonId:scope.learnerPersonId,admissionNumber:admissionNumberCode(raw.admissionNumber),assessedDate:date(raw.assessedDate)};
+}
+export async function readSchoolFeeAssessment(tx:CentreTransaction,authority:SisAuthority,uid:string,scope:FeeStudentScope){
+ const student=await getRegisteredLearner(tx,authority,uid,scope);
+ const year=await readYear(tx,scope.organisationId,scope.yearId);
+ const assessment=feeAssessmentFrom(await tx.get(feeAccountPath(scope)),scope,year);
+ if(assessment)state(student.admissionNumber===assessment.admissionNumber&&await existingStudentNumber(tx,scope.organisationId,scope.learnerPersonId)===assessment.admissionNumber);
+ return {organisationId:scope.organisationId,yearId:scope.yearId,learnerPersonId:scope.learnerPersonId,yearOpen:year.status==='open',student,assessment};
+}
+export async function assignSchoolFeePlan(tx:CentreTransaction,authority:SisAuthority,uid:string,input:FeeStudentScope&{planId:string;reviewConfirmed:true},today:string){
+ const actorId=await actor(tx,authority,uid,input.organisationId);
+ const year=await readYear(tx,input.organisationId,input.yearId,true);
+ if(input.reviewConfirmed!==true)throw new SisError('invalid-argument');
+ const student=await getRegisteredLearner(tx,authority,uid,input);
+ const issued=await existingStudentNumber(tx,input.organisationId,input.learnerPersonId);
+ state(issued!==null&&issued===student.admissionNumber);
+ const path=feeAccountPath(input);
+ const prior=feeAssessmentFrom(await tx.get(path),input,year),planId=code(input.planId);
+ if(prior){
+  state(prior.admissionNumber===issued);
+  if(prior.planId!==planId)throw new SisError('already-exists');
+  return {assessment:prior,changed:false};
+ }
+ state(student.status==='registered');
+ await activeLearner(tx,input.learnerPersonId);
+ const plan=feePlanFrom(await tx.get(feePlanPath(input,planId)),input,planId,year);
+ state(plan.sectionId===student.sectionId);
+ const assessment:SchoolFeeAssessment={...plan,learnerPersonId:input.learnerPersonId,admissionNumber:issued,assessedDate:date(today)};
+ tx.create(path,{...audit(tx,actorId),...assessment});
+ return {assessment,changed:true};
 }

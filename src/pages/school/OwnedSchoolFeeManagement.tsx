@@ -1,0 +1,83 @@
+import {useRef,useState} from 'react';
+import type {FormEvent} from 'react';
+import {useQuery} from '@tanstack/react-query';
+import {Button} from '@components/ui/button';
+import {listOwnedSchoolFeePlans,createOwnedSchoolFeePlan,readOwnedSchoolFeeAssessment,assignOwnedSchoolFeePlan,type SchoolFeeItem,type SchoolFeePlan,type SchoolYearSummary,type SchoolSectionSummary,type OwnedSchoolMode,type OwnedSchoolProfileScope,type SchoolFeeAssessmentResult} from '../../services/ownedSchoolService';
+const field='w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
+const opts={staleTime:0,gcTime:0,retry:false as const,refetchOnMount:'always' as const,refetchOnWindowFocus:'always' as const};
+const currency=(paise:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(paise/100);
+function paise(value:string):number{
+ if(!/^\d{1,7}(\.\d{1,2})?$/.test(value))throw new Error('Use a positive rupee amount with at most two decimal places.');
+ const [whole,fraction='']=value.split('.'),amount=Number(whole)*100+Number(fraction.padEnd(2,'0'));
+ if(amount<1||amount>100000000)throw new Error('Amount out of range.');
+ return amount;
+}
+function FeeItems({plan}:{plan:SchoolFeePlan}){
+ return <div className="space-y-2"><ul className="divide-y rounded border">{plan.items.map(i=><li key={i.itemId} className="flex flex-wrap justify-between gap-2 p-2 text-sm"><span>{i.label} · {i.kind}<span className="block text-xs text-slate-500">Due {i.dueDate}</span></span><span className="font-medium">{currency(i.amountPaise)}</span></li>)}</ul><p className="text-right font-semibold">Total assessed: {currency(plan.totalPaise)}</p></div>;
+}
+export function SchoolFeePlans({uid,mode,year,sections}:{uid:string;mode:OwnedSchoolMode;year:SchoolYearSummary;sections:SchoolSectionSummary[]}){
+ const [open,setOpen]=useState(false);
+ return <section className="space-y-3 rounded-md border p-3"><Button type="button" variant="outline" onClick={()=>setOpen(v=>!v)}>{open?'Hide fee structures':'School fee structures'}</Button>{open&&<PlanDirectory uid={uid} mode={mode} year={year} sections={sections}/>}</section>;
+}
+function PlanDirectory({uid,mode,year,sections}:{uid:string;mode:OwnedSchoolMode;year:SchoolYearSummary;sections:SchoolSectionSummary[]}){
+ const scope={organisationId:year.organisationId,yearId:year.yearId};
+ const q=useQuery({...opts,queryKey:['school-fee-plans',uid,mode,scope.organisationId,scope.yearId],queryFn:()=>listOwnedSchoolFeePlans(scope)});
+ if(q.isFetching)return <p role="status" className="text-sm">Checking school fee structures…</p>;
+ if(q.isError||!q.data)return <div role="alert" className="text-sm">Fee structures unavailable. <Button type="button" variant="outline" onClick={()=>void q.refetch()}>Retry</Button></div>;
+ return <div className="space-y-3">
+ <p className="text-xs text-slate-500">Configure the approved annual fees and instalment due dates for each classroom. A saved structure cannot be edited; use a new code for a revised structure. Existing student assessments remain unchanged.</p>
+ {mode==='admin'&&q.data.yearOpen&&sections.length>0&&<PlanCreator year={year} sections={sections} onSaved={()=>void q.refetch()}/>}
+ {q.data.plans.length===0?<p className="text-sm">No fee structures configured.</p>:q.data.plans.map(p=><details key={p.planId} className="rounded border p-3"><summary className="cursor-pointer font-medium text-sm">{p.label} · {sections.find(s=>s.sectionId===p.sectionId)?.className??p.sectionId} · {p.planId} · {currency(p.totalPaise)}</summary><div className="pt-3"><FeeItems plan={p}/></div></details>)}
+ </div>;
+}
+function PlanCreator({year,sections,onSaved}:{year:SchoolYearSummary;sections:SchoolSectionSummary[];onSaved:()=>void}){
+ const [count,setCount]=useState(1),[pending,setPending]=useState(false),[notice,setNotice]=useState('');
+ const lock=useRef(false);
+ async function submit(e:FormEvent<HTMLFormElement>){
+  e.preventDefault();if(lock.current)return;
+  const data=new FormData(e.currentTarget),v=(key:string)=>String(data.get(key)??'').trim();
+  if(!data.has('confirm'))return;
+  let items:SchoolFeeItem[];
+  try{
+   items=Array.from({length:count},(_,i)=>({itemId:'F-'+String(i+1).padStart(2,'0'),label:v('label-'+i),kind:v('kind-'+i) as SchoolFeeItem['kind'],dueDate:v('due-'+i),amountPaise:paise(v('amount-'+i))}));
+   if(items.reduce((sum,i)=>sum+i.amountPaise,0)>100000000)throw new Error('Total fee exceeds the supported amount.');
+  }catch(error){setNotice(error instanceof Error?error.message:'Check amounts.');return;}
+  lock.current=true;setPending(true);setNotice('');
+  try{await createOwnedSchoolFeePlan({organisationId:year.organisationId,yearId:year.yearId,planId:v('code').toUpperCase(),sectionId:v('section'),label:v('planLabel'),items});onSaved();}
+  catch{setNotice('Fee structure creation could not be confirmed. Refresh the directory before retrying; existing codes cannot be overwritten.');}
+  finally{lock.current=false;setPending(false);}
+ }
+ return <form onSubmit={e=>void submit(e)} className="space-y-3 rounded border p-3"><h4 className="font-semibold">Create fee structure</h4>
+ <fieldset disabled={pending} className="space-y-3"><div className="grid gap-2 sm:grid-cols-2"><label className="block text-sm">Structure code<input name="code" required maxLength={32} className={field} placeholder="PRE-K-2026-V1"/></label><label className="block text-sm">Structure name<input name="planLabel" required maxLength={120} className={field}/></label></div>
+ <label className="block text-sm">Classroom<select name="section" required className={field}>{sections.map(s=><option key={s.sectionId} value={s.sectionId}>{s.className} · {s.sectionName}</option>)}</select></label>
+ {Array.from({length:count},(_,i)=><div key={i} className="space-y-2 rounded border p-2"><p className="text-sm font-medium">Fee item / instalment {i+1}</p><label className="block text-sm">Label<input name={'label-'+i} required maxLength={120} className={field}/></label><div className="grid gap-2 sm:grid-cols-3"><label className="block text-sm">Type<select name={'kind-'+i} className={field}><option value="admission">Admission</option><option value="tuition">Tuition</option><option value="other">Other</option></select></label><label className="block text-sm">Due date<input type="date" name={'due-'+i} required min={year.startDate} max={year.endDate} className={field}/></label><label className="block text-sm">Amount (₹)<input name={'amount-'+i} inputMode="decimal" required className={field}/></label></div></div>)}
+ <div className="flex gap-2"><Button type="button" variant="outline" disabled={count>=24} onClick={()=>setCount(v=>v+1)}>Add item</Button><Button type="button" variant="outline" disabled={count<=1} onClick={()=>setCount(v=>v-1)}>Remove last item</Button></div>
+ <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="confirm" required className="mt-1"/><span>I confirm the fee amounts and due dates are approved for this classroom.</span></label><Button type="submit" disabled={pending}>{pending?'Saving…':'Create approved structure'}</Button></fieldset>{notice&&<p role="alert" className="text-sm">{notice}</p>}</form>;
+}
+export function StudentSchoolFees({uid,mode,scope}:{uid:string;mode:OwnedSchoolMode;scope:OwnedSchoolProfileScope}){
+ const [open,setOpen]=useState(false);
+ return <div className="space-y-3 border-t pt-3"><Button type="button" variant="outline" onClick={()=>setOpen(v=>!v)}>{open?'Hide student fees':'Student fees'}</Button>{open&&<StudentFeeAccount uid={uid} mode={mode} scope={scope}/>}</div>;
+}
+function StudentFeeAccount({uid,mode,scope}:{uid:string;mode:OwnedSchoolMode;scope:OwnedSchoolProfileScope}){
+ const q=useQuery({...opts,queryKey:['school-fee-account',uid,mode,scope.organisationId,scope.yearId,scope.learnerPersonId],queryFn:()=>readOwnedSchoolFeeAssessment(scope)});
+ if(q.isFetching)return <p role="status" className="text-sm">Checking student fees…</p>;
+ if(q.isError||!q.data)return <div role="alert" className="text-sm">Student fee record unavailable. <Button type="button" variant="outline" onClick={()=>void q.refetch()}>Retry</Button></div>;
+ const r=q.data;
+ return <div className="space-y-3 rounded border p-3"><h4 className="font-semibold">Student fee assessment</h4>{r.assessment?<><p className="text-sm">{r.assessment.label} · {r.assessment.admissionNumber} · Assessed {r.assessment.assessedDate}</p><FeeItems plan={r.assessment}/><p className="text-xs text-slate-500">Assessment only. Payment records, adjustments and actual outstanding balances are not yet available.</p></>:<><p className="text-sm">No fee structure assigned.</p>{r.yearOpen&&r.student.status==='registered'&&r.student.admissionNumber&&<AssignPlan uid={uid} mode={mode} scope={scope} record={r} onSaved={()=>void q.refetch()}/>}</>}</div>;
+}
+function AssignPlan({uid,mode,scope,record,onSaved}:{uid:string;mode:OwnedSchoolMode;scope:OwnedSchoolProfileScope;record:SchoolFeeAssessmentResult;onSaved:()=>void}){
+ const [selected,setSelected]=useState(''),[confirmed,setConfirmed]=useState(false),[pending,setPending]=useState(false),[notice,setNotice]=useState('');
+ const lock=useRef(false),yearScope={organisationId:scope.organisationId,yearId:scope.yearId};
+ const q=useQuery({...opts,queryKey:['school-fee-plans',uid,mode,scope.organisationId,scope.yearId],queryFn:()=>listOwnedSchoolFeePlans(yearScope)});
+ if(q.isFetching)return <p role="status" className="text-sm">Checking approved fee structures…</p>;
+ if(q.isError||!q.data)return <p role="alert" className="text-sm">Fee structures unavailable.</p>;
+ const plans=q.data.plans.filter(p=>p.sectionId===record.student.sectionId),plan=plans.find(p=>p.planId===selected);
+ async function save(){
+  if(lock.current||!plan||!confirmed)return;
+  lock.current=true;setPending(true);setNotice('');
+  try{await assignOwnedSchoolFeePlan(scope,plan.planId);onSaved();}
+  catch{setNotice('Assignment could not be confirmed. Refresh and review before retrying. Existing assessments cannot be overwritten.');}
+  finally{lock.current=false;setPending(false);}
+ }
+ return <div className="space-y-2">{!plans.length?<p className="text-sm">No approved fee structures for this classroom.</p>:<><label className="block text-sm">Approved fee structure<select className={field} value={selected} disabled={pending} onChange={e=>{setSelected(e.target.value);setConfirmed(false);}}><option value="">Select structure</option>{plans.map(p=><option key={p.planId} value={p.planId}>{p.label} · {currency(p.totalPaise)}</option>)}</select></label>{plan&&<><FeeItems plan={plan}/><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirmed} disabled={pending} onChange={e=>setConfirmed(e.target.checked)} className="mt-1"/><span>I confirm these are the agreed fees for this student.</span></label><Button type="button" disabled={pending||!confirmed} onClick={()=>void save()}>{pending?'Assigning…':'Assign fee structure'}</Button></>}</>}{notice&&<p role="alert" className="text-sm">{notice}</p>}</div>;
+}

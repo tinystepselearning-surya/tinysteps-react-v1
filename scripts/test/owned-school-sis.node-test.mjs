@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createOwnedCentre, setCentreHead, getOwnedCentre, setSchoolTeacher, setClassroomTeacher, listTeacherCentres, requireSchoolTeacher, hasCurrentClassroomAssignment, requireClassroomTeacher } from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance, createSchoolFeePlan, listSchoolFeePlans, readSchoolFeeAssessment, assignSchoolFeePlan } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
 
 import { parseSisReadRequest } from '../../functions/src/schoolOS/ownedSchool/sisReadRequest.ts';
 import { parseSisFamilyRequest } from '../../functions/src/schoolOS/ownedSchool/sisFamilyRequest.ts';
@@ -698,4 +698,66 @@ test('daily report totals cover all recorded marks independently of paged studen
  const second=await f.staff(readSchoolAttendanceDay,'head',{...reportDayInput,afterId:first.nextCursor});
  assert.equal(first.present,41);assert.equal(second.present,41);assert.equal(first.marks.length,25);assert.equal(second.marks.length,16);assert.equal(second.nextCursor,null);
  assert.equal(new Set([...first.marks,...second.marks].map(m=>m.learnerPersonId)).size,41);
+});
+
+const feeScope={organisationId:org,yearId};
+const feePlan={...feeScope,planId:'PRE-K-V1',sectionId,label:'Synthetic approved structure',items:[{itemId:'F-01',label:'Admission',kind:'admission',dueDate:'2026-12-04',amountPaise:100000},{itemId:'F-02',label:'Tuition instalment',kind:'tuition',dueDate:'2027-01-04',amountPaise:250050}]};
+const feeAssignment={...lookup,planId:feePlan.planId,reviewConfirmed:true};
+const feeAccount=registrationDoc+'/finance/assessment';
+test('central admin creates immutable INR fee structures with exact integer paise totals',async()=>{
+ const f=await ready();
+ await assert.rejects(f.op(createSchoolFeePlan,'head',feePlan),denied);
+ const p=await f.op(createSchoolFeePlan,'admin',feePlan);
+ assert.equal(p.currency,'INR');assert.equal(p.totalPaise,350050);
+ assert.deepEqual((await f.op(listSchoolFeePlans,'head',feeScope)).plans,[p]);
+ await assert.rejects(f.op(createSchoolFeePlan,'admin',{...feePlan,label:'Overwritten'}),duplicate);
+ assert.deepEqual((await f.op(listSchoolFeePlans,'head',feeScope)).plans,[p]);
+});
+test('fee plan validation rejects malformed, duplicate, fractional, out-of-year or excessive amounts',async()=>{
+ const f=await ready();const before=structuredClone([...f.data]);
+ for(const items of [[],Array(25).fill(feePlan.items[0]),[feePlan.items[0],feePlan.items[0]],[{...feePlan.items[0],amountPaise:1.5}],[{...feePlan.items[0],amountPaise:0}],[{...feePlan.items[0],dueDate:'2027-05-01'}],[{...feePlan.items[0],kind:'tax'}],[{...feePlan.items[0],amountPaise:100000000},feePlan.items[1]]])await assert.rejects(f.op(createSchoolFeePlan,'admin',{...feePlan,items}),invalid);
+ assert.deepEqual([...f.data],before);
+});
+test('head assigns an approved matching classroom fee assessment once, with permanent student number',async()=>{
+ const f=await admitted();
+ await f.op(createSchoolFeePlan,'admin',feePlan);
+ assert.equal((await f.op(readSchoolFeeAssessment,'head',lookup)).assessment,null);
+ const result=await f.op(assignSchoolFeePlan,'head',feeAssignment);
+ assert.equal(result.changed,true);assert.equal(result.assessment.admissionNumber,'TS-C1-0001');assert.equal(result.assessment.totalPaise,350050);
+ assert.equal(f.data.get(feeAccount).createdBy,'headP');
+ assert.equal((await f.op(assignSchoolFeePlan,'head',feeAssignment)).changed,false);
+ await f.op(createSchoolFeePlan,'admin',{...feePlan,planId:'PRE-K-V2'});
+ await assert.rejects(f.op(assignSchoolFeePlan,'head',{...feeAssignment,planId:'PRE-K-V2'}),duplicate);
+ assert.equal((await f.op(readSchoolFeeAssessment,'admin',lookup)).assessment.planId,'PRE-K-V1');
+});
+test('fee assessment remains unchanged after classroom transfer and plan replacement',async()=>{
+ const f=await admitted();await f.op(createSchoolFeePlan,'admin',feePlan);
+ await f.op(assignSchoolFeePlan,'head',feeAssignment);
+ const before=structuredClone(f.data.get(feeAccount));
+ await f.createSection('head',{...section,sectionId:'K1-A',className:'K1'});
+ f.data.set(registrationDoc,{...f.data.get(registrationDoc),sectionId:'K1-A'});
+ await f.op(createSchoolFeePlan,'admin',{...feePlan,planId:'K1-V1',sectionId:'K1-A'});
+ assert.deepEqual(f.data.get(feeAccount),before);
+ assert.equal((await f.op(readSchoolFeeAssessment,'head',lookup)).assessment.sectionId,sectionId);
+ await assert.rejects(f.op(assignSchoolFeePlan,'head',{...feeAssignment,planId:'K1-V1'}),duplicate);
+});
+test('fee assignment rejects unauthorized scope, missing registration, wrong class and missing approval',async()=>{
+ const f=await ready();await f.op(createSchoolFeePlan,'admin',feePlan);
+ await assert.rejects(f.op(assignSchoolFeePlan,'head',feeAssignment),{code:'not-found'});
+ await f.register();
+ await assert.rejects(f.op(readSchoolFeeAssessment,'outsider',lookup),denied);
+ await assert.rejects(f.op(listSchoolFeePlans,'head',{...feeScope,organisationId:other}),denied);
+ await assert.rejects(f.op(assignSchoolFeePlan,'head',{...feeAssignment,reviewConfirmed:false}),invalid);
+ await f.createSection('head',{...section,sectionId:'K2-A',className:'K2'});
+ await f.op(createSchoolFeePlan,'admin',{...feePlan,planId:'K2-V1',sectionId:'K2-A'});
+ await assert.rejects(f.op(assignSchoolFeePlan,'head',{...feeAssignment,planId:'K2-V1'}),failed);
+ assert(!f.data.has(feeAccount));
+});
+test('closed year is read-only and fee plan dates cannot be invalidated by shrinking year',async()=>{
+ const f=await ready();await f.op(createSchoolFeePlan,'admin',feePlan);
+ await assert.rejects(f.op(editSchoolYear,'head',{...yearCorrection,endDate:'2026-12-31'}),failed);
+ await f.register();await f.op(assignSchoolFeePlan,'head',feeAssignment);await f.close();
+ assert.equal((await f.op(readSchoolFeeAssessment,'head',lookup)).yearOpen,false);
+ await assert.rejects(f.op(assignSchoolFeePlan,'head',feeAssignment),failed);
+ await assert.rejects(f.op(createSchoolFeePlan,'admin',{...feePlan,planId:'NEW'}),failed);
 });

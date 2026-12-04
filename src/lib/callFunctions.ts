@@ -24,6 +24,7 @@ const FUNCTION_REGION_OVERRIDES: Record<string, string> = {
   ownedSchoolManageStaff: 'asia-south1',
   ownedSchoolTeacherWorkspace: 'asia-south1',
   ownedSchoolDailyAttendance: 'asia-south1',
+  ownedSchoolManageFees: 'asia-south1',
   ownedSchoolReviewFamily: 'asia-south1',
   adminCreateSchool: 'asia-south1',
   adminUpdateSchool: 'asia-south1',
