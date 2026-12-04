@@ -12,7 +12,7 @@ function freeze(value) {
 
 export const PUBLIC_SCHOOL_CAMPUSES = freeze([{
   slug: 'dundigal',
-  publication: 'draft',
+  publication: 'published',
   brandName: 'Little Champs',
   listedBusinessName: 'Little champs play school and day care',
   managementName: 'Tiny Steps',
@@ -45,7 +45,7 @@ export const PUBLIC_SCHOOL_CAMPUSES = freeze([{
     mapsShareUrl: 'https://maps.app.goo.gl/ASwb7caAgbYhgJj56',
     mapsEmbedUrl: 'https://www.google.com/maps/embed?pb=!1m14!1m8!1m3!1d116488.57169296147!2d78.33894972874721!3d17.62979108503943!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3bcb8f00792ca8d7%3A0x50a55dea64e8aa4a!2sLittle%20champs%20play%20school%20and%20day%20care!5e1!3m2!1sen!2sin!4v1796388820888!5m2!1sen!2sin',
   },
-  pages: ['', 'programmes', 'pre-primary', 'daycare', 'curriculum', 'campus', 'teachers', 'admissions', 'fees', 'school-life', 'contact'].map(segment => ({ segment, publication: 'draft' })).concat([{ segment: 'primary', publication: 'planned' }]),
+  pages: ['', 'programmes', 'pre-primary', 'daycare', 'curriculum', 'campus', 'teachers', 'admissions', 'fees', 'school-life', 'contact'].map(segment => ({ segment, publication: ['', 'pre-primary', 'daycare', 'curriculum', 'admissions', 'contact'].includes(segment) ? 'published' : 'draft' })).concat([{ segment: 'primary', publication: 'planned' }]),
 }]);
 
 export function getPublicSchoolCampus(slug) {

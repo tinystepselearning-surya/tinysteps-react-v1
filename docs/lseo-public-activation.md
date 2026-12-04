@@ -1,0 +1,6 @@
+# Little Champs public activation
+Owner explicitly authorised activation after seeing a 404 on the reserved campus URL. Publish exactly /schools and /schools/dundigal plus pre-primary, daycare, curriculum, admissions and contact. The existing publication registry drives exact routes, header/footer links, canonical metadata, sitemap and prerender. Other pages and primary education remain unpublished. No broad Hosting rewrites or changes to main site design, pricing, analytics, school-management transport or recruitment. The Early Years Programme is retained, daycare has no specified age band.
+
+Admissions phone, WhatsApp, exact address, entrance pin, authentic photos and GBP ownership remain unconfirmed. Use existing directions-only experience; no enquiry submission or visit booking implied. Paid advertising remains blocked until contact and measurement evidence is available. No GBP edit or indexing request is performed here.
+
+Release tests assert the exact approved path inventory and continued exclusion of draft paths; full existing production build must pass before merge. After deployment, verify each public URL, sitemap, canonical, robots, and actual rendered class content. Do not claim successful deployment or search indexing before verification.
