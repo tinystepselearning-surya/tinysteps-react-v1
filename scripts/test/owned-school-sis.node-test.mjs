@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createOwnedCentre, setCentreHead, getOwnedCentre, setSchoolTeacher, setClassroomTeacher, listTeacherCentres, requireSchoolTeacher, hasCurrentClassroomAssignment, requireClassroomTeacher } from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance, createSchoolFeePlan, listSchoolFeePlans, readSchoolFeeAssessment, assignSchoolFeePlan, readSchoolFeeLedger, postSchoolFeeEntry, reverseSchoolFeePayment, readSchoolPaymentReceipt, readSchoolFeeReport, readSchoolFeeSummary, prepareSchoolFeeOpening } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance, createSchoolFeePlan, listSchoolFeePlans, readSchoolFeeAssessment, assignSchoolFeePlan, readSchoolFeeLedger, postSchoolFeeEntry, reverseSchoolFeePayment, readSchoolPaymentReceipt, readSchoolFeeReport, readSchoolFeeSummary, prepareSchoolFeeOpening, recordSchoolFeeRefund } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
 
 import { parseSisReadRequest } from '../../functions/src/schoolOS/ownedSchool/sisReadRequest.ts';
 import { parseSisFamilyRequest } from '../../functions/src/schoolOS/ownedSchool/sisFamilyRequest.ts';
@@ -1064,4 +1064,57 @@ test('opening commit rejects a stale preview fingerprint without any write',asyn
  const f=await feeReady(),before=structuredClone([...f.data]);
  await assert.rejects(f.op((tx,a,u,i,t)=>prepareSchoolFeeOpening(tx,a,u,i,t,true,'0'.repeat(64)),'admin',openingInput),failed);
  assert.deepEqual([...f.data],before);
+});
+
+const refundInput={...lookup,operationId:'REF-001',originalOperationId:payment.operationId,allocations:[{itemId:'F-01',amountPaise:15000}],refundedDate:'2026-12-04',method:'upi',reference:'REFUND-001',reason:'Verified refund to family',reviewConfirmed:true};
+const refundAwareLedger=(tx,a,u,i,t)=>readSchoolFeeLedger(tx,a,u,i,t,true,true,true);
+const refundAwareReceipt=(tx,a,u,i,t)=>readSchoolPaymentReceipt(tx,a,u,i,t,true,true,true);
+test('partial external refund restores assessed balance and preserves original receipt without issuing a new receipt',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',payment);
+ const receiptPath='ownedSchoolCentres/'+org+'/feeReceipts/TS-C1-R-000001',before=structuredClone(f.data.get(receiptPath));
+ const r=await f.op(recordSchoolFeeRefund,'admin',refundInput);assert.equal(r.changed,true);assert.equal(r.entry.kind,'refund');assert.equal(r.entry.amountPaise,15000);
+ const ledger=await f.op(refundAwareLedger,'head',lookup);assert.equal(ledger.paidPaise,25000);assert.equal(ledger.refundedPaise,15000);assert.equal(ledger.grossValidCollectionsPaise,40000);assert.equal(ledger.balancePaise,325050);
+ assert.deepEqual(f.data.get(receiptPath),before);
+ const receipt=await f.op(refundAwareReceipt,'head',{...lookup,operationId:payment.operationId});assert.equal(receipt.status,'recorded');assert.equal(receipt.netRetainedPaise,25000);assert.equal(receipt.refundedPaise,15000);
+ await assert.rejects(f.op(readSchoolFeeLedger,'head',lookup),failed);
+ await assert.rejects(f.op(readSchoolFeeSummary,'head',feeScope),failed);
+ await assert.rejects(f.op(readSchoolFeeReport,'head',feeReportScope),failed);
+});
+test('refund retries are idempotent; conflicting requests and reused references cannot create duplicates',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',payment);const first=await f.op(recordSchoolFeeRefund,'admin',refundInput),before=structuredClone([...f.data]);
+ assert.deepEqual(await f.op(recordSchoolFeeRefund,'admin',refundInput),{entry:first.entry,changed:false});
+ await assert.rejects(f.op(recordSchoolFeeRefund,'admin',{...refundInput,reason:'Changed request'}),duplicate);
+ await assert.rejects(f.op(recordSchoolFeeRefund,'admin',{...refundInput,operationId:'REF-002'}),duplicate);
+ assert.deepEqual([...f.data],before);
+});
+test('receipt-specific refund caps prevent using collections from other payments or historical balances',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',payment);await f.op(postSchoolFeeEntry,'head',{...payment,operationId:'PAY-002'});
+ const before=structuredClone([...f.data]);
+ await assert.rejects(f.op(recordSchoolFeeRefund,'head',refundInput),denied);
+ await assert.rejects(f.op(recordSchoolFeeRefund,'admin',{...refundInput,allocations:[{itemId:'F-01',amountPaise:40001}]}),failed);
+ await assert.rejects(f.op(recordSchoolFeeRefund,'admin',{...refundInput,allocations:[{itemId:'F-02',amountPaise:1}]}),failed);
+ await assert.rejects(f.op(recordSchoolFeeRefund,'admin',{...refundInput,refundedDate:'2026-12-05'}),invalid);
+ await assert.rejects(f.op(recordSchoolFeeRefund,'admin',{...refundInput,reviewConfirmed:false}),invalid);
+ assert.deepEqual([...f.data],before);
+ await f.op(recordSchoolFeeRefund,'admin',refundInput);
+ await assert.rejects(f.op(recordSchoolFeeRefund,'admin',{...refundInput,operationId:'REF-002',reference:'REFUND-002',allocations:[{itemId:'F-01',amountPaise:25001}]}),failed);
+ const full=await f.op(recordSchoolFeeRefund,'admin',{...refundInput,operationId:'REF-003',reference:'REFUND-003',allocations:[{itemId:'F-01',amountPaise:25000}]});assert.equal(full.changed,true);
+ assert.equal((await f.op(refundAwareLedger,'head',lookup)).paidPaise,40000);
+});
+test('multi-item refund is atomic and a refunded receipt cannot also be reversed',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',allocatedPayment);
+ const input={...refundInput,originalOperationId:allocatedPayment.operationId,allocations:[{itemId:'F-02',amountPaise:100000},{itemId:'F-01',amountPaise:40000}]};
+ await f.op(recordSchoolFeeRefund,'admin',input);
+ const ledger=await f.op(refundAwareLedger,'head',lookup);assert.equal(ledger.paidPaise,0);assert.equal(ledger.refundedPaise,140000);assert.equal(ledger.balancePaise,350050);
+ await assert.rejects(f.op((tx,a,u,i,t)=>reverseSchoolFeePayment(tx,a,u,i,t,true,true,true),'admin',{...reversal,originalOperationId:allocatedPayment.operationId}),duplicate);
+});
+test('refund rejects void receipts and closed years without modifying the ledger',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',payment);await f.op(reverseSchoolFeePayment,'admin',reversal);
+ const before=structuredClone([...f.data]);await assert.rejects(f.op(recordSchoolFeeRefund,'admin',refundInput),duplicate);assert.deepEqual([...f.data],before);
+ const g=await feeReady();await g.op(postSchoolFeeEntry,'head',payment);await g.close();await assert.rejects(g.op(recordSchoolFeeRefund,'admin',refundInput),failed);
+});
+test('refund ledger detects tampered allocation exceeding original receipt',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',payment);await f.op(recordSchoolFeeRefund,'admin',refundInput);
+ const path=feeAccount+'/entries/'+refundInput.operationId;f.data.set(path,{...f.data.get(path),amountPaise:40001});
+ await assert.rejects(f.op(refundAwareLedger,'head',lookup),failed);
 });

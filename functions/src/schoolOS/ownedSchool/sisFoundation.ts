@@ -1134,14 +1134,16 @@ export type FeeLedgerCommand=FeeStudentScope&{operationId:string;itemId:string;a
  {kind:'concession';reason:string});
 export type FeeAllocation={itemId:string;amountPaise:number};
 export type FeeAllocatedPaymentCommand=FeeStudentScope&{operationId:string;kind:'payment';allocations:FeeAllocation[];receivedDate:string;method:FeePaymentMethod;reference:string|null;reviewConfirmed:true};
-export type FeeLedgerEntry={operationId:string;itemId:string;amountPaise:number;entryDate:string;revision:number;allocations?:FeeAllocation[];kind:'payment';method:FeePaymentMethod;reference:string|null;receiptNumber:string}|{operationId:string;itemId:string;amountPaise:number;entryDate:string;revision:number;kind:'concession';reason:string}|{operationId:string;itemId:string;amountPaise:number;entryDate:string;revision:number;kind:'reversal';originalOperationId:string;receiptNumber:string;reason:string;allocations?:FeeAllocation[]};
+export type FeeRefundInput=FeeStudentScope&{operationId:string;originalOperationId:string;allocations:FeeAllocation[];refundedDate:string;method:FeePaymentMethod;reference:string|null;reason:string;reviewConfirmed:true};
+export type FeeRefundEntry={operationId:string;itemId:string;amountPaise:number;entryDate:string;revision:number;allocations?:FeeAllocation[];kind:'refund';originalOperationId:string;receiptNumber:string;method:FeePaymentMethod;reference:string|null;reason:string};
+export type FeeLedgerEntry=FeeRefundEntry|{operationId:string;itemId:string;amountPaise:number;entryDate:string;revision:number;allocations?:FeeAllocation[];kind:'payment';method:FeePaymentMethod;reference:string|null;receiptNumber:string}|{operationId:string;itemId:string;amountPaise:number;entryDate:string;revision:number;kind:'concession';reason:string}|{operationId:string;itemId:string;amountPaise:number;entryDate:string;revision:number;kind:'reversal';originalOperationId:string;receiptNumber:string;reason:string;allocations?:FeeAllocation[]};
 function feeAmount(v:unknown):number{
  if(typeof v!=='number'||!Number.isSafeInteger(v)||v<1||v>MAX_FEE_PAISE)throw new SisError('invalid-argument');
  return v;
 }
 /** Canonical item order makes retries independent of allocation input ordering. */
-function feeAllocations(value:unknown):FeeAllocation[]{
- if(!Array.isArray(value)||value.length<2||value.length>24)throw new SisError('invalid-argument');
+function feeAllocations(value:unknown,minItems=2):FeeAllocation[]{
+ if(!Array.isArray(value)||value.length<minItems||value.length>24)throw new SisError('invalid-argument');
  const ids=new Set<string>();let total=0;
  const allocations=value.map(raw=>{
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).length!==2||!Object.prototype.hasOwnProperty.call(raw,'itemId')||!Object.prototype.hasOwnProperty.call(raw,'amountPaise'))throw new SisError('invalid-argument');
@@ -1236,12 +1238,17 @@ async function ledgerFor(tx:SisReadTransaction,scope:FeeStudentScope,assessment:
   state(assessment.items.some(i=>i.itemId===itemId)&&entryDate<=today&&(!snapshot||entryDate>snapshot.cutoffDate));
   state(typeof data.revision==='number'&&Number.isSafeInteger(data.revision)&&data.revision>=1);
   const allocations=data.allocations===undefined?undefined:feeAllocations(data.allocations);
-  if(allocations)state((data.kind==='payment'||data.kind==='reversal')&&sameFeeAllocations(data.allocations,allocations)&&allocations[0].itemId===itemId&&allocations.reduce((sum,a)=>sum+a.amountPaise,0)===amountPaise&&allocations.every(a=>assessment.items.some(i=>i.itemId===a.itemId)));
+  if(allocations)state((data.kind==='payment'||data.kind==='reversal'||data.kind==='refund')&&sameFeeAllocations(data.allocations,allocations)&&allocations[0].itemId===itemId&&allocations.reduce((sum,a)=>sum+a.amountPaise,0)===amountPaise&&allocations.every(a=>assessment.items.some(i=>i.itemId===a.itemId)));
   const common={operationId,itemId,amountPaise,entryDate,revision:data.revision as number,...(allocations?{allocations}:{})};
   if(data.kind==='payment'){
    state(entryDate>=year.startDate&&entryDate<=year.endDate);
    const method=data.method;state(method==='cash'||method==='upi'||method==='bank-transfer');
    return {...common,kind:'payment',method,reference:paymentReference(method,data.reference),receiptNumber:admissionNumberCode(data.receiptNumber)};
+  }
+  if(data.kind==='refund'){
+   state(entryDate>=year.startDate&&entryDate<=year.endDate);
+   const method=data.method;state(method==='cash'||method==='upi'||method==='bank-transfer');
+   return {...common,kind:'refund',originalOperationId:code(data.originalOperationId),receiptNumber:admissionNumberCode(data.receiptNumber),method,reference:paymentReference(method,data.reference),reason:name(data.reason)};
   }
   if(data.kind==='reversal')return {...common,kind:'reversal',originalOperationId:code(data.originalOperationId),receiptNumber:admissionNumberCode(data.receiptNumber),reason:name(data.reason)};
   state(data.kind==='concession');return {...common,kind:'concession',reason:name(data.reason)};
@@ -1252,12 +1259,24 @@ async function ledgerFor(tx:SisReadTransaction,scope:FeeStudentScope,assessment:
   const historicalPaidPaise=historical?.historicalPaidPaise??0,historicalConcessionPaise=historical?.historicalConcessionPaise??0;
   return {...i,paidPaise:0,concessionPaise:0,historicalPaidPaise,historicalConcessionPaise,balancePaise:i.amountPaise-historicalPaidPaise-historicalConcessionPaise};
  });
- const reversed=new Set<string>();
+ const reversed=new Set<string>(),refunded=new Map<string,Map<string,number>>();
  for(const e of entries){
   const allocations=entryAllocations(e);
+  if(e.kind==='refund'){
+   const original=entries.find(p=>p.operationId===e.originalOperationId);
+   state(original?.kind==='payment'&&original.revision<e.revision&&original.receiptNumber===e.receiptNumber&&original.entryDate<=e.entryDate&&!reversed.has(original.operationId));
+   const used=refunded.get(original.operationId)??new Map<string,number>();
+   for(const a of allocations){
+    const source=entryAllocations(original).find(p=>p.itemId===a.itemId),item=items.find(i=>i.itemId===a.itemId)!;
+    const next=(used.get(a.itemId)??0)+a.amountPaise;
+    state(source!==undefined&&next<=source.amountPaise&&item.paidPaise>=a.amountPaise);
+    used.set(a.itemId,next);item.paidPaise-=a.amountPaise;item.balancePaise+=a.amountPaise;
+   }
+   refunded.set(original.operationId,used);continue;
+  }
   if(e.kind==='reversal'){
    const original=entries.find(p=>p.operationId===e.originalOperationId);
-   state(original?.kind==='payment'&&original.revision<e.revision&&original.receiptNumber===e.receiptNumber&&original.itemId===e.itemId&&original.amountPaise===e.amountPaise&&sameFeeAllocations(e.allocations,original.allocations)&&original.entryDate<=e.entryDate&&!reversed.has(original.operationId));
+   state(original?.kind==='payment'&&original.revision<e.revision&&original.receiptNumber===e.receiptNumber&&original.itemId===e.itemId&&original.amountPaise===e.amountPaise&&sameFeeAllocations(e.allocations,original.allocations)&&original.entryDate<=e.entryDate&&!reversed.has(original.operationId)&&!refunded.has(original.operationId));
    reversed.add(original.operationId);
    for(const a of allocations){const item=items.find(i=>i.itemId===a.itemId)!;state(item.paidPaise>=a.amountPaise);item.paidPaise-=a.amountPaise;item.balancePaise+=a.amountPaise;}
    continue;
@@ -1271,18 +1290,20 @@ async function ledgerFor(tx:SisReadTransaction,scope:FeeStudentScope,assessment:
  }
  const paidPaise=items.reduce((s,i)=>s+i.paidPaise,0),concessionPaise=items.reduce((s,i)=>s+i.concessionPaise,0),balancePaise=items.reduce((s,i)=>s+i.balancePaise,0);
  const historicalPaidPaise=items.reduce((s,i)=>s+i.historicalPaidPaise,0),historicalConcessionPaise=items.reduce((s,i)=>s+i.historicalConcessionPaise,0);
- return {entries,items,paidPaise,concessionPaise,historicalPaidPaise,historicalConcessionPaise,openingCutoffDate:snapshot?.cutoffDate??null,openingSourceReference:snapshot?.sourceReference??null,balancePaise,overduePaise:items.filter(i=>i.dueDate<today).reduce((s,i)=>s+i.balancePaise,0),revision:rows.length,hasControl:control!==null};
+ const refundedPaise=entries.reduce((sum,e)=>sum+(e.kind==='refund'?e.amountPaise:0),0);
+ return {entries,items,paidPaise,refundedPaise,grossValidCollectionsPaise:paidPaise+refundedPaise,concessionPaise,historicalPaidPaise,historicalConcessionPaise,openingCutoffDate:snapshot?.cutoffDate??null,openingSourceReference:snapshot?.sourceReference??null,balancePaise,overduePaise:items.filter(i=>i.dueDate<today).reduce((s,i)=>s+i.balancePaise,0),revision:rows.length,hasControl:control!==null};
 }
-export async function readSchoolFeeLedger(tx:SisReadTransaction,authority:SisAuthority,uid:string,scope:FeeStudentScope,today:string,allowAllocated=true,allowOpening=false){
+export async function readSchoolFeeLedger(tx:SisReadTransaction,authority:SisAuthority,uid:string,scope:FeeStudentScope,today:string,allowAllocated=true,allowOpening=false,allowRefund=false){
  const r=await readSchoolFeeAssessment(tx,authority,uid,scope);
  state(r.assessment!==null);
  const year=await readYear(tx,scope.organisationId,scope.yearId);
  const {hasControl:_,...ledger}=await ledgerFor(tx,scope,r.assessment,year,date(today));
  state(allowAllocated||!ledger.entries.some(e=>'allocations' in e&&e.allocations!==undefined));
  state(allowOpening||ledger.openingCutoffDate===null);
+ state(allowRefund||ledger.refundedPaise===0);
  return {...feeIdentity(scope),yearOpen:r.yearOpen,admissionNumber:r.assessment.admissionNumber,currency:'INR',asOf:today,totalPaise:r.assessment.totalPaise,...ledger};
 }
-export async function postSchoolFeeEntry(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeLedgerCommand|FeeAllocatedPaymentCommand,today:string,allowAllocated=true,allowOpening=false){
+export async function postSchoolFeeEntry(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeLedgerCommand|FeeAllocatedPaymentCommand,today:string,allowAllocated=true,allowOpening=false,allowRefund=false){
  const actorId=input.kind==='concession'?await adminActor(tx,authority,uid,input.organisationId):await actor(tx,authority,uid,input.organisationId);
  if(input.reviewConfirmed!==true)throw new SisError('invalid-argument');
  const year=await readYear(tx,input.organisationId,input.yearId,true);
@@ -1302,6 +1323,7 @@ export async function postSchoolFeeEntry(tx:SisReadTransaction,authority:SisAuth
  const ledger=await ledgerFor(tx,input,assessment,year,now);
  state(allowAllocated||!ledger.entries.some(e=>'allocations' in e&&e.allocations!==undefined));
  state(allowOpening||ledger.openingCutoffDate===null);
+ state(allowRefund||ledger.refundedPaise===0);
  state(ledger.openingCutoffDate===null||(details.kind==='payment'?details.receivedDate:now)>ledger.openingCutoffDate);
  const prior=ledger.entries.find(e=>e.operationId===operationId);
  if(claim){
@@ -1352,7 +1374,7 @@ export async function postSchoolFeeEntry(tx:SisReadTransaction,authority:SisAuth
 
 /** Correct a wrongly recorded receipt, not a transfer of money or refund. */
 export type FeeReversalInput=FeeStudentScope&{operationId:string;originalOperationId:string;reason:string;reviewConfirmed:true};
-export async function reverseSchoolFeePayment(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeReversalInput,today:string,allowAllocated=true,allowOpening=false){
+export async function reverseSchoolFeePayment(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeReversalInput,today:string,allowAllocated=true,allowOpening=false,allowRefund=false){
  const actorId=await adminActor(tx,authority,uid,input.organisationId);
  if(input.reviewConfirmed!==true)throw new SisError('invalid-argument');
  const year=await readYear(tx,input.organisationId,input.yearId,true),r=await readSchoolFeeAssessment(tx,authority,uid,input);
@@ -1362,6 +1384,7 @@ export async function reverseSchoolFeePayment(tx:SisReadTransaction,authority:Si
  const ledger=await ledgerFor(tx,input,r.assessment,year,now);
  state(allowAllocated||!ledger.entries.some(e=>'allocations' in e&&e.allocations!==undefined));
  state(allowOpening||ledger.openingCutoffDate===null);
+ state(allowRefund||ledger.refundedPaise===0);
  const original=ledger.entries.find(e=>e.operationId===originalOperationId);
  state(original?.kind==='payment');
  const identity={...feeIdentity(input),operationId,admissionNumber:r.assessment.admissionNumber,currency:'INR'};
@@ -1376,7 +1399,7 @@ export async function reverseSchoolFeePayment(tx:SisReadTransaction,authority:Si
   return {entry:prior,changed:false};
  }
  state(!prior&&ledger.hasControl&&ledger.revision<200);
- if(ledger.entries.some(e=>e.kind==='reversal'&&e.originalOperationId===originalOperationId))throw new SisError('already-exists');
+ if(ledger.entries.some(e=>(e.kind==='reversal'||e.kind==='refund')&&e.originalOperationId===originalOperationId))throw new SisError('already-exists');
  const revision=ledger.revision+1;
  const entry:FeeLedgerEntry={kind:'reversal',operationId,originalOperationId,itemId:original.itemId,amountPaise:original.amountPaise,receiptNumber:original.receiptNumber,entryDate:now,revision,reason,...(original.allocations?{allocations:original.allocations}:{})};
  const fields=audit(tx,actorId);
@@ -1385,7 +1408,7 @@ export async function reverseSchoolFeePayment(tx:SisReadTransaction,authority:Si
  tx.update(ledgerStatePath(input),{revision,updatedAt:fields.updatedAt,updatedBy:actorId});
  return {entry,changed:true};
 }
-export async function readSchoolPaymentReceipt(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeStudentScope&{operationId:string},today:string,allowAllocated=true,allowOpening=false){
+export async function readSchoolPaymentReceipt(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeStudentScope&{operationId:string},today:string,allowAllocated=true,allowOpening=false,allowRefund=false){
  const r=await readSchoolFeeAssessment(tx,authority,uid,input);
  state(r.assessment!==null);
  const centre=await authority.authorize(tx,authority.keys,uid,input.organisationId);
@@ -1395,16 +1418,66 @@ export async function readSchoolPaymentReceipt(tx:SisReadTransaction,authority:S
  if(payment?.kind!=='payment')throw new SisError('not-found');
  state(allowAllocated||!payment.allocations);
  state(allowOpening||ledger.openingCutoffDate===null);
+ state(allowRefund||ledger.refundedPaise===0);
  const receipt=await tx.get(receiptPath(input.organisationId,payment.receiptNumber));
  state(matches(receipt,{schemaVersion:1,...feeIdentity(input),operationId:payment.operationId,receiptNumber:payment.receiptNumber,admissionNumber:r.assessment.admissionNumber,currency:'INR',itemId:payment.itemId,amountPaise:payment.amountPaise,receivedDate:payment.entryDate})&&sameFeeAllocations(receipt.allocations,payment.allocations));
  const reversal=ledger.entries.find(e=>e.kind==='reversal'&&e.originalOperationId===payment.operationId);
  const item=r.assessment.items.find(i=>i.itemId===payment.itemId);state(item!==undefined);
- return {...feeIdentity(input),centreName:centre.name,yearLabel:year.label,studentName:r.student.displayName,admissionNumber:r.assessment.admissionNumber,itemLabel:payment.allocations?'Multiple fee items':item.label,...(payment.allocations?{allocationItems:payment.allocations.map(a=>({...a,label:r.assessment!.items.find(i=>i.itemId===a.itemId)!.label}))}:{}),currency:'INR',payment,status:reversal?'void':'recorded',reversalDate:reversal?.entryDate??null,asOf:today};
+ const refunds=ledger.entries.filter((e):e is FeeRefundEntry=>e.kind==='refund'&&e.originalOperationId===payment.operationId);
+ const refundedPaise=refunds.reduce((sum,e)=>sum+e.amountPaise,0);
+ return {...feeIdentity(input),centreName:centre.name,yearLabel:year.label,studentName:r.student.displayName,admissionNumber:r.assessment.admissionNumber,itemLabel:payment.allocations?'Multiple fee items':item.label,...(payment.allocations?{allocationItems:payment.allocations.map(a=>({...a,label:r.assessment!.items.find(i=>i.itemId===a.itemId)!.label}))}:{}),currency:'INR',payment,status:reversal?'void':'recorded',reversalDate:reversal?.entryDate??null,asOf:today,...(allowRefund?{refundedPaise,netRetainedPaise:reversal?0:payment.amountPaise-refundedPaise,refunds}: {})};
+}
+
+/** SMS-05F1: record a verified external refund, never initiate a money transfer.
+ * The original receipt remains valid historical evidence. Refunds restore the
+ * assessed balance; any waiver is a separate approved concession.
+ */
+export async function recordSchoolFeeRefund(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeRefundInput,today:string){
+ const actorId=await adminActor(tx,authority,uid,input.organisationId);
+ if(input.reviewConfirmed!==true)throw new SisError('invalid-argument');
+ const year=await readYear(tx,input.organisationId,input.yearId,true),r=await readSchoolFeeAssessment(tx,authority,uid,input);
+ state(r.assessment!==null);
+ const assessment=r.assessment,operationId=code(input.operationId),originalOperationId=code(input.originalOperationId),reason=name(input.reason),now=date(today),entryDate=date(input.refundedDate);
+ if(operationId===originalOperationId||entryDate<year.startDate||entryDate>year.endDate||entryDate>now)throw new SisError('invalid-argument');
+ const allocations=feeAllocations(input.allocations,1),amountPaise=allocations.reduce((sum,a)=>sum+a.amountPaise,0),itemId=allocations[0].itemId;
+ const method=input.method,reference=paymentReference(method,input.reference);
+ const ledger=await ledgerFor(tx,input,assessment,year,now);
+ state(ledger.openingCutoffDate===null||entryDate>ledger.openingCutoffDate);
+ const original=ledger.entries.find(e=>e.operationId===originalOperationId);
+ state(original?.kind==='payment'&&original.entryDate<=entryDate);
+ const receipt=await tx.get(receiptPath(input.organisationId,original.receiptNumber));
+ state(matches(receipt,{schemaVersion:1,...feeIdentity(input),operationId:originalOperationId,receiptNumber:original.receiptNumber,admissionNumber:assessment.admissionNumber,currency:'INR',itemId:original.itemId,amountPaise:original.amountPaise,receivedDate:original.entryDate})&&sameFeeAllocations(receipt.allocations,original.allocations));
+ const fingerprint=createHash('sha256').update(JSON.stringify([feeIdentity(input),operationId,'refund',originalOperationId,allocations,entryDate,method,reference,reason])).digest('hex');
+ const claimPath=feeOperationPath(input,operationId),claim=await tx.get(claimPath),prior=ledger.entries.find(e=>e.operationId===operationId);
+ const referencePath=reference===null?null:root(input.organisationId)+'/feePaymentReferences/'+createHash('sha256').update(reference).digest('hex');
+ const referenceClaim=referencePath?await tx.get(referencePath):null;
+ if(claim){
+  if(!matches(claim,{schemaVersion:1,...feeIdentity(input),operationId,fingerprint}))throw new SisError('already-exists');
+  state(prior?.kind==='refund'&&prior.originalOperationId===originalOperationId&&prior.receiptNumber===original.receiptNumber&&prior.entryDate===entryDate&&prior.method===method&&prior.reference===reference&&prior.reason===reason&&prior.amountPaise===amountPaise&&JSON.stringify(entryAllocations(prior))===JSON.stringify(allocations));
+  if(referencePath)state(matches(referenceClaim,{schemaVersion:1,...feeIdentity(input),operationId,kind:'refund',receiptNumber:original.receiptNumber}));
+  return {entry:prior,changed:false};
+ }
+ state(!prior&&ledger.hasControl&&ledger.revision<200);
+ if(referenceClaim||ledger.entries.some(e=>e.kind==='reversal'&&e.originalOperationId===originalOperationId))throw new SisError('already-exists');
+ const earlier=ledger.entries.filter((e):e is FeeRefundEntry=>e.kind==='refund'&&e.originalOperationId===originalOperationId);
+ for(const a of allocations){
+  const source=entryAllocations(original).find(p=>p.itemId===a.itemId);
+  const used=earlier.reduce((sum,e)=>sum+(entryAllocations(e).find(p=>p.itemId===a.itemId)?.amountPaise??0),0);
+  const item=ledger.items.find(i=>i.itemId===a.itemId);
+  state(source!==undefined&&used+a.amountPaise<=source.amountPaise&&item!==undefined&&item.paidPaise>=a.amountPaise);
+ }
+ const revision=ledger.revision+1,entry:FeeRefundEntry={kind:'refund',operationId,originalOperationId,itemId,amountPaise,entryDate,revision,receiptNumber:original.receiptNumber,method,reference,reason,...(allocations.length>1?{allocations}:{})};
+ const fields=audit(tx,actorId),identity={...feeIdentity(input),operationId,admissionNumber:assessment.admissionNumber,currency:'INR'};
+ tx.create(ledgerPath(input)+'/'+operationId,{...fields,...identity,...entry});
+ tx.create(claimPath,{...fields,...identity,fingerprint});
+ tx.update(ledgerStatePath(input),{revision,updatedAt:fields.updatedAt,updatedBy:actorId});
+ if(referencePath)tx.create(referencePath,{...fields,...identity,kind:'refund',receiptNumber:original.receiptNumber});
+ return {entry,changed:true};
 }
 
 /** SMS-05C2: current fee balances for one bounded page of registrations. */
 export type FeeReportScope=FeeScope&{afterId:string|null};
-export async function readSchoolFeeReport(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeReportScope,today:string,allowOpening=false){
+export async function readSchoolFeeReport(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeReportScope,today:string,allowOpening=false,allowRefund=false){
  const {organisationId,yearId}=input,asOf=date(today);
  await actor(tx,authority,uid,organisationId);
  const year=await readYear(tx,organisationId,yearId);
@@ -1420,6 +1493,7 @@ export async function readSchoolFeeReport(tx:SisReadTransaction,authority:SisAut
   if(!assessment)return {...summary,fees:null};
   const ledger=await ledgerFor(tx,scope,assessment,year,asOf);
   state(allowOpening||ledger.openingCutoffDate===null);
+ state(allowRefund||ledger.refundedPaise===0);
   return {...summary,fees:{totalPaise:assessment.totalPaise,paidPaise:ledger.paidPaise,concessionPaise:ledger.concessionPaise,balancePaise:ledger.balancePaise,overduePaise:ledger.overduePaise,...(allowOpening?{historicalPaidPaise:ledger.historicalPaidPaise,historicalConcessionPaise:ledger.historicalConcessionPaise}:{})}};
  }));
  return {organisationId,yearId,yearOpen:year.status==='open',currency:'INR' as const,asOf,students,nextCursor:registrations.length>pageSize?page[page.length-1].id:null};
@@ -1428,7 +1502,7 @@ export async function readSchoolFeeReport(tx:SisReadTransaction,authority:SisAut
 /** SMS-05C3: complete current-year totals from a single bounded transaction.
  * Refuse oversized or inconsistent reports rather than returning partial totals.
  */
-export async function readSchoolFeeSummary(tx:SisReadTransaction,authority:SisAuthority,uid:string,scope:FeeScope,today:string,allowOpening=false){
+export async function readSchoolFeeSummary(tx:SisReadTransaction,authority:SisAuthority,uid:string,scope:FeeScope,today:string,allowOpening=false,allowRefund=false){
  const {organisationId,yearId}=scope,asOf=date(today);
  await actor(tx,authority,uid,organisationId);
  const year=await readYear(tx,organisationId,yearId);
@@ -1443,6 +1517,7 @@ export async function readSchoolFeeSummary(tx:SisReadTransaction,authority:SisAu
    if(!assessment)return null;
    const ledger=await ledgerFor(tx,studentScope,assessment,year,asOf);
    state(allowOpening||ledger.openingCutoffDate===null);
+ state(allowRefund||ledger.refundedPaise===0);
    return {totalPaise:assessment.totalPaise,paidPaise:ledger.paidPaise,concessionPaise:ledger.concessionPaise,balancePaise:ledger.balancePaise,overduePaise:ledger.overduePaise,historicalPaidPaise:ledger.historicalPaidPaise,historicalConcessionPaise:ledger.historicalConcessionPaise,revision:ledger.revision};
   }));
   for(const account of accounts){
