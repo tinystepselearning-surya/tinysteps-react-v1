@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { PER_CLASS_PRICE, NEW_GROUP_CLASS_PLAN } from '../../config/pricing';
+import { ROUTE_SEO_REGISTRY } from '../../lib/routeSeoRegistry.js';
 import {
   COMMERCIAL_C4_ACTIVE_CONTROL_SNIPPETS,
   COMMERCIAL_C4_OWNER_BASELINES,
@@ -164,5 +166,28 @@ describe('commercial C4 CTR optimisation', () => {
     expect(COMMERCIAL_C4_POLICY.minimumFreshPageImpressions).toBe(200);
     expect(COMMERCIAL_C4_POLICY.minimumFreshQueryImpressions).toBe(50);
     expect(COMMERCIAL_C4_POLICY.measurementRule).toContain('qualified organic leads');
+  });
+});
+
+describe('LG-04C Pricing candidate factual reconciliation', () => {
+  it('keeps the unpublished description candidate aligned with current standard advertised fees and durations', () => {
+    const pricing = byPath.get('/pricing');
+    expect(pricing?.candidateDescription).toBe('Online English class fees for kids: 1:1 ₹400 per 35 minutes; groups of up to 4, ₹250 per child for 50 minutes. Compare programmes and class formats.');
+    expect(pricing?.candidateDescription).toContain('₹' + PER_CLASS_PRICE + ' per 35 minutes');
+    expect(pricing?.candidateDescription).toContain('groups of up to ' + NEW_GROUP_CLASS_PLAN.ratio.split(':')[1]);
+    expect(pricing?.candidateDescription).toContain('₹' + NEW_GROUP_CLASS_PLAN.monthlyFee / NEW_GROUP_CLASS_PLAN.classes + ' per child for ' + NEW_GROUP_CLASS_PLAN.durationMinutes + ' minutes');
+    expect(pricing?.candidateDescription).not.toContain('₹180–₹300');
+    expect(pricing?.deployEligible).toBe(false);
+    expect(pricing?.experimentState).toBe('CONTROL');
+  });
+
+  it('preserves the historical C4 control and the separately approved current Pricing metadata', () => {
+    expect(COMMERCIAL_C4_ACTIVE_CONTROL_SNIPPETS['/pricing'].description).toContain('₹180–₹300');
+    expect(ROUTE_SEO_REGISTRY['/pricing']).toMatchObject({
+      canonicalPath: '/pricing',
+      title: 'Online English Classes for Kids Fees & Pricing | Tiny Steps',
+      description: 'Compare One-to-One Classes at ₹400 per 35-minute class with Group Classes at ₹250 per child for 50 minutes. View fees and programme options.',
+    });
+    expect(ROUTE_SEO_REGISTRY['/pricing'].description).not.toBe(byPath.get('/pricing')?.candidateDescription);
   });
 });

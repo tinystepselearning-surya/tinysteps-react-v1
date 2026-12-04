@@ -25,12 +25,12 @@ const PROTECTED_FAMILIES = {
   'phonics-blending-activities': ['phonics-practice', '/phonics'],
   'satpin-phonics-guide': ['phonics-practice', '/phonics'],
   'phonics-for-parents-guide': ['phonics-practice', '/phonics'],
-  'how-to-improve-reading-fluency-in-children': ['reading-fluency', '/phonics'],
+  'how-to-improve-reading-fluency-in-children': ['reading-fluency', '/reading-classes-for-kids'],
   'child-knows-grammar-but-makes-mistakes': ['grammar-diagnostic', '/grammar'],
   'how-to-improve-sentence-formation-in-kids': ['sentence-building', '/grammar'],
   'grammar-nouns-to-paragraphs': ['sentence-building', '/grammar'],
   'child-understands-english-but-does-not-speak': ['speaking-confidence', '/speaking'],
-  'child-gives-one-word-answers': ['speaking-confidence', '/speaking'],
+  'child-gives-one-word-answers': ['speaking-confidence', '/spoken-english-classes-for-kids-online'],
   'speaking-confidence-seeds': ['speaking-confidence', '/speaking'],
 } as const;
 
@@ -48,6 +48,46 @@ describe('B11 blog lead conversion and attribution guardrails', () => {
       expect(config.secondaryAction?.to, slug).toBe(programRoute);
       expect(isParentDemoConversion(config), slug).toBe(true);
     }
+  });
+
+  it('keeps the two revised parent-problem exits specific without rewriting other programmes or assessment capture', () => {
+    const reading = getBlogConversionConfig(bySlug.get('how-to-improve-reading-fluency-in-children')!);
+    const shortAnswers = getBlogConversionConfig(bySlug.get('child-gives-one-word-answers')!);
+    const generalSpeaking = getBlogConversionConfig(bySlug.get('speaking-confidence-seeds')!);
+    const decoding = getBlogConversionConfig(bySlug.get('why-child-knows-letter-sounds-but-cannot-read-words')!);
+
+    expect(reading.secondaryAction).toMatchObject({
+      label: 'Explore reading classes for fluency and comprehension',
+      to: '/reading-classes-for-kids',
+      kind: 'program',
+    });
+    expect(shortAnswers.secondaryAction).toMatchObject({
+      label: 'Explore Spoken English classes for fuller answers',
+      to: '/spoken-english-classes-for-kids-online',
+      kind: 'program',
+    });
+    expect(generalSpeaking.secondaryAction?.to).toBe('/speaking');
+    expect(decoding.secondaryAction?.to).toBe('/phonics');
+
+    for (const candidate of [reading, shortAnswers, generalSpeaking, decoding]) {
+      expect(candidate.primaryAction).toMatchObject({ to: '/book-demo', kind: 'demo' });
+      expect(isParentDemoConversion(candidate)).toBe(true);
+    }
+  });
+
+  it('routes everyday conversation practice to Spoken English without replacing the assessment action', () => {
+    const post = bySlug.get('conversation-skills-for-kids');
+    expect(post).toBeTruthy();
+    const config = getBlogConversionConfig(post!);
+    expect(config.family).toBe('speaking-confidence');
+    expect(config.program).toBe('speaking');
+    expect(config.secondaryAction).toEqual({
+      label: 'Explore Spoken English classes for everyday conversation',
+      to: '/spoken-english-classes-for-kids-online',
+      kind: 'program',
+    });
+    expect(config.primaryAction).toMatchObject({ to: '/book-demo', kind: 'demo' });
+    expect(isParentDemoConversion(config)).toBe(true);
   });
 
   it('routes the new broad Public Speaking authority guide to the programme funnel, not the short-answer confidence funnel', () => {

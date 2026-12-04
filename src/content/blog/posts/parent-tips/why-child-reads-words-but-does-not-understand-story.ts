@@ -20,9 +20,9 @@ const post: BlogPost = {
     { type: 'p', content: 'So the useful parent question is not simply “Did my child read the passage correctly?” Ask instead: **What did my child understand at sentence level, what connections could they make, and can they explain the meaning without copying the text?**' },
     { type: 'p', content: 'Tiny Steps uses an editorial five-stage comprehension check for this problem: **Accurate word reading → Sentence meaning → Text connections → Inference and monitoring → Retell / transfer**. The first stage that consistently becomes unstable is usually the better teaching target. This is a teaching and observation framework, not a standardized reading-comprehension assessment.' },
 
-    { type: 'h2', content: 'Blog 51 owns “reads the words but does not understand the story” — not every reading problem' },
+    { type: 'h2', content: 'When accurate word reading is not enough for story understanding' },
     { type: 'p', content: 'This page is for a child whose **word reading is reasonably accurate for the text**, but who cannot reliably explain the story, identify important ideas, connect events or answer meaning questions.' },
-    { type: 'p', content: 'If the child knows letter sounds but cannot blend unfamiliar words, use [Why Does My Child Know Letter Sounds But Cannot Read Words?](/blog/why-child-knows-letter-sounds-but-cannot-read-words). That is Blog 50’s decoding problem.' },
+    { type: 'p', content: 'If the child knows letter sounds but cannot blend unfamiliar words, use [Why Does My Child Know Letter Sounds But Cannot Read Words?](/blog/why-child-knows-letter-sounds-but-cannot-read-words). That is a different difficulty with decoding.' },
     { type: 'p', content: 'If the child decodes accurately but reading remains slow, effortful or poorly phrased, use [How to Improve Reading Fluency in Children](/blog/how-to-improve-reading-fluency-in-children). If reading looks much stronger in class than at home, compare the text and prompting conditions using [Why Can My Child Read in Class but Struggle at Home?](/blog/child-reads-in-class-but-forgets-at-home).' },
     { type: 'p', content: 'For the larger English-learning map across phonics, language, grammar and communication, use [How Phonics, Grammar and Communication Work Together](/blog/how-phonics-grammar-and-communication-work-together).' },
 
@@ -33,7 +33,7 @@ const post: BlogPost = {
     { type: 'h2', content: 'The Tiny Steps five-stage comprehension check' },
     { type: 'h3', content: 'Stage 1 — Accurate word reading' },
     { type: 'p', content: 'Before diagnosing comprehension, check whether the child can actually read the passage with reasonable accuracy. Frequent decoding errors change the words entering the child’s language system, so weak understanding may partly reflect inaccurate access to the text rather than a separate comprehension problem.' },
-    { type: 'p', content: 'If word reading itself breaks on many unfamiliar words, return to the decoding or fluency pathway. Blog 51 becomes most useful when the printed words are reaching the child accurately enough for meaning to be the main question.' },
+    { type: 'p', content: 'If word reading itself breaks on many unfamiliar words, return to the decoding or fluency pathway. This guide becomes most useful when the printed words are reaching the child accurately enough for meaning to be the main question.' },
 
     { type: 'h3', content: 'Stage 2 — Sentence meaning' },
     { type: 'p', content: 'Read one sentence or a very short chunk. Ask the child to tell you what it means without repeating it word for word. If single-sentence meaning is weak, inspect vocabulary, grammar, pronouns, connectives and sentence length before asking harder story questions.' },
@@ -53,7 +53,7 @@ const post: BlogPost = {
 
     { type: 'h2', content: 'Seven reasons a child may read the words but miss the story' },
     { type: 'h3', content: '1. Key vocabulary is missing' },
-    { type: 'p', content: 'Decoding a word does not guarantee knowing what it means. If several essential words are unfamiliar, the child may pronounce the passage accurately while building an incomplete or incorrect mental model.' },
+    { type: 'p', content: 'Decoding a word does not guarantee knowing what it means. If several essential words are unfamiliar, the child may pronounce the passage accurately while building an incomplete or incorrect mental model. Use the worked examples in [Context Clues for Kids](/resources/vocabulary/context-clues-for-kids) to practise inferring and checking the meaning of a word the child has read. Context helps with meaning; it should not replace decoding the printed word. If the text gives too little evidence, explain the word or check a dictionary together.' },
 
     { type: 'h3', content: '2. Background knowledge is too thin for the text' },
     { type: 'p', content: 'Readers use knowledge of the world to interpret new information and fill sensible gaps. This does not mean a child must already know the whole topic before reading; reading itself builds knowledge. But unfamiliar topics often require more explanation, discussion or linked reading.' },
@@ -68,7 +68,7 @@ const post: BlogPost = {
     { type: 'p', content: 'A “why?” question can look like a reasoning test, but the child may simply lack a key concept or word needed to connect the clues. Build the knowledge first, then teach the child to point to the relevant clues and explain the connection.' },
 
     { type: 'h3', content: '6. Reading is accurate but still too effortful' },
-    { type: 'p', content: 'A child may make few visible errors yet devote substantial attention to working through the words. When reading becomes more automatic and phrased, more attention can be available for meaning. This is where Blog 43’s fluency pathway may need to work alongside comprehension instruction.' },
+    { type: 'p', content: 'A child may make few visible errors yet devote substantial attention to working through the words. When reading becomes more automatic and phrased, more attention can be available for meaning. This is where the reading fluency pathway may need to work alongside comprehension instruction.' },
 
     { type: 'h3', content: '7. The child is not monitoring whether the text makes sense' },
     { type: 'p', content: 'Some children keep moving even after they have lost the thread. Explicit comprehension instruction can teach them to notice confusion, reread, ask questions, identify the gist and summarise what matters.' },
