@@ -281,3 +281,71 @@ export async function changeSchoolRegistration(tx: CentreTransaction, authority:
   tx.update(path, {sectionId, status, revision, lastLifecycleDate: effectiveDate, updatedAt: now, updatedBy: actorId});
   return {revision, status, sectionId};
 }
+
+/** SMS-02C1: bounded, school-scoped administrative directory reads. */
+export interface SisReadTransaction extends CentreTransaction {
+  listChildren(path: string, limit: number): Promise<Array<{id: string; data: RecordData}>>;
+}
+const MAX_YEARS = 30;
+const MAX_SECTIONS = 60;
+const MAX_STUDENTS = 200;
+async function boundedChildren(tx: SisReadTransaction, path: string, max: number) {
+  const rows = await tx.listChildren(path, max + 1);
+  state(rows.length <= max);
+  return rows;
+}
+export async function listSchoolYears(tx: SisReadTransaction, authority: SisAuthority, uid: string, organisationId: string): Promise<SchoolYear[]> {
+  await actor(tx, authority, uid, organisationId);
+  const rows = await boundedChildren(tx, root(organisationId) + '/academicYears', MAX_YEARS);
+  const years = rows.map(({id, data}) => {
+    const yearId = code(id);
+    state(matches(data, {schemaVersion: 1, organisationId, yearId}));
+    state(data.status === 'open' || data.status === 'closed');
+    const startDate = date(data.startDate), endDate = date(data.endDate);
+    state(startDate <= endDate);
+    return {organisationId, yearId, label: name(data.label), startDate, endDate, status: data.status} as SchoolYear;
+  });
+  return years.sort((a,b) => b.startDate.localeCompare(a.startDate) || a.yearId.localeCompare(b.yearId));
+}
+export interface SchoolRosterRow extends SchoolRegistration {
+  displayName: string; className: string; sectionName: string;
+  admissionNumber?: string; revision?: number;
+}
+export async function listSchoolRoster(tx: SisReadTransaction, authority: SisAuthority, uid: string, input: {organisationId: string; yearId: string}): Promise<{year: SchoolYear; sections: SchoolSection[]; students: SchoolRosterRow[]}> {
+  const {organisationId, yearId} = input;
+  await actor(tx, authority, uid, organisationId);
+  const year = await readYear(tx, organisationId, yearId);
+  const path = yearPath(organisationId, yearId);
+  const [sectionRows, registrationRows] = await Promise.all([
+    boundedChildren(tx, path + '/sections', MAX_SECTIONS),
+    boundedChildren(tx, path + '/yearRegistrations', MAX_STUDENTS),
+  ]);
+  const sections: SchoolSection[] = sectionRows.map(({id, data}) => {
+    const sectionId = code(id);
+    state(matches(data, {schemaVersion: 1, organisationId, yearId, sectionId, status: 'active'}));
+    return {organisationId, yearId, sectionId, className: name(data.className), sectionName: name(data.sectionName), status: 'active'};
+  });
+  const sectionMap = new Map(sections.map(item => [item.sectionId, item]));
+  // Read only canonical people already registered in this exact centre/year.
+  // Never query the global learner directory or copy contact/health/guardian data.
+  const students: SchoolRosterRow[] = await Promise.all(registrationRows.map(async ({id, data}) => {
+    const learnerPersonId = requireId(id);
+    state(matches(data, {schemaVersion: 1, organisationId, yearId, learnerPersonId}));
+    state(data.status === 'registered' || data.status === 'withdrawn');
+    const sectionId = code(data.sectionId), admissionDate = date(data.admissionDate);
+    state(admissionDate >= year.startDate && admissionDate <= year.endDate);
+    const section = sectionMap.get(sectionId);
+    state(section !== undefined);
+    const person = await tx.get('people/' + learnerPersonId);
+    state(matches(person, {schemaVersion: 1, personId: learnerPersonId, kind: 'learner'}));
+    state(person.status === 'active' || person.status === 'suspended' || person.status === 'archived');
+    const revision = data.revision;
+    state(revision === undefined || (typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0));
+    return {organisationId, yearId, sectionId, learnerPersonId, admissionDate, status: data.status as SchoolRegistration['status'], displayName: name(person.displayName), className: section.className, sectionName: section.sectionName,
+      ...(data.admissionNumber === undefined ? {} : {admissionNumber: code(data.admissionNumber)}),
+      ...(typeof revision === 'number' ? {revision} : {})};
+  }));
+  sections.sort((a,b) => a.className.localeCompare(b.className) || a.sectionName.localeCompare(b.sectionName) || a.sectionId.localeCompare(b.sectionId));
+  students.sort((a,b) => a.displayName.localeCompare(b.displayName) || a.learnerPersonId.localeCompare(b.learnerPersonId));
+  return {year, sections, students};
+}

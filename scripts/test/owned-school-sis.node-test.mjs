@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createOwnedCentre, setCentreHead, getOwnedCentre } from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
+
+import { parseSisReadRequest } from '../../functions/src/schoolOS/ownedSchool/sisReadRequest.ts';
 
 const keys = {auth: uid=>`auth_${uid}`, role:(p,r,o)=>`role_${p}_${r}_${o??'global'}`,membership:(p,o)=>`member_${p}_${o}`};
 const authority={keys,authorize:getOwnedCentre,guardianKey:(g,l,t)=>`guardian_${g}_${l}_${t}`};
@@ -27,7 +29,7 @@ async function fixture() {
   data.set(guardianPath,{schemaVersion:1,guardianRelationshipId:authority.guardianKey('guardian','child','parent'),guardianPersonId:'guardian',learnerPersonId:'child',relationshipType:'parent',status:'active'});
   const run=async fn=>{
     const draft=new Map(structuredClone([...data])); let written=false;
-    const tx={get:async path=>{assert(!written,'read after write');return draft.get(path)??null;},create:(path,v)=>{written=true;assert(!draft.has(path));draft.set(path,v);},update:(path,v)=>{written=true;assert(draft.has(path));draft.set(path,{...draft.get(path),...v});},timestamp:()=> 'server-time'};
+    const tx={listChildren:async(path,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).slice(0,limit).map(([key,data])=>({id:key.slice(prefix.length),data}));},get:async path=>{assert(!written,'read after write');return draft.get(path)??null;},create:(path,v)=>{written=true;assert(!draft.has(path));draft.set(path,v);},update:(path,v)=>{written=true;assert(draft.has(path));draft.set(path,{...draft.get(path),...v});},timestamp:()=> 'server-time'};
     const result=await fn(tx);data.clear();for(const [k,v] of draft)data.set(k,v);return result;
   };
   for(const centreCode of ['TS01','TS02'])await run(tx=>createOwnedCentre(tx,keys,'admin',{centreCode,name:'Synthetic School'}));
@@ -74,3 +76,51 @@ test('lifecycle rejects stale revisions, invalid dates, nonexistent target and u
 test('closed academic year disallows lifecycle changes; pre-existing unversioned registrations support revision zero',async()=>{const f=await ready();await f.register();await change(f,{...lifecycle,action:'withdraw'});assert.equal(f.data.get(registrationDoc).revision,1);const g=await admitted();await g.close();await assert.rejects(change(g,{...lifecycle,action:'withdraw'}),failed);});
 
 test('future-effective lifecycle change is denied rather than applied immediately',async()=>{const f=await admitted();await assert.rejects(change(f,{...lifecycle,action:'withdraw',effectiveDate:'2026-12-05'}),invalid);assert.equal((await f.get()).status,'registered');});
+
+test('SIS directory request rejects unexpected role, caller identity, and scope fields',()=>{
+  assert.deepEqual(parseSisReadRequest({action:'years',organisationId:org}),{action:'years',organisationId:org});
+  assert.deepEqual(parseSisReadRequest({action:'roster',organisationId:org,yearId}),{action:'roster',organisationId:org,yearId});
+  for(const input of [null,[],{action:'years',organisationId:org,uid:'admin'},{action:'roster',organisationId:org,yearId,role:'admin'},{action:'years',organisationId:'../bad'},{action:'roster',organisationId:org,yearId:'../bad'},{action:'roster',organisationId:org},{action:'write',organisationId:org}]) assert.equal(parseSisReadRequest(input),null);
+});
+test('directory lists only authorised centre years, and blocks unrelated actors',async()=>{
+  const f=await ready();
+  await f.createYear('admin',{...year,organisationId:other});
+  assert.deepEqual((await f.op(listSchoolYears,'head',org)).map(y=>y.yearId),[yearId]);
+  await assert.rejects(f.op(listSchoolYears,'head',other),denied);
+  await assert.rejects(f.op(listSchoolYears,'outsider',org),denied);
+});
+test('roster returns real school registrations only and excludes private canonical fields',async()=>{
+  const f=await admitted();
+  f.data.set('people/unregistered',{schemaVersion:1,personId:'unregistered',kind:'learner',status:'active',displayName:'Other child'});
+  const result=await f.op(listSchoolRoster,'head',{organisationId:org,yearId});
+  assert.equal(result.students.length,1);
+  assert.equal(result.students[0].displayName,'Synthetic Learner');
+  assert.equal(result.students[0].admissionNumber,'TS-001');
+  assert.equal(result.sections[0].sectionId,sectionId);
+  assert(!('privateNote' in result.students[0]));
+  assert(!('guardianPersonId' in result.students[0]));
+});
+test('closed year and withdrawn student remain visible without global identity edits',async()=>{
+  const f=await admitted();await change(f,{...lifecycle,action:'withdraw'});await f.close();
+  const result=await f.op(listSchoolRoster,'head',{organisationId:org,yearId});
+  assert.equal(result.year.status,'closed');assert.equal(result.students[0].status,'withdrawn');
+});
+test('revoked head and cross-centre roster requests deny before returning student data',async()=>{
+  const f=await admitted();
+  await assert.rejects(f.op(listSchoolRoster,'head',{organisationId:other,yearId}),denied);
+  const m='organisationMemberships/'+keys.membership('headP',org);
+  f.data.set(m,{...f.data.get(m),status:'inactive'});
+  await assert.rejects(f.op(listSchoolRoster,'head',{organisationId:org,yearId}),denied);
+});
+test('directory fails closed on mismatched registration scope or missing section',async()=>{
+  const f=await admitted();const original=f.data.get(registrationDoc);
+  f.data.set(registrationDoc,{...original,organisationId:other});
+  await assert.rejects(f.op(listSchoolRoster,'head',{organisationId:org,yearId}),failed);
+  f.data.set(registrationDoc,{...original,sectionId:'MISSING'});
+  await assert.rejects(f.op(listSchoolRoster,'head',{organisationId:org,yearId}),failed);
+});
+test('directory rejects oversized year roster rather than silently returning partial totals',async()=>{
+  const f=await admitted();
+  for(let i=0;i<200;i++)f.data.set(base+'/yearRegistrations/extra'+i,{});
+  await assert.rejects(f.op(listSchoolRoster,'head',{organisationId:org,yearId}),failed);
+});

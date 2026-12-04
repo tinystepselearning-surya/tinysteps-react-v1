@@ -140,6 +140,7 @@ export {
 
 // Owned-school directory (read-only)
 export { ownedSchoolListCentres } from './schoolOS/ownedSchool/directoryCallable';
+export { ownedSchoolReadSis } from './schoolOS/ownedSchool/sisReadCallable';
 
 // Admin / school management
 export {

@@ -3,18 +3,22 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId, buildGuardianRelationshipId } from '../identity/idStrategy';
 import { createOwnedCentre, getOwnedCentre, setCentreHead, listOwnedCentres, type CentreDirectoryMode, type CentreDirectoryTransaction, type IdentityKeys } from './centreFoundation';
 
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, type SisAuthority } from './sisFoundation';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, type SisReadTransaction, type SisAuthority } from './sisFoundation';
 
 const keys: IdentityKeys = {
   auth: uid => buildAuthIdentityId('firebase', uid),
   role: (personId, role, organisationId) => buildRoleAssignmentId({personId, role, scopeType: organisationId ? 'organisation' : 'global', scopeId: organisationId ?? null}),
   membership: (personId, organisationId) => buildOrganisationMembershipId({personId, organisationId, role: 'schoolAdmin'}),
 };
-function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirectoryTransaction) => Promise<T>): Promise<T> {
+function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirectoryTransaction & SisReadTransaction) => Promise<T>): Promise<T> {
   return db.runTransaction(async native => command({
     get: async path => {
       const snap = await native.get(db.doc(path));
       return snap.exists ? snap.data() ?? null : null;
+    },
+    listChildren: async (path, limit) => {
+      const snap = await native.get(db.collection(path).limit(limit));
+      return snap.docs.map(doc => ({id: doc.id, data: doc.data()}));
     },
     listCentreIds: async limit => {
       const snap = await native.get(db.collection('ownedSchoolCentres').limit(limit));
@@ -53,6 +57,8 @@ function schoolLocalDate(): string {
 /** Server-only: caller identity must originate from a current verified Firebase session. */
 export function ownedSchoolSisService(db: admin.firestore.Firestore) {
   return {
+    listYears: (uid: string, organisationId: string) => transaction(db, tx => listSchoolYears(tx, sisAuthority, uid, organisationId)),
+    listRoster: (uid: string, input: Parameters<typeof listSchoolRoster>[3]) => transaction(db, tx => listSchoolRoster(tx, sisAuthority, uid, input)),
     createYear: (uid: string, input: Parameters<typeof createSchoolYear>[3]) => transaction(db, tx => createSchoolYear(tx, sisAuthority, uid, input)),
     closeYear: (uid: string, input: Parameters<typeof closeSchoolYear>[3]) => transaction(db, tx => closeSchoolYear(tx, sisAuthority, uid, input)),
     createSection: (uid: string, input: Parameters<typeof createSchoolSection>[3]) => transaction(db, tx => createSchoolSection(tx, sisAuthority, uid, input)),

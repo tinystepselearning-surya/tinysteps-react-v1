@@ -1,0 +1,7 @@
+# SMS-02C1 — School student directory
+
+Read-only administrative directory in the existing Owned Schools workspace, shared by central admin and centre head. The new callable accepts only centre and academic year identifiers and an exact action. Current Firebase session and canonical centre authority are checked on every request. The transaction queries only the selected owned centre and year, then reads names from already registered canonical learner people. No global learner search or guardian/contact details. Closed years and withdrawn records are shown; inactive centres deny roster access. No new data writes or client rules grants.
+
+Initial bounded scope: 30 years, 60 sections and 200 registrations per selected year. Overflow fails closed, rather than reporting incomplete totals. Add server pagination before larger deployments. Search by name/admission number and section/status filters operate on the complete bounded year response. Queries are keyed by account, centre, year and portal context; names are hidden during refetch or on error. Existing account role routing is unchanged.
+
+Seven additional focused tests in the SIS test suite exercise exact request parsing, scope, minimized data, historical records, revocation, malformed records and overflow. Full TypeScript, emulator, callable and browser acceptance are required before deployment. Admissions editing, approved new identity creation, guardian management and actual school provisioning remain separate pending work. No child details should be sent to analytics or logs.
