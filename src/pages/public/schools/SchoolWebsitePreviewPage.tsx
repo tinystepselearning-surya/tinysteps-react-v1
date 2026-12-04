@@ -4,6 +4,7 @@ import { Menu, X, MapPin, BookOpen, HeartHandshake, ArrowRight } from 'lucide-re
 import ScrollToTop from '../../../components/common/ScrollToTop';
 import { SchoolHeroVisual, SchoolLearningPrinciples, SchoolCampusGallery, SchoolLinkArrow, SchoolDetailVisual, SchoolDetailContent, SchoolFaq } from './SchoolVisuals';
 import { getSchoolDetailPage, getSchoolDetailPages, type SchoolDetailPage } from '../../../lib/publicSchoolDetailPages.js';
+import EarlyYearsPathway from './EarlyYearsPathway';
 import { schoolVisitGuidance } from '../../../lib/publicSchoolLocalDiscovery.js';
 import Meta from '../../../components/common/Meta';
 import SchoolAdmissionsActions, { trackSchoolContact } from './SchoolAdmissionsActions';
@@ -125,13 +126,14 @@ function Campus({ campus, preview }: { campus: SchoolPreview; preview: boolean }
           <p className="mt-3 max-w-2xl text-lg">Explore early education and childcare as separate offerings, each with its own purpose.</p>
           <div className="mt-8 grid gap-5 md:grid-cols-2">{campus.offerings.map(offering => {
             const copy = offeringCopy[offering.key];
-            return <article key={offering.key} className={card}><span className="mb-5 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--ts-sunrise-blue)] text-[var(--ts-sunrise-navy)]">{offering.key === 'daycare' ? <HeartHandshake aria-hidden="true" className="h-7 w-7" /> : <BookOpen aria-hidden="true" className="h-7 w-7" />}</span><h3 className="text-2xl font-bold">{copy?.title ?? offering.label}</h3><p className="mt-4 leading-relaxed">{copy?.description ?? 'Contact the school for programme details.'}</p>
+            return <article key={offering.key} className={card}><span className="mb-5 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--ts-sunrise-blue)] text-[var(--ts-sunrise-navy)]">{offering.key === 'daycare' ? <HeartHandshake aria-hidden="true" className="h-7 w-7" /> : <BookOpen aria-hidden="true" className="h-7 w-7" />}</span><h3 className="text-2xl font-bold">{copy?.title ?? offering.label}</h3>{offering.key === 'pre-primary' && campus.earlyYears && <p className="mt-2 text-sm font-semibold text-[var(--ts-sunrise-text-purple)]">{campus.earlyYears.title} · {campus.earlyYears.classes.map(level => level.name).join(' · ')}</p>}<p className="mt-4 leading-relaxed">{copy?.description ?? 'Contact the school for programme details.'}</p>
               {copy && <><p className="mt-5 text-xs font-semibold uppercase tracking-wider text-[var(--ts-sunrise-text-purple)]">Explore the essentials</p><ul className="mt-3 list-disc space-y-2 pl-5">{copy.questions.map(question => <li key={question}>{question}</li>)}</ul></>}
               <div className="mt-6 flex flex-wrap gap-4">{getSchoolDetailPage(campus, offering.key) && <Link to={campus.path + '/' + offering.key} className="font-semibold underline">Explore {copy?.title ?? offering.label}</Link>}<a href="#admissions" onClick={() => setProgramme(offering.key)} className="font-semibold underline">Enquire about {copy?.title ?? offering.label}</a></div>
             </article>;
           })}</div>
         </div>
       </section>
+      {campus.earlyYears && <section className={frame + ' py-9 sm:py-12'}><EarlyYearsPathway programme={campus.earlyYears} /></section>}
       <SchoolCampusGallery campus={campus} />
       <section id="admissions" className={frame + ' scroll-mt-8 py-10 sm:py-14'}>
         <h2 className={display + ' text-3xl sm:text-5xl'}>Find the right start for your child</h2>
@@ -175,6 +177,7 @@ function Detail({ campus, detail, preview }: { campus: SchoolPreview; detail: Sc
           </div>
         </div>
       </section>
+      {campus.earlyYears && ['pre-primary', 'curriculum', 'admissions'].includes(detail.segment) && <section className={frame + ' py-9 sm:py-12'}><EarlyYearsPathway programme={campus.earlyYears} /></section>}
       <section className={frame + ' py-9 sm:py-12'}><SchoolDetailContent detail={detail} /></section>
       {detail.segment === 'contact' && <section className="bg-[var(--ts-sunrise-blue)]"><div className={frame + ' grid gap-8 py-12 md:grid-cols-2'}><div><h2 className="text-3xl font-bold">Campus location</h2><p className="mt-4 font-semibold">{campus.brandName}</p><p className="mt-2">{campus.address ?? campus.locality + ', ' + campus.region + ' ' + campus.postalCode + ', ' + campus.country}</p></div><PreviewMap key={campus.slug} campus={campus} /></div></section>}
       <section id="school-enquiry" className={frame + ' scroll-mt-8 py-9 sm:py-12'}>

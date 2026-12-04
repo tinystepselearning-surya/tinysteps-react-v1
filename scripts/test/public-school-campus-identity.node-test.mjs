@@ -26,3 +26,13 @@ test('map inputs are distinct from approved contact and coordinate facts', () =>
   assert.equal(new URL(campus.location.mapsEmbedUrl).origin,'https://www.google.com');
   for (const key of ['verifiedPlaceId','verifiedEntranceCoordinates','approvedPostalAddress','approvedAdmissionsPhone']) assert.equal(campus.location[key],null);
 });
+
+test('owner-approved Early Years classes have exact age bands and themes', () => {
+  assert.equal(campus.earlyYears.title,'Early Years Programme');
+  assert.deepEqual(campus.earlyYears.classes.map(level => [level.key,level.name,level.familiarName,level.minAge,level.maxAge,level.theme]),[
+    ['pre-k','Pre-K','Nursery',3,4,'Discover & Explore'],
+    ['k1','K1','Kindergarten 1',4,5,'Think & Create'],
+    ['k2','K2','Kindergarten 2',5,6,'Apply & Grow'],
+  ]);
+  assert.equal(Object.isFrozen(campus.earlyYears.classes[0]),true);
+});

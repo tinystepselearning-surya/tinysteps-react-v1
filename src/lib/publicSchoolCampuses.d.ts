@@ -1,6 +1,19 @@
 export const SCHOOL_DIRECTORY_PATH: '/schools';
 export const SCHOOL_SITE_ORIGIN: 'https://tinystepslearning.com';
 
+export interface EarlyYearsClass {
+  readonly key: string;
+  readonly name: string;
+  readonly familiarName: string;
+  readonly minAge: number;
+  readonly maxAge: number;
+  readonly theme: string;
+}
+export interface EarlyYearsProgramme {
+  readonly title: string;
+  readonly classes: readonly EarlyYearsClass[];
+}
+
 export interface PublicSchoolCampus {
   readonly slug: string;
   readonly publication: 'draft' | 'published' | 'planned';
@@ -12,6 +25,7 @@ export interface PublicSchoolCampus {
   readonly country: string;
   readonly postalCode: string;
   readonly media: readonly unknown[];
+  readonly earlyYears?: EarlyYearsProgramme;
   readonly offerings: readonly Readonly<{ key: string; label: string; availability: 'current' | 'planned' }>[];
   readonly location: Readonly<{
     listedAddress: string | null;
