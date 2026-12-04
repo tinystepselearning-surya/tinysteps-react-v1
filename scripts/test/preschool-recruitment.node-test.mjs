@@ -9,8 +9,10 @@ test('owner-confirmed terms are represented in one recruitment configuration', (
   assert.equal(PRESCHOOL_RECRUITMENT.vacancyCount,4);
   assert.equal(PRESCHOOL_RECRUITMENT.monthlySalaryINR,12000);
   assert.equal(PRESCHOOL_RECRUITMENT.workingHours,'9:00 AM – 2:00 PM');
+  assert.equal(PRESCHOOL_RECRUITMENT.workingDays,'Monday to Friday');
+  assert.equal(PRESCHOOL_RECRUITMENT.joining,'Immediate joining preferred; 1 January 2027 also considered.');
   assert.match(PRESCHOOL_RECRUITMENT.qualification,/graduate degree.*fluency in English and patience/i);
-  assert.match(CAREERS_SEO.description,/Four.*₹12,000.*9 AM–2 PM.*Online recruitment remains closed/);
+  assert.match(CAREERS_SEO.description,/Four.*₹12,000.*9 AM–2 PM.*Mon–Fri.*Immediate joining preferred.*Online recruitment remains closed/);
 });
 test('official recruitment channels use preschool-specific messages and existing constants', () => {
   const url=buildPreschoolRecruitmentMailto('RavaliPriyaVannala@tinystepslearning.com');
@@ -22,5 +24,7 @@ test('official recruitment channels use preschool-specific messages and existing
   assert.match(page,/buildPublicWhatsAppUrl\(PRESCHOOL_RECRUITMENT_MESSAGE\)/);
   assert.match(page,/buildPreschoolRecruitmentMailto\(PUBLIC_CONTACT_EMAIL\)/);
   assert.match(page,/data-no-booking-intercept="1"/);
+  assert.match(page,/job\.workingDays/);
+  assert.match(page,/job\.joining/);
   assert.doesNotMatch(page,/teacherInquiries|firebase|generate_lead|localStorage/);
 });

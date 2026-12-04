@@ -31,13 +31,15 @@ export default function PreschoolRecruitmentSection() {
         </div>
         <h2 className="mt-4 text-3xl font-bold text-slate-950">{job.role}</h2>
         <p className="mt-2 text-slate-700">On-site teaching position at {job.schoolName}, for preschool and pre-primary education only.</p>
-        <dl className="mt-6 grid gap-3 sm:grid-cols-3">
+        <dl className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {[
             ['Monthly salary', '₹' + job.monthlySalaryINR.toLocaleString('en-IN')],
             ['Working hours', job.workingHours],
+            ['Working days', job.workingDays],
             ['Vacancies', job.status === 'open' ? job.vacancyCount + ' teachers' : 'Closed'],
           ].map(([label, value]) => <div key={label} className="rounded-2xl border border-[#E5DDF8] bg-[#F1EDFC]/50 p-4"><dt className="text-sm font-medium text-slate-600">{label}</dt><dd className="mt-1 text-xl font-bold text-slate-950">{value}</dd></div>)}
         </dl>
+        <p className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">{job.joining}</p>
         <div className="mt-7 grid gap-7 md:grid-cols-2">
           <div><h3 className="text-xl font-bold">What you will do</h3><ul className="mt-3 list-disc space-y-2 pl-5 text-slate-700">{responsibilities.map(item => <li key={item}>{item}</li>)}</ul></div>
           <div><h3 className="text-xl font-bold">What we look for</h3><ul className="mt-3 list-disc space-y-2 pl-5 text-slate-700">{qualities.map(item => <li key={item}>{item}</li>)}</ul></div>

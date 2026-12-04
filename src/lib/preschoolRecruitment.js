@@ -10,12 +10,14 @@ export const PRESCHOOL_RECRUITMENT = Object.freeze({
   vacancyCount: 4,
   monthlySalaryINR: 12000,
   workingHours: '9:00 AM – 2:00 PM',
+  workingDays: 'Monday to Friday',
+  joining: 'Immediate joining preferred; 1 January 2027 also considered.',
   qualification: 'Professional degree or any graduate degree, with fluency in English and patience.',
   subject: 'Preschool Teacher Enquiry — Little Champs, Dundigal',
 });
 export const CAREERS_SEO = Object.freeze({
   title: 'Preschool Teacher Careers in Dundigal | Little Champs | Tiny Steps',
-  description: 'Four on-site preschool teacher vacancies at Little Champs, Dundigal. ₹12,000 per month, 9 AM–2 PM. Graduates fluent in English may enquire. Online recruitment remains closed.',
+  description: 'Four preschool teacher vacancies at Little Champs, Dundigal. ₹12,000/month, 9 AM–2 PM, Mon–Fri. Immediate joining preferred. Online recruitment remains closed.',
   canonicalPath: '/careers',
   ogType: 'website',
 });
