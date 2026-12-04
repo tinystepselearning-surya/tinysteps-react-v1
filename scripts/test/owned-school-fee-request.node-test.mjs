@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parseFeeRequest} from '../../functions/src/schoolOS/ownedSchool/feeRequest.ts';
+const scope={organisationId:'owned-school-c1',yearId:'2026-27'};
+const item={itemId:'F-01',label:'Admission',kind:'admission',dueDate:'2026-12-04',amountPaise:100000};
+const create={...scope,action:'create',planId:'PRE-K-V1',sectionId:'PRE-K-A',label:'Approved structure',items:[item]};
+const assign={...scope,action:'assign',learnerPersonId:'child',planId:'PRE-K-V1',reviewConfirmed:true};
+test('school fee parser accepts precise approved structure and assessment contracts',()=>{
+ for(const input of [{...scope,action:'list'},create,assign,{...scope,action:'read',learnerPersonId:'child'}])assert.deepEqual(parseFeeRequest(input),input);
+});
+test('school fee parser rejects forged roles, client totals, negative amounts and malformed fee items',()=>{
+ for(const input of [{...create,totalPaise:100000},{...create,role:'admin'},{...create,items:[{...item,amountPaise:-1}]},{...create,items:[{...item,amountPaise:1.5}]},{...create,items:[item,item]},{...create,items:[{...item,dueDate:'2026-02-30'}]},{...create,items:[{...item,discountPaise:100}]},{...assign,reviewConfirmed:false},{...assign,learnerPersonId:'../bad'},{...assign,admissionNumber:'TS-C1-0001'}])assert.equal(parseFeeRequest(input),null);
+});
+
+const payment={...scope,action:'post',learnerPersonId:'child',operationId:'PAY-001',itemId:'F-01',amountPaise:10000,kind:'payment',method:'upi',reference:'UPI-12345',receivedDate:'2026-12-04',reviewConfirmed:true};
+const concession={...scope,action:'post',learnerPersonId:'child',operationId:'CON-001',itemId:'F-01',amountPaise:1000,kind:'concession',reason:'Approved',reviewConfirmed:true};
+test('accepts exact payment, concession and ledger requests',()=>{
+ for(const input of [payment,concession,{...payment,method:'cash',reference:null},{...scope,action:'ledger',learnerPersonId:'child'}])assert.deepEqual(parseFeeRequest(input),input);
+});
+test('rejects caller-provided receipt or actor, fractional amounts, missing references and invalid dates',()=>{
+ for(const input of [{...payment,receiptNumber:'TS-C1-R-000001'},{...payment,actorId:'admin'},{...payment,amountPaise:1.5},{...payment,reference:null},{...payment,method:'cash'},{...payment,receivedDate:'2026-02-30'},{...payment,operationId:'../bad'},{...concession,reason:''},{...concession,reviewConfirmed:false}])assert.equal(parseFeeRequest(input),null);
+});
+
+const reversal={...scope,action:'reverse',learnerPersonId:'child',operationId:'REV-001',originalOperationId:'PAY-001',reason:'Duplicate entry',reviewConfirmed:true};
+const receipt={...scope,action:'receipt',learnerPersonId:'child',operationId:'PAY-001'};
+test('accepts exact receipt and reversal requests',()=>{
+ assert.deepEqual(parseFeeRequest(reversal),reversal);assert.deepEqual(parseFeeRequest(receipt),receipt);
+});
+test('receipt and reversal request rejects amount override, caller authority, missing confirmation, and self-reversal',()=>{
+ for(const input of [{...reversal,amountPaise:1},{...reversal,role:'admin'},{...reversal,reviewConfirmed:false},{...reversal,reason:''},{...reversal,originalOperationId:'REV-001'},{...receipt,receiptNumber:'TS-C1-R-000001'},{...receipt,operationId:'../bad'}])assert.equal(parseFeeRequest(input),null);
+});

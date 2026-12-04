@@ -152,6 +152,7 @@ const LPDashboard = lazy(() => import('../pages/lp/LPDashboard'));
 const SchoolPortalFoundationPage = lazy(
   () => import('../pages/school/SchoolPortalFoundationPage'),
 );
+const OwnedSchoolPortalPage = lazy(() => import('../pages/school/OwnedSchoolPortalPage'));
 const MessagesPage = lazy(() => import('../pages/messages/MessagesPage'));
 const KidsGamesHub = lazy(() => import('../pages/KidsGamesHub'));
 const KidsEnglishExcellence = lazy(() => import('../pages/KidsEnglishExcellence'));
@@ -808,6 +809,7 @@ const router = createBrowserRouter(
         { path: 'learning-partner/login', element: <LoginPage /> },
         { path: 'learningpartner/login', element: <LoginPage /> }, // alias
         { path: 'school/login', element: <LoginPage /> },
+        { path: 'school/owned/login', element: <LoginPage /> },
 
         { path: 'kid/login', element: <Navigate to="/login" replace /> },
         { path: 'unauthorized', element: <UnauthorizedPage /> },
@@ -955,6 +957,9 @@ const router = createBrowserRouter(
             },
           ],
         },
+
+        // Owned-school authority is a scoped canonical membership, not a global portal role.
+        { path: 'school/owned', element: <OwnedSchoolPortalPage /> },
 
         // ---------- Misc aliases ----------
         { path: 'kid', element: <Navigate to="/kids/games/english-excellence" replace /> },

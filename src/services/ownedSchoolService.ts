@@ -1,0 +1,367 @@
+import callFunction from '../lib/callFunctions';
+
+export type OwnedSchoolMode = 'admin' | 'head';
+export interface OwnedSchoolCentreSummary {
+  organisationId: string;
+  name: string;
+  centreCode: string;
+  status: 'active' | 'paused' | 'archived';
+  operatingModel: 'owned';
+}
+export async function listOwnedSchoolCentres(mode: OwnedSchoolMode): Promise<OwnedSchoolCentreSummary[]> {
+  const response = await callFunction<{centres: OwnedSchoolCentreSummary[]}, {mode: OwnedSchoolMode}>('ownedSchoolListCentres', {mode});
+  if (!Array.isArray(response.centres)) throw new Error('Invalid school directory response');
+  return response.centres;
+}
+
+export interface SchoolYearSummary {
+  organisationId: string; yearId: string; label: string; startDate: string; endDate: string; status: 'open' | 'closed';
+}
+export interface SchoolSectionSummary {
+  organisationId: string; yearId: string; sectionId: string; className: string; sectionName: string; status: 'active';
+}
+export interface SchoolStudentSummary {
+  organisationId: string; yearId: string; sectionId: string; learnerPersonId: string; admissionDate: string;
+  status: 'registered' | 'withdrawn'; displayName: string; className: string; sectionName: string;
+  admissionNumber?: string; revision?: number;
+}
+export interface SchoolRoster {
+  year: SchoolYearSummary; sections: SchoolSectionSummary[]; students: SchoolStudentSummary[];
+  nextCursor:string|null;scannedCount:number;
+}
+export async function listOwnedSchoolYears(organisationId: string): Promise<SchoolYearSummary[]> {
+  const response = await callFunction<{years: SchoolYearSummary[]}>('ownedSchoolReadSis', {action: 'years', organisationId});
+  if (!Array.isArray(response?.years) || response.years.some(item => item.organisationId !== organisationId)) throw new Error('Invalid academic year response');
+  return response.years;
+}
+export type SchoolRosterFilters={afterId:string|null;sectionId:string|null;status:'all'|'registered'|'withdrawn';search:string};
+export async function readOwnedSchoolRoster(organisationId: string, yearId: string,filters:SchoolRosterFilters={afterId:null,sectionId:null,status:'all',search:''}): Promise<SchoolRoster> {
+  const response = await callFunction<SchoolRoster>('ownedSchoolReadSis', {action: 'roster', organisationId, yearId,...filters});
+  const inScope = (item: {organisationId: string; yearId: string}) => item.organisationId === organisationId && item.yearId === yearId;
+  if (!response?.year || !inScope(response.year) || !Array.isArray(response.sections) || !Array.isArray(response.students) || !response.sections.every(inScope) || !response.students.every(inScope) || response.students.length>25 || (response.nextCursor!==null&&typeof response.nextCursor!=='string') || !Number.isSafeInteger(response.scannedCount) || response.scannedCount<response.students.length || response.scannedCount>100) throw new Error('Invalid school roster response');
+  return response;
+}
+
+export async function createOwnedSchoolYear(input: {organisationId: string; yearId: string; label: string; startDate: string; endDate: string}): Promise<SchoolYearSummary> {
+  const response = await callFunction<{year: SchoolYearSummary}>('ownedSchoolSetupSis', {...input, action: 'createYear'});
+  if (!response?.year || response.year.organisationId !== input.organisationId || response.year.yearId !== input.yearId) throw new Error('Invalid setup response');
+  return response.year;
+}
+export async function createOwnedSchoolSection(input: {organisationId: string; yearId: string; sectionId: string; className: string; sectionName: string}): Promise<SchoolSectionSummary> {
+  const response = await callFunction<{section: SchoolSectionSummary}>('ownedSchoolSetupSis', {...input, action: 'createSection'});
+  if (!response?.section || response.section.organisationId !== input.organisationId || response.section.yearId !== input.yearId || response.section.sectionId !== input.sectionId) throw new Error('Invalid setup response');
+  return response.section;
+}
+
+export type OwnedSchoolAdmissionApproval = {
+  organisationId: string; yearId: string; sectionId: string; learnerPersonId: string;
+  guardianPersonId: string; relationshipType: 'parent' | 'guardian'; admissionDate: string;
+  approvalId: string;
+};
+export type OwnedSchoolRegistrationChange = {
+  organisationId: string; yearId: string; learnerPersonId: string; expectedRevision: number;
+  effectiveDate: string; reason: string;
+} & ({action: 'transfer'; targetSectionId: string} | {action: 'withdraw'});
+export async function approveOwnedSchoolAdmission(input: OwnedSchoolAdmissionApproval): Promise<string> {
+  const result = await callFunction<{approvalId: string}>('ownedSchoolManageAdmission', {...input, action: 'approve'});
+  if (result?.approvalId !== input.approvalId) throw new Error('Invalid approval response');
+  return result.approvalId;
+}
+export async function completeOwnedSchoolAdmission(organisationId: string, approvalId: string): Promise<{yearId: string; admissionNumber: string}> {
+  const result = await callFunction<{yearId: string; admissionNumber: string}>('ownedSchoolManageAdmission', {action: 'complete', organisationId, approvalId});
+  if (!result || typeof result.yearId !== 'string' || typeof result.admissionNumber !== 'string') throw new Error('Invalid admission response');
+  return result;
+}
+export async function revokeOwnedSchoolAdmission(organisationId: string, approvalId: string): Promise<void> {
+  const result = await callFunction<{changed: boolean}>('ownedSchoolManageAdmission', {action: 'revoke', organisationId, approvalId});
+  if (typeof result?.changed !== 'boolean') throw new Error('Invalid revocation response');
+}
+export async function changeOwnedSchoolRegistration(input: OwnedSchoolRegistrationChange): Promise<void> {
+  const result = await callFunction<{revision: number; status: string; sectionId: string}>('ownedSchoolManageAdmission', input);
+  if (result?.revision !== input.expectedRevision + 1 || result.status !== (input.action === 'withdraw' ? 'withdrawn' : 'registered') || (input.action === 'transfer' && result.sectionId !== input.targetSectionId)) throw new Error('Invalid registration response');
+}
+
+export interface OwnedSchoolFamily {
+  parent: {accountUid: string; personId: string; displayName: string};
+  learners: Array<{personId: string; displayName: string; relationshipType: 'parent' | 'guardian'; eligible: boolean}>;
+}
+export async function reviewOwnedSchoolFamily(organisationId: string,email: string): Promise<OwnedSchoolFamily | null> {
+  const result = await callFunction<{family: OwnedSchoolFamily | null}>('ownedSchoolReviewFamily',{organisationId,email});
+  if (!result || (result.family !== null && (!result.family?.parent || !Array.isArray(result.family.learners)))) throw new Error('Invalid family review response');
+  return result.family;
+}
+
+export async function createOwnedSchoolCentre(input: {centreCode:string;name:string;inventoryReviewed:true}):Promise<OwnedSchoolCentreSummary>{
+  const result=await callFunction<{centre:OwnedSchoolCentreSummary}>('ownedSchoolManageCentre',{action:'create',...input});
+  if(!result?.centre || result.centre.centreCode!==input.centreCode || result.centre.operatingModel!=='owned')throw new Error('Invalid centre response');
+  return result.centre;
+}
+export async function setOwnedSchoolHead(input:{organisationId:string;targetUid:string;active:boolean}):Promise<{changed:boolean;projectionSynced:boolean}>{
+  const result=await callFunction<{changed:boolean;projectionSynced:boolean}>('ownedSchoolManageCentre',{action:'setHead',...input});
+  if(typeof result?.changed!=='boolean' || typeof result.projectionSynced!=='boolean')throw new Error('Invalid head assignment response');
+  return result;
+}
+
+export interface OwnedSchoolIntakeRow {
+  intakeId:string;organisationId:string;yearId:string;sectionId:string;admissionDate:string;
+  status:'submitted'|'cancelled'|'approved'|'consumed'|'revoked';
+  learnerName?:string;guardianName?:string;guardianEmail?:string;approvalId?:string;sourceReference?:string;
+}
+export async function listOwnedSchoolIntakes(organisationId:string,yearId:string,afterId:string|null):Promise<{rows:OwnedSchoolIntakeRow[];nextCursor:string|null}>{
+ const response=await callFunction<{rows:OwnedSchoolIntakeRow[];nextCursor:string|null}>('ownedSchoolManageIntake',{action:'list',organisationId,yearId,afterId});
+ if(!response||!Array.isArray(response.rows)||response.rows.length>25||response.rows.some(row=>row.organisationId!==organisationId||row.yearId!==yearId)||(response.nextCursor!==null&&typeof response.nextCursor!=='string'))throw new Error('Invalid intake response');
+ return response;
+}
+export async function submitOwnedSchoolIntake(input:{organisationId:string;yearId:string;intakeId:string;sectionId:string;admissionDate:string;learnerName:string;guardianName:string;guardianEmail:string;contactPermissionConfirmed:true}):Promise<string>{
+ const result=await callFunction<{intakeId:string;changed:boolean}>('ownedSchoolManageIntake',{action:'submit',...input});
+ if(result?.intakeId!==input.intakeId||typeof result.changed!=='boolean')throw new Error('Invalid intake response');
+ return result.intakeId;
+}
+export async function cancelOwnedSchoolIntake(input:{organisationId:string;yearId:string;intakeId:string}):Promise<void>{
+ const result=await callFunction<{changed:boolean}>('ownedSchoolManageIntake',{action:'cancel',...input});
+ if(typeof result?.changed!=='boolean')throw new Error('Invalid intake response');
+}
+export async function approveOwnedSchoolIntake(input:{organisationId:string;yearId:string;intakeId:string;learnerPersonId:string;guardianPersonId:string;relationshipType:'parent'|'guardian';reviewConfirmed:true}):Promise<string>{
+ const result=await callFunction<{approvalId:string}>('ownedSchoolManageIntake',{action:'approve',...input});
+ if(result?.approvalId!==input.intakeId)throw new Error('Invalid intake approval response');
+ return result.approvalId;
+}
+
+/** Reuse the existing central canonical writer, with no password or school-specific role. */
+export async function createReviewedSchoolParent(input:{email:string;displayName:string;phoneCountryCode?:string;phoneLocal?:string}):Promise<{email:string;resetLink:string|null}>{
+ const email=input.email.trim().toLowerCase();
+ const result=await callFunction<{success:boolean;code?:string;uid?:string;email?:string;role?:string;resetLink?:string|null}>('adminCreateUser',{
+  email,displayName:input.displayName.trim(),role:'parent',status:'active',
+  ...(input.phoneCountryCode&&input.phoneLocal?{phoneCountryCode:input.phoneCountryCode,phoneLocal:input.phoneLocal}:{})
+ });
+ if(result?.success===false){
+  const code=result.code==='already-exists'?'already-exists':result.code==='permission-denied'?'permission-denied':'unconfirmed';
+  throw Object.assign(new Error('Parent creation not confirmed'),{code});
+ }
+ if(result?.success!==true||typeof result.uid!=='string'||result.email!==email||result.role!=='parent')throw new Error('Parent creation not confirmed');
+ return {email,resetLink:typeof result.resetLink==='string'&&result.resetLink.startsWith('https://')?result.resetLink:null};
+}
+
+export type OwnedSchoolProfileScope={organisationId:string;yearId:string;learnerPersonId:string};
+export type OwnedSchoolEmergencyContact={name:string;phone:string;relationship:string};
+export type OwnedSchoolGuardianChoice={guardianPersonId:string;relationshipType:'parent'|'guardian'};
+export type OwnedSchoolGuardianDisplay=OwnedSchoolGuardianChoice&{displayName:string};
+export interface OwnedSchoolStudentProfile {
+ student:SchoolStudentSummary;
+ details:{revision:number;preferredLanguage:string|null;emergencyContact:OwnedSchoolEmergencyContact|null}|null;
+ contactGuardian:OwnedSchoolGuardianDisplay|null;
+ guardianNeedsReview:boolean;
+ eligibleGuardians:OwnedSchoolGuardianDisplay[];
+ canNominate:boolean;
+}
+export async function readOwnedSchoolProfile(scope:OwnedSchoolProfileScope):Promise<OwnedSchoolStudentProfile>{
+ const response=await callFunction<OwnedSchoolStudentProfile>('ownedSchoolManageProfile',{...scope,action:'read'});
+ if(!response?.student||response.student.organisationId!==scope.organisationId||response.student.yearId!==scope.yearId||response.student.learnerPersonId!==scope.learnerPersonId||!Array.isArray(response.eligibleGuardians)||typeof response.canNominate!=='boolean'||typeof response.guardianNeedsReview!=='boolean')throw new Error('Invalid profile response');
+ return response;
+}
+export async function updateOwnedSchoolProfile(scope:OwnedSchoolProfileScope,input:{expectedRevision:number;preferredLanguage:string|null;emergencyContact:OwnedSchoolEmergencyContact|null;contactPermissionConfirmed:true}):Promise<void>{
+ const result=await callFunction<{revision:number}>('ownedSchoolManageProfile',{...scope,...input,action:'update'});
+ if(result?.revision!==input.expectedRevision+1)throw new Error('Invalid profile revision');
+}
+export async function nominateOwnedSchoolGuardian(scope:OwnedSchoolProfileScope,input:{expectedRevision:number;contactGuardian:OwnedSchoolGuardianChoice|null;reviewConfirmed:true}):Promise<void>{
+ const result=await callFunction<{revision:number}>('ownedSchoolManageProfile',{...scope,...input,action:'nominate'});
+ if(result?.revision!==input.expectedRevision+1)throw new Error('Invalid profile revision');
+}
+
+export async function editOwnedSchoolYear(input:{organisationId:string;yearId:string;label:string;startDate:string;endDate:string;expectedLabel:string;expectedStartDate:string;expectedEndDate:string}):Promise<SchoolYearSummary>{
+ const response=await callFunction<{year:SchoolYearSummary}>('ownedSchoolSetupSis',{...input,action:'editYear'});
+ if(!response?.year||response.year.organisationId!==input.organisationId||response.year.yearId!==input.yearId)throw new Error('Invalid academic correction response');
+ return response.year;
+}
+export async function editOwnedSchoolSection(input:{organisationId:string;yearId:string;sectionId:string;className:string;sectionName:string;expectedClassName:string;expectedSectionName:string}):Promise<SchoolSectionSummary>{
+ const response=await callFunction<{section:SchoolSectionSummary}>('ownedSchoolSetupSis',{...input,action:'editSection'});
+ if(!response?.section||response.section.organisationId!==input.organisationId||response.section.yearId!==input.yearId||response.section.sectionId!==input.sectionId)throw new Error('Invalid academic correction response');
+ return response.section;
+}
+
+export type SchoolImportRow={sourceReference:string;learnerName:string;guardianName:string;guardianEmail:string;sectionId:string;admissionDate:string};
+export interface SchoolImportResult {preview:boolean;newCount:number;existingCount:number;rows:Array<{sourceReference:string;intakeId:string;outcome:'new'|'existing'}>}
+export async function importOwnedSchoolIntakes(input:{organisationId:string;yearId:string;rows:SchoolImportRow[];contactPermissionConfirmed:true;preview:boolean}):Promise<SchoolImportResult>{
+ const response=await callFunction<SchoolImportResult>('ownedSchoolManageIntake',{action:'import',...input});
+ if(!response||response.preview!==input.preview||!Array.isArray(response.rows)||response.rows.length!==input.rows.length||!Number.isInteger(response.newCount)||!Number.isInteger(response.existingCount)||response.newCount<0||response.existingCount<0||response.newCount+response.existingCount!==input.rows.length||response.rows.some((row,i)=>row.sourceReference!==input.rows[i].sourceReference||!/^M-[A-F0-9]{30}$/.test(row.intakeId)||(row.outcome!=='new'&&row.outcome!=='existing'))||response.newCount!==response.rows.filter(r=>r.outcome==='new').length)throw new Error('Invalid import result');
+ return response;
+}
+
+export type SchoolClassroomScope={organisationId:string;yearId:string;sectionId:string};
+export type SchoolTeacherSummary={personId:string;displayName:string;active:boolean;assigned:boolean};
+export interface SchoolTeacherDirectory extends SchoolClassroomScope {yearOpen:boolean;teachers:SchoolTeacherSummary[]}
+export async function setOwnedSchoolTeacher(input:{organisationId:string;targetUid:string;active:boolean}):Promise<{changed:boolean;projectionSynced:boolean}>{
+ const response=await callFunction<{changed:boolean;projectionSynced:boolean}>('ownedSchoolManageStaff',{...input,action:'setStaff'});
+ if(typeof response?.changed!=='boolean'||typeof response.projectionSynced!=='boolean')throw new Error('Invalid staff response');
+ return response;
+}
+export async function listOwnedSchoolTeachers(scope:SchoolClassroomScope):Promise<SchoolTeacherDirectory>{
+ const response=await callFunction<SchoolTeacherDirectory>('ownedSchoolManageStaff',{...scope,action:'list'});
+ if(!response||response.organisationId!==scope.organisationId||response.yearId!==scope.yearId||response.sectionId!==scope.sectionId||typeof response.yearOpen!=='boolean'||!Array.isArray(response.teachers)||response.teachers.length>100||response.teachers.some(t=>typeof t.personId!=='string'||typeof t.displayName!=='string'||typeof t.active!=='boolean'||typeof t.assigned!=='boolean'||(t.assigned&&!t.active)))throw new Error('Invalid teacher directory response');
+ return response;
+}
+export async function assignOwnedSchoolClassroomTeacher(scope:SchoolClassroomScope,input:{teacherPersonId:string;active:boolean}):Promise<void>{
+ const response=await callFunction<{changed:boolean}>('ownedSchoolManageStaff',{...scope,...input,action:'assign'});
+ if(typeof response?.changed!=='boolean')throw new Error('Invalid classroom assignment response');
+}
+
+export type TeacherRosterStudent={learnerPersonId:string;displayName:string;admissionNumber?:string};
+export interface TeacherClassroomRoster extends SchoolClassroomScope {year:SchoolYearSummary;section:SchoolSectionSummary;students:TeacherRosterStudent[];nextCursor:string|null}
+export async function listMyTeacherCentres():Promise<OwnedSchoolCentreSummary[]>{
+ const result=await callFunction<{centres:OwnedSchoolCentreSummary[]}>('ownedSchoolTeacherWorkspace',{action:'centres'});
+ if(!Array.isArray(result?.centres)||result.centres.some(c=>c.status!=='active'||c.operatingModel!=='owned'))throw new Error('Invalid teacher centres');
+ return result.centres;
+}
+export async function listMyTeacherYears(organisationId:string):Promise<SchoolYearSummary[]>{
+ const result=await callFunction<{years:SchoolYearSummary[]}>('ownedSchoolTeacherWorkspace',{action:'years',organisationId});
+ if(!Array.isArray(result?.years)||result.years.some(y=>y.organisationId!==organisationId||y.status!=='open'))throw new Error('Invalid teacher years');
+ return result.years;
+}
+export async function listMyTeacherClassrooms(organisationId:string,yearId:string):Promise<SchoolSectionSummary[]>{
+ const result=await callFunction<{sections:SchoolSectionSummary[]}>('ownedSchoolTeacherWorkspace',{action:'classrooms',organisationId,yearId});
+ if(!Array.isArray(result?.sections)||result.sections.some(s=>s.organisationId!==organisationId||s.yearId!==yearId||s.status!=='active'))throw new Error('Invalid teacher classrooms');
+ return result.sections;
+}
+export async function readMyTeacherRoster(scope:SchoolClassroomScope,afterId:string|null):Promise<TeacherClassroomRoster>{
+ const result=await callFunction<TeacherClassroomRoster>('ownedSchoolTeacherWorkspace',{action:'roster',...scope,afterId});
+ if(!result||result.organisationId!==scope.organisationId||result.yearId!==scope.yearId||result.sectionId!==scope.sectionId||result.year?.organisationId!==scope.organisationId||result.year?.yearId!==scope.yearId||result.year?.status!=='open'||result.section?.organisationId!==scope.organisationId||result.section?.yearId!==scope.yearId||result.section?.sectionId!==scope.sectionId||!Array.isArray(result.students)||result.students.length>25||result.students.some(s=>typeof s.learnerPersonId!=='string'||typeof s.displayName!=='string')||(result.nextCursor!==null&&typeof result.nextCursor!=='string'))throw new Error('Invalid teacher roster');
+ return result;
+}
+
+export type SchoolAttendanceStatus='present'|'absent';
+export type SchoolAttendanceScope=SchoolClassroomScope&{mode:'teacher'|'management'};
+export type SchoolAttendanceStudent=TeacherRosterStudent&{status:SchoolAttendanceStatus|null;revision:number;locked:boolean};
+export interface SchoolDailyAttendance extends SchoolClassroomScope {day:string;year:SchoolYearSummary;section:SchoolSectionSummary;students:SchoolAttendanceStudent[];nextCursor:string|null}
+export async function readOwnedSchoolAttendance(scope:SchoolAttendanceScope,afterId:string|null):Promise<SchoolDailyAttendance>{
+ const result=await callFunction<SchoolDailyAttendance>('ownedSchoolDailyAttendance',{action:'read',...scope,afterId});
+ if(!result||result.organisationId!==scope.organisationId||result.yearId!==scope.yearId||result.sectionId!==scope.sectionId||typeof result.day!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(result.day)||result.section?.sectionId!==scope.sectionId||!Array.isArray(result.students)||result.students.length>25||result.students.some(s=>typeof s.learnerPersonId!=='string'||typeof s.displayName!=='string'||(s.status!==null&&s.status!=='present'&&s.status!=='absent')||!Number.isSafeInteger(s.revision)||s.revision<0||typeof s.locked!=='boolean')||(result.nextCursor!==null&&typeof result.nextCursor!=='string'))throw new Error('Invalid attendance response');
+ return result;
+}
+export async function saveOwnedSchoolAttendance(scope:SchoolAttendanceScope,input:{day:string;changes:Array<{learnerPersonId:string;status:SchoolAttendanceStatus;expectedRevision:number}>;correctionReason:string|null}):Promise<{day:string;changed:number}>{
+ const result=await callFunction<{day:string;changed:number}>('ownedSchoolDailyAttendance',{action:'save',...scope,...input});
+ if(result?.day!==input.day||!Number.isSafeInteger(result.changed)||result.changed<0||result.changed>input.changes.length)throw new Error('Invalid attendance save response');
+ return result;
+}
+
+export type SchoolAttendanceReportScope={organisationId:string;yearId:string};
+export interface SchoolAttendanceDayReport extends SchoolAttendanceReportScope {
+ day:string;sectionId:string|null;present:number;absent:number;yearOpen:boolean;nextCursor:string|null;
+ sections:Array<{sectionId:string;className:string;sectionName:string;present:number;absent:number}>;
+ marks:Array<TeacherRosterStudent&{sectionId:string;className:string;sectionName:string;status:SchoolAttendanceStatus;revision:number}>;
+}
+export interface SchoolAttendanceMonthReport extends SchoolAttendanceReportScope {
+ month:string;student:TeacherRosterStudent&{admissionDate:string};present:number;absent:number;recordedDays:number;
+ days:Array<{day:string;status:SchoolAttendanceStatus|null;sectionId:string|null}>;
+}
+export interface SchoolAttendanceHistory extends SchoolAttendanceReportScope {
+ learnerPersonId:string;day:string;sectionId:string;status:SchoolAttendanceStatus;revision:number;yearOpen:boolean;
+ events:Array<{revision:number;status:SchoolAttendanceStatus;previousStatus:SchoolAttendanceStatus|null;reason:string|null;actorMode:'teacher'|'management';actorPersonId:string}>;
+}
+export async function readSchoolAttendanceDay(scope:SchoolAttendanceReportScope,day:string,sectionId:string|null,afterId:string|null):Promise<SchoolAttendanceDayReport>{
+ const r=await callFunction<SchoolAttendanceDayReport>('ownedSchoolDailyAttendance',{action:'day',...scope,day,sectionId,afterId});
+ if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.day!==day||r.sectionId!==sectionId||!Array.isArray(r.sections)||!Array.isArray(r.marks)||r.marks.length>25||(r.nextCursor!==null&&typeof r.nextCursor!=='string'))throw new Error('Invalid attendance report');
+ return r;
+}
+export async function readSchoolAttendanceMonth(scope:OwnedSchoolProfileScope,month:string):Promise<SchoolAttendanceMonthReport>{
+ const r=await callFunction<SchoolAttendanceMonthReport>('ownedSchoolDailyAttendance',{action:'month',...scope,month});
+ if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.month!==month||r.student?.learnerPersonId!==scope.learnerPersonId||!Array.isArray(r.days)||r.days.length>31||r.recordedDays!==r.present+r.absent)throw new Error('Invalid monthly attendance');
+ return r;
+}
+export async function readSchoolAttendanceHistory(scope:OwnedSchoolProfileScope,day:string):Promise<SchoolAttendanceHistory>{
+ const r=await callFunction<SchoolAttendanceHistory>('ownedSchoolDailyAttendance',{action:'history',...scope,day});
+ if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.learnerPersonId!==scope.learnerPersonId||r.day!==day||!Array.isArray(r.events)||r.events.length!==r.revision)throw new Error('Invalid attendance history');
+ return r;
+}
+export async function correctSchoolAttendance(scope:OwnedSchoolProfileScope,input:{day:string;status:SchoolAttendanceStatus;expectedRevision:number;reason:string}){
+ const r=await callFunction<{day:string;revision:number;changed:boolean}>('ownedSchoolDailyAttendance',{action:'correct',...scope,...input});
+ if(!r||r.day!==input.day||typeof r.changed!=='boolean'||r.revision!==input.expectedRevision+(r.changed?1:0))throw new Error('Invalid correction response');
+ return r;
+}
+
+export type SchoolFeeItem={itemId:string;label:string;kind:'admission'|'tuition'|'other';dueDate:string;amountPaise:number};
+export interface SchoolFeePlanInput extends SchoolAttendanceReportScope {planId:string;sectionId:string;label:string;items:SchoolFeeItem[]}
+export interface SchoolFeePlan extends SchoolFeePlanInput {currency:'INR';totalPaise:number}
+export interface SchoolFeeAssessment extends SchoolFeePlan {learnerPersonId:string;admissionNumber:string;assessedDate:string}
+export interface SchoolFeeAssessmentResult extends OwnedSchoolProfileScope {yearOpen:boolean;student:SchoolStudentSummary;assessment:SchoolFeeAssessment|null}
+function validSchoolFeePlan(p:SchoolFeePlan,scope:SchoolAttendanceReportScope){
+ return !!p&&p.organisationId===scope.organisationId&&p.yearId===scope.yearId&&p.currency==='INR'&&Array.isArray(p.items)&&p.items.length>=1&&p.items.length<=24&&p.items.every(i=>Number.isSafeInteger(i.amountPaise)&&i.amountPaise>0)&&Number.isSafeInteger(p.totalPaise)&&p.totalPaise===p.items.reduce((sum,i)=>sum+i.amountPaise,0);
+}
+export async function listOwnedSchoolFeePlans(scope:SchoolAttendanceReportScope){
+ const r=await callFunction<SchoolAttendanceReportScope&{yearOpen:boolean;plans:SchoolFeePlan[]}>('ownedSchoolManageFees',{action:'list',...scope});
+ if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||!Array.isArray(r.plans)||r.plans.length>100||!r.plans.every(p=>validSchoolFeePlan(p,scope))||typeof r.yearOpen!=='boolean')throw new Error('Invalid fee plans');
+ return r;
+}
+export async function createOwnedSchoolFeePlan(input:SchoolFeePlanInput){
+ const r=await callFunction<{plan:SchoolFeePlan}>('ownedSchoolManageFees',{action:'create',...input});
+ if(!r||!validSchoolFeePlan(r.plan,input)||r.plan.planId!==input.planId||r.plan.sectionId!==input.sectionId)throw new Error('Invalid fee plan');
+ return r.plan;
+}
+export async function readOwnedSchoolFeeAssessment(scope:OwnedSchoolProfileScope):Promise<SchoolFeeAssessmentResult>{
+ const r=await callFunction<SchoolFeeAssessmentResult>('ownedSchoolManageFees',{action:'read',...scope});
+ if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.learnerPersonId!==scope.learnerPersonId||r.student?.learnerPersonId!==scope.learnerPersonId||typeof r.yearOpen!=='boolean'||(r.assessment!==null&&(!validSchoolFeePlan(r.assessment,scope)||r.assessment.learnerPersonId!==scope.learnerPersonId||r.assessment.admissionNumber!==r.student.admissionNumber)))throw new Error('Invalid fee assessment');
+ return r;
+}
+export async function assignOwnedSchoolFeePlan(scope:OwnedSchoolProfileScope,planId:string){
+ const r=await callFunction<{assessment:SchoolFeeAssessment;changed:boolean}>('ownedSchoolManageFees',{action:'assign',...scope,planId,reviewConfirmed:true});
+ if(!r||typeof r.changed!=='boolean'||!validSchoolFeePlan(r.assessment,scope)||r.assessment.planId!==planId||r.assessment.learnerPersonId!==scope.learnerPersonId)throw new Error('Invalid assessment result');
+ return r;
+}
+
+export type SchoolFeePaymentMethod='cash'|'upi'|'bank-transfer';
+export type SchoolFeeLedgerEntry={operationId:string;itemId:string;amountPaise:number;entryDate:string;revision:number}&({kind:'payment';method:SchoolFeePaymentMethod;reference:string|null;receiptNumber:string}|{kind:'concession';reason:string}|{kind:'reversal';originalOperationId:string;receiptNumber:string;reason:string});
+export type SchoolFeeLedgerCommand={operationId:string;itemId:string;amountPaise:number}&({kind:'payment';receivedDate:string;method:SchoolFeePaymentMethod;reference:string|null}|{kind:'concession';reason:string});
+export interface SchoolFeeLedger extends OwnedSchoolProfileScope {
+ yearOpen:boolean;admissionNumber:string;currency:'INR';asOf:string;totalPaise:number;paidPaise:number;concessionPaise:number;balancePaise:number;overduePaise:number;revision:number;
+ items:Array<SchoolFeeItem&{paidPaise:number;concessionPaise:number;balancePaise:number}>;
+ entries:SchoolFeeLedgerEntry[];
+}
+export async function readOwnedSchoolFeeLedger(scope:OwnedSchoolProfileScope):Promise<SchoolFeeLedger>{
+ const r=await callFunction<SchoolFeeLedger>('ownedSchoolManageFees',{action:'ledger',...scope});
+ if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.learnerPersonId!==scope.learnerPersonId||r.currency!=='INR'||!Array.isArray(r.items)||!Array.isArray(r.entries)||r.entries.length>200||r.entries.length!==r.revision||![r.totalPaise,r.paidPaise,r.concessionPaise,r.balancePaise,r.overduePaise].every(n=>Number.isSafeInteger(n)&&n>=0)||r.totalPaise!==r.paidPaise+r.concessionPaise+r.balancePaise||r.overduePaise>r.balancePaise)throw new Error('Invalid fee ledger');
+ return r;
+}
+export async function postOwnedSchoolFeeEntry(scope:OwnedSchoolProfileScope,input:SchoolFeeLedgerCommand){
+ const r=await callFunction<{entry:SchoolFeeLedgerEntry;changed:boolean}>('ownedSchoolManageFees',{action:'post',...scope,...input,reviewConfirmed:true});
+ if(!r||typeof r.changed!=='boolean'||r.entry?.operationId!==input.operationId||r.entry?.kind!==input.kind||r.entry?.itemId!==input.itemId||r.entry?.amountPaise!==input.amountPaise)throw new Error('Invalid financial entry response');
+ return r;
+}
+
+export type SchoolFeeReversalCommand={operationId:string;originalOperationId:string;reason:string};
+export interface SchoolPaymentReceipt extends OwnedSchoolProfileScope {
+ centreName:string;yearLabel:string;studentName:string;admissionNumber:string;itemLabel:string;currency:'INR';payment:Extract<SchoolFeeLedgerEntry,{kind:'payment'}>;status:'void'|'recorded';reversalDate:string|null;asOf:string;
+}
+export async function reverseOwnedSchoolPayment(scope:OwnedSchoolProfileScope,input:SchoolFeeReversalCommand){
+ const r=await callFunction<{entry:SchoolFeeLedgerEntry;changed:boolean}>('ownedSchoolManageFees',{action:'reverse',...scope,...input,reviewConfirmed:true});
+ if(!r||typeof r.changed!=='boolean'||r.entry?.kind!=='reversal'||r.entry.operationId!==input.operationId||r.entry.originalOperationId!==input.originalOperationId||r.entry.reason!==input.reason.trim())throw new Error('Invalid reversal response');
+ return r;
+}
+export async function readOwnedSchoolReceipt(scope:OwnedSchoolProfileScope,operationId:string):Promise<SchoolPaymentReceipt>{
+ const r=await callFunction<SchoolPaymentReceipt>('ownedSchoolManageFees',{action:'receipt',...scope,operationId});
+ if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.learnerPersonId!==scope.learnerPersonId||r.currency!=='INR'||r.payment?.kind!=='payment'||r.payment.operationId!==operationId||!Number.isSafeInteger(r.payment.amountPaise)||r.payment.amountPaise<=0||(r.status!=='recorded'&&r.status!=='void')||(r.status==='void'?typeof r.reversalDate!=='string':r.reversalDate!==null))throw new Error('Invalid receipt response');
+ return r;
+}
+
+export type SchoolEnquiryStatus='new'|'contacted'|'follow-up'|'campus-visit'|'admission-confirmed'|'not-interested'|'closed';
+export type SchoolEnquiryProgramme='pre-k'|'k1'|'k2'|'daycare'|'not-sure';
+export type SchoolEnquiryEventKind='note'|'call'|'whatsapp'|'status';
+export interface SchoolEnquiryEvent {revision:number;actorPersonId:string;atMs:number;kind:SchoolEnquiryEventKind;note:string;previousStatus:SchoolEnquiryStatus;status:SchoolEnquiryStatus;assignedPersonId:string|null;followUpDate:string|null}
+export interface SchoolEnquiryRow {
+ enquiryId:string;parentName:string;childName:string;phone:string;programmeInterest:SchoolEnquiryProgramme;intent:'admissions'|'campus-visit';sourcePath:string;attribution:{channel:string;campaign:string|null};status:SchoolEnquiryStatus;assignedPersonId:string|null;followUpDate:string|null;duplicateOf:string|null;revision:number;history:SchoolEnquiryEvent[];createdMs:number;updatedMs:number;
+}
+export type SchoolEnquiryFilters={afterId:string|null;status:SchoolEnquiryStatus|'all';programme:SchoolEnquiryProgramme|'all';search:string};
+export interface SchoolEnquiryPage{organisationId:string;actorPersonId:string;managers:Array<{personId:string;displayName:string}>;newCount:number;newCountComplete:boolean;enquiries:SchoolEnquiryRow[];nextCursor:string|null}
+export async function listOwnedSchoolEnquiries(organisationId:string,filters:SchoolEnquiryFilters){
+ const r=await callFunction<SchoolEnquiryPage>('ownedSchoolManageEnquiries',{action:'list',organisationId,...filters});
+ if(!r||r.organisationId!==organisationId||typeof r.actorPersonId!=='string'||!Array.isArray(r.managers)||r.managers.some(m=>typeof m.personId!=='string'||typeof m.displayName!=='string')||!Number.isSafeInteger(r.newCount)||r.newCount<0||typeof r.newCountComplete!=='boolean'||!Array.isArray(r.enquiries)||r.enquiries.length>25||r.enquiries.some(e=>typeof e.enquiryId!=='string'||typeof e.parentName!=='string'||typeof e.childName!=='string'||!/^\+[1-9]\d{7,14}$/.test(e.phone)||!Number.isSafeInteger(e.revision)||!Array.isArray(e.history)||e.history.length!==e.revision)||(r.nextCursor!==null&&typeof r.nextCursor!=='string'))throw new Error('Invalid school enquiry response');
+ return r;
+}
+export async function updateOwnedSchoolEnquiry(organisationId:string,input:{enquiryId:string;expectedRevision:number;status:SchoolEnquiryStatus;assignedPersonId:string|null;followUpDate:string|null;eventKind:SchoolEnquiryEventKind;note:string}){
+ const r=await callFunction<{enquiryId:string;revision:number}>('ownedSchoolManageEnquiries',{action:'update',organisationId,...input});
+ if(!r||r.enquiryId!==input.enquiryId||r.revision!==input.expectedRevision+1)throw new Error('Invalid enquiry update');
+ return r;
+}
+export async function eraseOwnedSchoolEnquiry(organisationId:string,enquiryId:string,expectedRevision:number){
+ const r=await callFunction<{enquiryId:string;erased:boolean}>('ownedSchoolManageEnquiries',{action:'erase',organisationId,enquiryId,expectedRevision,confirmErasure:true});
+ if(!r||r.enquiryId!==enquiryId||typeof r.erased!=='boolean')throw new Error('Invalid enquiry erasure');
+ return r;
+}

@@ -1,0 +1,38 @@
+import * as admin from 'firebase-admin';
+import {HttpsError,onCall} from 'firebase-functions/v2/https';
+import {CentreError} from './centreFoundation';
+import {SisError} from './sisFoundation';
+import {ownedSchoolFeeService} from './centreFirestore';
+import {isCurrentDirectorySession} from './directoryRequest';
+import {parseFeeRequest} from './feeRequest';
+if(!admin.apps.length)admin.initializeApp();
+export const ownedSchoolManageFees=onCall({region:'asia-south1',memory:'256MiB',timeoutSeconds:60,invoker:'public'},async request=>{
+ if(!request.auth)throw new HttpsError('unauthenticated','Sign in to continue.');
+ const input=parseFeeRequest(request.data);
+ if(!input)throw new HttpsError('invalid-argument','Invalid school fee request.');
+ const uid=request.auth.uid;
+ try{
+  const caller=await admin.auth().getUser(uid);
+  if(!isCurrentDirectorySession(request.auth.token.auth_time,caller))throw new HttpsError('permission-denied','Access unavailable. Sign in again.');
+  const service=ownedSchoolFeeService(admin.firestore());
+  switch(input.action){
+   case 'create':return {plan:await service.create(uid,input)};
+   case 'list':return await service.list(uid,input);
+   case 'read':return await service.read(uid,input);
+   case 'assign':return await service.assign(uid,input);
+   case 'ledger':return await service.ledger(uid,input);
+   case 'post':return await service.post(uid,input);
+   case 'reverse':return await service.reverse(uid,input);
+   case 'receipt':return await service.receipt(uid,input);
+  }
+ }catch(error){
+  if(error instanceof HttpsError)throw error;
+  if(error instanceof CentreError||error instanceof SisError){
+   if(error.code==='permission-denied'||error.code==='not-found')throw new HttpsError('permission-denied','School finance access unavailable.');
+   if(error.code==='invalid-argument')throw new HttpsError('invalid-argument','Check the fee details.');
+   if(error.code==='already-exists')throw new HttpsError('already-exists','Fee structure, assessment or payment reference already exists.');
+   throw new HttpsError('failed-precondition','Fee or registration records require review.');
+  }
+  throw new HttpsError('unavailable','Unable to verify the fee operation. Refresh before retrying.');
+ }
+});

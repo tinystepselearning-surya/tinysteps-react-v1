@@ -322,6 +322,14 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Owned-school classification and future operational records are server-only.
+    match /ownedSchoolPublicCampusMappings/{document=**} {
+      allow read, write: if false;
+    }
+    match /ownedSchoolCentres/{document=**} {
+      allow read, write: if false;
+    }
+
     // Private founder decisions and immutable audit events are never exposed
     // directly to browser clients.
     match /editorialReviewState/{docId} {

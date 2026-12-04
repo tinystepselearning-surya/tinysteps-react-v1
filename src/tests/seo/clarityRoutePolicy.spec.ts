@@ -36,6 +36,7 @@ describe('Microsoft Clarity route policy', () => {
       '/pricing',
       '/contact',
       '/class-samples',
+      '/schools', '/schools/dundigal', '/schools/dundigal/pre-primary', '/schools/dundigal/daycare', '/schools/dundigal/curriculum', '/schools/dundigal/admissions', '/schools/dundigal/contact',
     ]) {
       expect(isClarityAllowedPath(route), route).toBe(true);
     }
@@ -60,6 +61,7 @@ describe('Microsoft Clarity route policy', () => {
       '/unauthorized',
       '/dev/comet-courier',
       '/future-protected-area',
+      '/school/owned', '/school/owned/login', '/schools/dundigal/private', '/schools/unpublished-campus', '/school-preview/dundigal',
       '/phonics/age-7',
       '/group-unknown-class-for-kids',
     ]) {

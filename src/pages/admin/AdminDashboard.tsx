@@ -41,6 +41,7 @@ import callFunction from '../../lib/callFunctions';
 import UserManagement from './UserManagement/UserManagement';
 // 🔁 CHANGE END
 import SchoolManagement from './SchoolManagement/SchoolManagement';
+import OwnedSchoolDirectory from '../school/OwnedSchoolDirectory';
 
 import RefreshPublicKbTool from './RefreshPublicKbTool';
 
@@ -89,6 +90,7 @@ const ROLE_SHORTCUTS = [
 const ADMIN_MOBILE_TABS: MobileTabBarItem[] = [
   { id: 'users', label: 'Users', icon: UserCog },
   { id: 'schools', label: 'Schools', icon: Building2 },
+  { id: 'owned-schools', label: 'Owned School', icon: Building2 },
   { id: 'students', label: 'Students', icon: GraduationCap },
   { id: 'leads', label: 'Leads', icon: ContactRound },
   { id: 'teacher-inquiries', label: 'Teachers', icon: BriefcaseBusiness },
@@ -111,6 +113,7 @@ const ADMIN_MOBILE_TABS: MobileTabBarItem[] = [
 
 const FOUNDER_BLOCKED_ADMIN_TABS = new Set([
   'users',
+  'owned-schools',
   'teacher-inquiries',
   'attendance-corrections',
   'today-notifications',
@@ -126,6 +129,7 @@ const FOUNDER_MOBILE_TABS: MobileTabBarItem[] = [
 const ADMIN_VALID_TABS = new Set([
   'users',
   'schools',
+  'owned-schools',
   'students',
   'leads',
   'teacher-inquiries',
@@ -694,6 +698,12 @@ export default function AdminDashboard({ portal = 'admin' }: AdminDashboardProps
             <TabsContent value="schools" className="mt-0">
               <SchoolManagement />
             </TabsContent>
+
+            {!isFounderPortal && (
+              <TabsContent value="owned-schools" className="mt-0">
+                <OwnedSchoolDirectory mode="admin" />
+              </TabsContent>
+            )}
 
             <TabsContent value="students" className="mt-0">
               <Suspense fallback={<div className="p-4 text-sm text-slate-500">Loading students...</div>}>

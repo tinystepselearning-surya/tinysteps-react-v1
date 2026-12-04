@@ -1,0 +1,11 @@
+# SMS-01C — Owned-school directory and portal entry points
+
+Depends on SMS-01B. This slice exposes only the read-only centre directory and no provisioning or membership mutations.
+
+- Central admin: `/surya?tab=owned-schools`, separate from School Partnerships. Founder navigation does not receive the new tab.
+- Centre head: `/school/owned`, under the existing school-admin role gate and `/school/login`. Existing `/school` stays the partnership portal; a navigation link opens the owned workspace without reading its data first.
+- The callable accepts only `{mode:'admin'|'head'}`; current Firebase user and revocation time are checked, then canonical auth identity, person, scoped role and membership are read in the same Firestore transaction as the directory. Head discovery queries only that person's memberships and excludes inactive/partner centres. Admin directory is restricted to current global admin. The response is a minimal centre summary. Directory and membership queries have an explicit 50-record cap; excess requires review rather than silently truncating. No real school data is created.
+- The existing `/school/**` and `/surya` hosting protection and route classification are reused. No public pages, new auth roles or analytics changes. UI query keys include current account and mode; stale content is hidden during re-verification and errors. Existing legacy school-admin login role remains necessary; canonical scoped grants alone do not yet establish frontend login routing for multi-role accounts. Access to student/fee/attendance records is NOT provided by this slice.
+- Writes are intentionally not exposed until live school identity reconciliation and account lifecycle acceptance. Full backend/frontend compilation, Firebase Auth + Firestore emulator and browser rules tests, route/desktop/mobile checks and deployment IAM/region verification are required before release. In particular verify actual Firebase `tokensValidAfterTime` behaviour; missing/malformed values fail closed. No live provisioning, deploy or merge is authorized by this patch.
+
+Focused tests: `node --experimental-strip-types --test scripts/test/owned-school-access.node-test.mjs scripts/test/owned-school-centre.node-test.mjs scripts/test/owned-school-directory.node-test.mjs`.

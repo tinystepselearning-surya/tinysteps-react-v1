@@ -69,6 +69,22 @@ describe('LoginPage', () => {
     });
   });
 
+  it('opens the owned school context without changing an existing teacher role', async () => {
+    (handleLogin as unknown as any).mockResolvedValue?.({
+      uid: 'teacher-head', email: 'teacher@example.test', displayName: 'Teacher', role: 'teacher',
+    } satisfies AuthUser);
+    render(<MemoryRouter initialEntries={['/school/owned/login?role=schoolAdmin']}><Routes>
+      <Route path="/school/owned/login" element={<LoginPage/>}/>
+      <Route path="/school/owned" element={<div>Owned school workspace</div>}/>
+      <Route path="/teacher" element={<div>Teacher dashboard</div>}/>
+    </Routes></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText('Email, username, or phone number'),{target:{value:'teacher@example.test'}});
+    fireEvent.change(screen.getByLabelText('Password'),{target:{value:'secret'}});
+    fireEvent.click(screen.getByRole('button',{name:/sign in/i}));
+    expect(await screen.findByText('Owned school workspace')).toBeInTheDocument();
+    expect(handleLogin).toHaveBeenCalledWith('teacher@example.test','secret',undefined);
+  });
+
   it('uses the authenticated role dashboard for a normal login', async () => {
     (handleLogin as unknown as any).mockResolvedValue?.({
       uid: 'parent-1',

@@ -1,0 +1,39 @@
+import type {FeeScope,FeeStudentScope,FeePlanInput,FeeItem,FeeLedgerCommand,FeeReversalInput} from './sisFoundation';
+export type FeeRequest=(FeeScope&{action:'list'})|(FeePlanInput&{action:'create'})|(FeeStudentScope&({action:'read'}|{action:'assign';planId:string;reviewConfirmed:true}|{action:'ledger'}))|(FeeLedgerCommand&{action:'post'})|(FeeReversalInput&{action:'reverse'})|(FeeStudentScope&{action:'receipt';operationId:string});
+function rec(v:unknown):v is Record<string,unknown>{return !!v&&typeof v==='object'&&!Array.isArray(v);}
+function exact(d:Record<string,unknown>,keys:string[]){return Object.keys(d).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(d,k));}
+function code(v:unknown):v is string{return typeof v==='string'&&/^[A-Z0-9][A-Z0-9-]{0,31}$/.test(v);}
+function id(v:unknown):v is string{return typeof v==='string'&&v.length>0&&v.length<=128&&v===v.trim()&&v!=='.'&&v!=='..'&&!/[\/\u0000-\u001f\u007f]/.test(v);}
+function text(v:unknown):v is string{return typeof v==='string'&&v.trim().length>0&&v.trim().length<=120&&!/[\u0000-\u001f\u007f]/.test(v);}
+function date(v:unknown):v is string{if(typeof v!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+'T00:00:00.000Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;}
+export function parseFeeRequest(value:unknown):FeeRequest|null{
+ if(!rec(value))return null;
+ const d=value,{action,organisationId,yearId}=d;
+ if(typeof organisationId!=='string'||!/^owned-school-[a-z0-9][a-z0-9-]{1,31}$/.test(organisationId)||!code(yearId))return null;
+ const scope={organisationId,yearId},base=['action','organisationId','yearId'];
+ if(action==='list'&&exact(d,base))return {...scope,action};
+ if(action==='create'&&exact(d,[...base,'planId','sectionId','label','items'])&&code(d.planId)&&code(d.sectionId)&&text(d.label)&&Array.isArray(d.items)&&d.items.length>=1&&d.items.length<=24){
+  const items:FeeItem[]=[],ids=new Set<string>();let total=0;
+  for(const item of d.items){
+   if(!rec(item)||!exact(item,['itemId','label','kind','dueDate','amountPaise'])||!code(item.itemId)||ids.has(item.itemId)||!text(item.label)||(item.kind!=='admission'&&item.kind!=='tuition'&&item.kind!=='other')||!date(item.dueDate)||typeof item.amountPaise!=='number'||!Number.isSafeInteger(item.amountPaise)||item.amountPaise<1||item.amountPaise>100000000)return null;
+   ids.add(item.itemId);total+=item.amountPaise;if(total>100000000)return null;
+   items.push({itemId:item.itemId,label:item.label.trim(),kind:item.kind,dueDate:item.dueDate,amountPaise:item.amountPaise});
+  }
+  return {...scope,action,planId:d.planId,sectionId:d.sectionId,label:d.label.trim(),items};
+ }
+ if(!id(d.learnerPersonId))return null;
+ const student={...scope,learnerPersonId:d.learnerPersonId};
+ if((action==='read'||action==='ledger')&&exact(d,[...base,'learnerPersonId']))return {...student,action};
+ if(action==='receipt'&&exact(d,[...base,'learnerPersonId','operationId'])&&code(d.operationId))return {...student,action,operationId:d.operationId};
+ if(action==='reverse'&&exact(d,[...base,'learnerPersonId','operationId','originalOperationId','reason','reviewConfirmed'])&&code(d.operationId)&&code(d.originalOperationId)&&d.operationId!==d.originalOperationId&&text(d.reason)&&d.reviewConfirmed===true)return {...student,action,operationId:d.operationId,originalOperationId:d.originalOperationId,reason:d.reason.trim(),reviewConfirmed:true};
+ if(action==='post'&&code(d.operationId)&&code(d.itemId)&&typeof d.amountPaise==='number'&&Number.isSafeInteger(d.amountPaise)&&d.amountPaise>=1&&d.amountPaise<=100000000&&d.reviewConfirmed===true){
+  const common={...student,action:'post' as const,operationId:d.operationId,itemId:d.itemId,amountPaise:d.amountPaise,reviewConfirmed:true as const};
+  const keys=[...base,'learnerPersonId','operationId','itemId','amountPaise','reviewConfirmed','kind'];
+  if(d.kind==='concession'&&exact(d,[...keys,'reason'])&&text(d.reason))return {...common,kind:'concession',reason:d.reason.trim()};
+  if(d.kind==='payment'&&exact(d,[...keys,'receivedDate','method','reference'])&&date(d.receivedDate)&&(d.method==='cash'||d.method==='upi'||d.method==='bank-transfer')&&(d.method==='cash'?d.reference===null:typeof d.reference==='string'&&/^[A-Z0-9][A-Z0-9-]{3,79}$/.test(d.reference))){
+   return {...common,kind:'payment',receivedDate:d.receivedDate,method:d.method,reference:d.reference as string|null};
+  }
+ }
+ if(action==='assign'&&exact(d,[...base,'learnerPersonId','planId','reviewConfirmed'])&&code(d.planId)&&d.reviewConfirmed===true)return {...student,action,planId:d.planId,reviewConfirmed:true};
+ return null;
+}

@@ -1,0 +1,7 @@
+# SMS-R01A / R02A — Scoped login and verification
+
+Owned school access now uses the separate /school/owned/login entry and /school/owned workspace. Authentication preserves the person's existing account role, with the school directory callable checking actual current canonical head assignment and active centre classification. No assigned centre means no data. The partnership /school and /school/login remain under the existing schoolAdmin role gate. The new login is protected from indexing and public support widgets using existing route classification. No global claims or users roles are changed.
+
+Dedicated CI runs all focused owned-school tests, compile, existing login/role regression and the previously authored synthetic Firestore centre transaction test. It is explicitly demo-only. The admissions workflow permits only the enumerated cumulative isolated school file set, and still runs every original regression, compile, build and emulator step. Unknown or mixed changes fail closed; future scope additions require review. No deployment steps.
+
+Open: centre provisioning, role assignment UI and projection refresh are not in this slice. Current actual school identity must be reconciled before provisioning; no live centre data has been changed. School-specific authenticated callable and rules acceptance, admissions UI tests, identity lifecycle and all outstanding SIS audit items remain open. Successful build is not equivalent to browser acceptance or production readiness.

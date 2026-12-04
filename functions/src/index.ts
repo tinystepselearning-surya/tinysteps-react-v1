@@ -138,6 +138,21 @@ export {
   onSessionsManagementClassSessionWrite,
 } from './sessionsManagementSnapshot';
 
+// Owned-school administration and scoped services
+export { ownedSchoolManageCentre } from './schoolOS/ownedSchool/centreAdminCallable';
+export { ownedSchoolListCentres } from './schoolOS/ownedSchool/directoryCallable';
+export { ownedSchoolReadSis } from './schoolOS/ownedSchool/sisReadCallable';
+export { ownedSchoolSetupSis } from './schoolOS/ownedSchool/sisSetupCallable';
+export { ownedSchoolManageAdmission } from './schoolOS/ownedSchool/sisAdmissionCallable';
+export { ownedSchoolManageIntake } from './schoolOS/ownedSchool/sisIntakeCallable';
+export { ownedSchoolManageProfile } from './schoolOS/ownedSchool/sisProfileCallable';
+export { ownedSchoolManageStaff } from './schoolOS/ownedSchool/staffCallable';
+export { ownedSchoolTeacherWorkspace } from './schoolOS/ownedSchool/teacherCallable';
+export { ownedSchoolDailyAttendance } from './schoolOS/ownedSchool/attendanceCallable';
+export { ownedSchoolManageFees } from './schoolOS/ownedSchool/feeCallable';
+export { ownedSchoolSubmitPublicEnquiry, ownedSchoolManageEnquiries } from './schoolOS/ownedSchool/enquiryCallable';
+export { ownedSchoolReviewFamily } from './schoolOS/ownedSchool/sisFamilyCallable';
+
 // Admin / school management
 export {
   adminCreateSchool,

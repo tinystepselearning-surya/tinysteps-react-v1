@@ -1,0 +1,1293 @@
+import { createHash } from 'node:crypto';
+import type {StaffKeys,ClassroomScope,CentreTransaction,IdentityKeys,RecordData,OwnedCentreSummary,requireSchoolTeacher,hasCurrentClassroomAssignment,requireClassroomTeacher} from './centreFoundation';
+
+/** School-year placement, not a second canonical Person, guardian relationship or course enrollment. */
+export class SisError extends Error {
+  readonly code: 'invalid-argument' | 'permission-denied' | 'failed-precondition' | 'already-exists' | 'not-found';
+  constructor(code: SisError['code']) {
+    super(code);
+    this.code = code;
+    this.name = 'SisError';
+  }
+}
+export interface SisAuthority {
+  keys: IdentityKeys;
+  guardianKey(guardianPersonId: string, learnerPersonId: string, relationshipType: 'parent' | 'guardian'): string;
+  authorize(tx: CentreTransaction, keys: IdentityKeys, uid: string, organisationId: string): Promise<OwnedCentreSummary>;
+}
+function requireId(value: unknown): string {
+  if (typeof value !== 'string' || !value || value.length > 128 || value.trim() !== value || value.includes('/') || value === '.' || value === '..' || /[\u0000-\u001f\u007f]/.test(value)) throw new SisError('invalid-argument');
+  return value;
+}
+function code(value: unknown): string {
+  if (typeof value !== 'string' || !/^[A-Z0-9][A-Z0-9-]{0,31}$/.test(value)) throw new SisError('invalid-argument');
+  return value;
+}
+function name(value: unknown): string {
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > 120 || /[\u0000-\u001f\u007f]/.test(value)) throw new SisError('invalid-argument');
+  return value.trim();
+}
+function date(value: unknown): string {
+  if (typeof value !== 'string' || !/^20\d{2}-\d{2}-\d{2}$/.test(value)) throw new SisError('invalid-argument');
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) throw new SisError('invalid-argument');
+  return value;
+}
+function matches(data: RecordData | null, expected: RecordData): data is RecordData {
+  return data !== null && Object.entries(expected).every(([key, value]) => data[key] === value);
+}
+function state(condition: boolean): asserts condition {
+  if (!condition) throw new SisError('failed-precondition');
+}
+function root(organisationId: string) { return `ownedSchoolCentres/${requireId(organisationId)}`; }
+function yearPath(organisationId: string, yearId: string) { return `${root(organisationId)}/academicYears/${code(yearId)}`; }
+function sectionPath(organisationId: string, yearId: string, sectionId: string) { return `${yearPath(organisationId, yearId)}/sections/${code(sectionId)}`; }
+function registrationPath(organisationId: string, yearId: string, learnerPersonId: string) { return `${yearPath(organisationId, yearId)}/yearRegistrations/${requireId(learnerPersonId)}`; }
+async function actor(tx: CentreTransaction, authority: SisAuthority, callerUid: string, organisationId: string): Promise<string> {
+  requireId(callerUid); requireId(organisationId);
+  const centre = await authority.authorize(tx, authority.keys, callerUid, organisationId);
+  if (centre.organisationId !== organisationId || centre.status !== 'active' || centre.operatingModel !== 'owned') throw new SisError('permission-denied');
+  // The shared centre guard has already verified active canonical Auth/person and current scope.
+  const identity = await tx.get(`authIdentities/${authority.keys.auth(callerUid)}`);
+  state(identity !== null);
+  return requireId(identity.personId);
+}
+function audit(tx: CentreTransaction, actorId: string): RecordData {
+  const now = tx.timestamp();
+  return {schemaVersion: 1, createdAt: now, updatedAt: now, createdBy: actorId, updatedBy: actorId};
+}
+export interface SchoolYear { organisationId: string; yearId: string; label: string; startDate: string; endDate: string; status: 'open' | 'closed' }
+async function readYear(tx: CentreTransaction, organisationId: string, yearId: string, writable = false): Promise<SchoolYear> {
+  const data = await tx.get(yearPath(organisationId, yearId));
+  state(matches(data, {schemaVersion: 1, organisationId, yearId}));
+  state(data.status === 'open' || data.status === 'closed');
+  if (writable) state(data.status === 'open');
+  const startDate = date(data.startDate), endDate = date(data.endDate);
+  state(startDate <= endDate);
+  return {organisationId, yearId, label: name(data.label), startDate, endDate, status: data.status as SchoolYear['status']};
+}
+export async function createSchoolYear(tx: CentreTransaction, authority: SisAuthority, callerUid: string, input: {organisationId: string; yearId: string; label: string; startDate: string; endDate: string}): Promise<SchoolYear> {
+  const organisationId = requireId(input.organisationId), yearId = code(input.yearId);
+  const startDate = date(input.startDate), endDate = date(input.endDate);
+  if (startDate > endDate) throw new SisError('invalid-argument');
+  const label = name(input.label);
+  const actorId = await actor(tx, authority, callerUid, organisationId);
+  const path = yearPath(organisationId, yearId);
+  if (await tx.get(path)) throw new SisError('already-exists');
+  const year: SchoolYear = {organisationId, yearId, label, startDate, endDate, status: 'open'};
+  tx.create(path, {...audit(tx, actorId), ...year});
+  return year;
+}
+export async function closeSchoolYear(tx: CentreTransaction, authority: SisAuthority, callerUid: string, input: {organisationId: string; yearId: string}): Promise<{changed: boolean}> {
+  const actorId = await actor(tx, authority, callerUid, input.organisationId);
+  const year = await readYear(tx, input.organisationId, input.yearId);
+  if (year.status === 'closed') return {changed: false};
+  const now = tx.timestamp();
+  tx.update(yearPath(input.organisationId, input.yearId), {status: 'closed', closedAt: now, closedBy: actorId, updatedAt: now, updatedBy: actorId});
+  return {changed: true};
+}
+export interface SchoolSection { organisationId: string; yearId: string; sectionId: string; className: string; sectionName: string; status: 'active' }
+async function readSection(tx: CentreTransaction, organisationId: string, yearId: string, sectionId: string): Promise<SchoolSection> {
+  const data = await tx.get(sectionPath(organisationId, yearId, sectionId));
+  state(matches(data, {schemaVersion: 1, organisationId, yearId, sectionId, status: 'active'}));
+  return {organisationId, yearId, sectionId, className: name(data.className), sectionName: name(data.sectionName), status: 'active'};
+}
+export async function createSchoolSection(tx: CentreTransaction, authority: SisAuthority, callerUid: string, input: {organisationId: string; yearId: string; sectionId: string; className: string; sectionName: string}): Promise<SchoolSection> {
+  const {organisationId, yearId} = input;
+  const sectionId = code(input.sectionId), className = name(input.className), sectionName = name(input.sectionName);
+  const actorId = await actor(tx, authority, callerUid, organisationId);
+  await readYear(tx, organisationId, yearId, true);
+  const path = sectionPath(organisationId, yearId, sectionId);
+  if (await tx.get(path)) throw new SisError('already-exists');
+  const section: SchoolSection = {organisationId, yearId, sectionId, className, sectionName, status: 'active'};
+  tx.create(path, {...audit(tx, actorId), ...section});
+  return section;
+}
+async function activeLearner(tx: CentreTransaction, learnerPersonId: string): Promise<string> {
+  requireId(learnerPersonId);
+  const person = await tx.get(`people/${learnerPersonId}`);
+  const profile = await tx.get(`learnerProfiles/${learnerPersonId}`);
+  state(matches(person, {schemaVersion: 1, personId: learnerPersonId, kind: 'learner', status: 'active'}));
+  state(matches(profile, {schemaVersion: 1, personId: learnerPersonId, learnerProfileId: learnerPersonId, status: 'active'}));
+  return name(person.displayName);
+}
+async function requireGuardian(tx: CentreTransaction, authority: SisAuthority, learnerPersonId: string, guardianPersonId: string, relationshipType: 'parent' | 'guardian'): Promise<void> {
+  requireId(guardianPersonId);
+  if (guardianPersonId === learnerPersonId || (relationshipType !== 'parent' && relationshipType !== 'guardian')) throw new SisError('invalid-argument');
+  const relationshipId = requireId(authority.guardianKey(guardianPersonId, learnerPersonId, relationshipType));
+  const guardian = await tx.get(`people/${guardianPersonId}`);
+  const relationship = await tx.get(`guardianRelationships/${relationshipId}`);
+  state(matches(guardian, {schemaVersion: 1, personId: guardianPersonId, kind: 'adult', status: 'active'}));
+  state(matches(relationship, {schemaVersion: 1, guardianRelationshipId: relationshipId, guardianPersonId, learnerPersonId, relationshipType, status: 'active'}));
+}
+export interface SchoolRegistration { organisationId: string; yearId: string; sectionId: string; learnerPersonId: string; admissionDate: string; status: 'registered' | 'withdrawn' }
+/** Only existing, explicitly selected canonical learner and guardian identities. Never creates or modifies identity records. */
+export async function registerExistingLearner(tx: CentreTransaction, authority: SisAuthority, callerUid: string, input: {organisationId: string; yearId: string; sectionId: string; learnerPersonId: string; guardianPersonId: string; relationshipType: 'parent' | 'guardian'; admissionDate: string}): Promise<SchoolRegistration> {
+  const {organisationId, yearId, sectionId, learnerPersonId} = input;
+  const admissionDate = date(input.admissionDate);
+  const actorId = await actor(tx, authority, callerUid, organisationId);
+  // Global identity matching is a central-admin operation until an explicit
+  // scoped admission approval exists. A head must not probe arbitrary learners.
+  const adminRoleId = authority.keys.role(actorId, 'admin');
+  if (!matches(await tx.get(`roleAssignments/${adminRoleId}`), {schemaVersion: 1, roleAssignmentId: adminRoleId, personId: actorId, role: 'admin', scopeType: 'global', scopeId: null, status: 'active'})) throw new SisError('permission-denied');
+  const year = await readYear(tx, organisationId, yearId, true);
+  if (admissionDate < year.startDate || admissionDate > year.endDate) throw new SisError('invalid-argument');
+  await readSection(tx, organisationId, yearId, sectionId);
+  await activeLearner(tx, learnerPersonId);
+  await requireGuardian(tx, authority, learnerPersonId, input.guardianPersonId, input.relationshipType);
+  const path = registrationPath(organisationId, yearId, learnerPersonId);
+  if (await tx.get(path)) throw new SisError('already-exists');
+  const registration: SchoolRegistration = {organisationId, yearId, sectionId, learnerPersonId, admissionDate, status: 'registered'};
+  const allocation=await prepareStudentNumber(tx,organisationId,learnerPersonId);
+  const fields=audit(tx,actorId);
+  commitStudentNumber(tx,organisationId,learnerPersonId,allocation,fields);
+  const result={...registration,admissionNumber:allocation.admissionNumber};
+  // Do not duplicate guardian identity/relationship or treat admission-time verification as a continuing grant.
+  tx.create(path, {...fields,...result,revision:0});
+  return result;
+}
+/** Administrative student lookup only. Closed years remain readable; no teacher/guardian permission implied. */
+export async function getRegisteredLearner(tx: CentreTransaction, authority: SisAuthority, callerUid: string, input: {organisationId: string; yearId: string; learnerPersonId: string}): Promise<SchoolRegistration & {displayName: string; className: string; sectionName: string; admissionNumber?: string; revision?: number}> {
+  const {organisationId, yearId, learnerPersonId} = input;
+  await actor(tx, authority, callerUid, organisationId);
+  const year = await readYear(tx, organisationId, yearId);
+  const data = await tx.get(registrationPath(organisationId, yearId, learnerPersonId));
+  if (!data) throw new SisError('not-found');
+  state(matches(data, {schemaVersion: 1, organisationId, yearId, learnerPersonId}));
+  state(data.status === 'registered' || data.status === 'withdrawn');
+  const sectionId = code(data.sectionId), admissionDate = date(data.admissionDate);
+  state(admissionDate >= year.startDate && admissionDate <= year.endDate);
+  const section = await readSection(tx, organisationId, yearId, sectionId);
+  // Historical registration is retained even if the learner is no longer active. Minimize fields.
+  const person = await tx.get(`people/${learnerPersonId}`);
+  state(matches(person, {schemaVersion: 1, personId: learnerPersonId, kind: 'learner'}));
+  state(person.status === 'active' || person.status === 'suspended' || person.status === 'archived');
+  const revision = data.revision;
+  state(revision === undefined || (typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0));
+  return {organisationId, yearId, sectionId, learnerPersonId, admissionDate, status: data.status, displayName: name(person.displayName), className: section.className, sectionName: section.sectionName,
+    ...(data.admissionNumber === undefined ? {} : {admissionNumber: admissionNumberCode(data.admissionNumber)}),
+    ...(typeof revision === 'number' ? {revision} : {})};
+}
+
+// SMS-02B: reviewed admissions and school-local lifecycle. No new global identity or login is created.
+interface AdmissionInput {
+  organisationId: string; yearId: string; sectionId: string; learnerPersonId: string;
+  guardianPersonId: string; relationshipType: 'parent' | 'guardian'; admissionDate: string;
+  approvalId: string;
+}
+function approvalPath(organisationId: string, approvalId: string) {
+  return `${root(organisationId)}/admissionApprovals/${code(approvalId)}`;
+}
+function numberPath(organisationId: string, admissionNumber: string) {
+  return `${root(organisationId)}/admissionNumbers/${admissionNumberCode(admissionNumber)}`;
+}
+function learnerNumberPath(organisationId: string, learnerPersonId: string) {
+  return `${root(organisationId)}/learnerAdmissionNumbers/${requireId(learnerPersonId)}`;
+}
+async function adminActor(tx: CentreTransaction, authority: SisAuthority, uid: string, organisationId: string): Promise<string> {
+  const actorId = await actor(tx, authority, uid, organisationId);
+  const roleId = authority.keys.role(actorId, 'admin');
+  if (!matches(await tx.get(`roleAssignments/${roleId}`), {schemaVersion: 1, roleAssignmentId: roleId, personId: actorId, role: 'admin', scopeType: 'global', scopeId: null, status: 'active'})) throw new SisError('permission-denied');
+  return actorId;
+}
+function admissionFields(input: AdmissionInput): AdmissionInput {
+  const relationshipType = input.relationshipType;
+  if (relationshipType !== 'parent' && relationshipType !== 'guardian') throw new SisError('invalid-argument');
+  return {organisationId: requireId(input.organisationId), yearId: code(input.yearId), sectionId: code(input.sectionId), learnerPersonId: requireId(input.learnerPersonId), guardianPersonId: requireId(input.guardianPersonId), relationshipType, admissionDate: date(input.admissionDate), approvalId: code(input.approvalId)};
+}
+function admissionNumberCode(value:unknown):string {
+  if(typeof value!=='string'||!/^[A-Z0-9][A-Z0-9-]{0,63}$/.test(value))throw new SisError('invalid-argument');
+  return value;
+}
+async function existingStudentNumber(tx:CentreTransaction,organisationId:string,learnerPersonId:string):Promise<string|null>{
+  const claim=await tx.get(learnerNumberPath(organisationId,learnerPersonId));
+  if(!claim)return null;
+  const admissionNumber=admissionNumberCode(claim.admissionNumber);
+  const expected={schemaVersion:1,organisationId,learnerPersonId,admissionNumber};
+  state(matches(claim,expected)&&matches(await tx.get(numberPath(organisationId,admissionNumber)),expected));
+  return admissionNumber;
+}
+type NumberAllocation={admissionNumber:string;counterPath?:string;sequence?:number;newCounter?:boolean;prefix?:string};
+/** Read the existing immutable claim first. Otherwise prepare one new number
+ * under the centre's transactional counter. Never trust a caller-supplied ID. */
+async function prepareStudentNumber(tx:CentreTransaction,organisationId:string,learnerPersonId:string):Promise<NumberAllocation>{
+  const existing=await existingStudentNumber(tx,organisationId,learnerPersonId);
+  if(existing!==null)return {admissionNumber:existing};
+  const centre=await tx.get(root(organisationId));
+  state(matches(centre,{schemaVersion:1,organisationId,operatingModel:'owned'}));
+  const centreCode=code(centre.centreCode);
+  state('owned-school-'+centreCode.toLowerCase()===organisationId);
+  const prefix='TS-'+centreCode+'-';
+  const counterPath=root(organisationId)+'/admissionCounters/student';
+  const counter=await tx.get(counterPath);
+  let last=0;
+  if(counter){
+    state(matches(counter,{schemaVersion:1,organisationId,prefix}));
+    state(typeof counter.lastSequence==='number'&&Number.isSafeInteger(counter.lastSequence)&&counter.lastSequence>=0&&counter.lastSequence<Number.MAX_SAFE_INTEGER);
+    last=counter.lastSequence as number;
+  }
+  const sequence=last+1;
+  const admissionNumber=admissionNumberCode(prefix+String(sequence).padStart(4,'0'));
+  // Counter/claim divergence requires reconciliation; never overwrite or reuse.
+  state(await tx.get(numberPath(organisationId,admissionNumber))===null);
+  return {admissionNumber,counterPath,sequence,newCounter:counter===null,prefix};
+}
+function commitStudentNumber(tx:CentreTransaction,organisationId:string,learnerPersonId:string,allocation:NumberAllocation,fields:RecordData):void{
+  if(!allocation.counterPath)return;
+  const numberFields={...fields,organisationId,learnerPersonId,admissionNumber:allocation.admissionNumber};
+  tx.create(numberPath(organisationId,allocation.admissionNumber),numberFields);
+  tx.create(learnerNumberPath(organisationId,learnerPersonId),numberFields);
+  const counterFields={schemaVersion:1,organisationId,prefix:allocation.prefix,lastSequence:allocation.sequence,updatedAt:fields.updatedAt,updatedBy:fields.updatedBy};
+  if(allocation.newCounter)tx.create(allocation.counterPath,{...fields,...counterFields});
+  else tx.update(allocation.counterPath,counterFields);
+}
+async function checkAdmission(tx: CentreTransaction, authority: SisAuthority, input: AdmissionInput): Promise<SchoolRegistration> {
+  const {organisationId, yearId, sectionId, learnerPersonId, guardianPersonId, relationshipType, admissionDate} = input;
+  const year = await readYear(tx, organisationId, yearId, true);
+  if (admissionDate < year.startDate || admissionDate > year.endDate) throw new SisError('invalid-argument');
+  await readSection(tx, organisationId, yearId, sectionId);
+  await activeLearner(tx, learnerPersonId);
+  await requireGuardian(tx, authority, learnerPersonId, guardianPersonId, relationshipType);
+  if (await tx.get(registrationPath(organisationId, yearId, learnerPersonId))) throw new SisError('already-exists');
+  await existingStudentNumber(tx,organisationId,learnerPersonId);
+  return {organisationId, yearId, sectionId, learnerPersonId, admissionDate, status: 'registered'};
+}
+/** The administrator must first verify identity match, legitimate admission and guardian consent outside this service. */
+export async function approveSchoolAdmission(tx: CentreTransaction, authority: SisAuthority, uid: string, raw: AdmissionInput): Promise<{approvalId: string}> {
+  const input = admissionFields(raw);
+  const actorId = await adminActor(tx, authority, uid, input.organisationId);
+  const path = approvalPath(input.organisationId, input.approvalId);
+  if (await tx.get(path)) throw new SisError('already-exists');
+  await checkAdmission(tx, authority, input);
+  tx.create(path, {...audit(tx, actorId), ...input, status: 'approved'});
+  return {approvalId: input.approvalId};
+}
+/** No learner, guardian, section or date is accepted from the consuming head. All are bound to the approval. */
+export async function completeSchoolAdmission(tx: CentreTransaction, authority: SisAuthority, uid: string, input: {organisationId: string; approvalId: string}): Promise<SchoolRegistration & {admissionNumber: string}> {
+  const actorId = await actor(tx, authority, uid, input.organisationId);
+  const path = approvalPath(input.organisationId, input.approvalId);
+  const raw = await tx.get(path);
+  state(matches(raw, {schemaVersion: 1, organisationId: input.organisationId, approvalId: input.approvalId, status: 'approved'}));
+  const approved = admissionFields(raw as unknown as AdmissionInput);
+  const registration = await checkAdmission(tx, authority, approved);
+  const allocation=await prepareStudentNumber(tx,approved.organisationId,approved.learnerPersonId);
+  const fields = audit(tx, actorId);
+  commitStudentNumber(tx,approved.organisationId,approved.learnerPersonId,allocation,fields);
+  const result = {...registration, admissionNumber: allocation.admissionNumber};
+  tx.create(registrationPath(approved.organisationId, approved.yearId, approved.learnerPersonId), {...fields, ...result, revision: 0, admissionApprovalId: approved.approvalId});
+  tx.update(path, {status: 'consumed', admissionNumber:allocation.admissionNumber, consumedAt: fields.updatedAt, consumedBy: actorId, updatedAt: fields.updatedAt, updatedBy: actorId});
+  return result;
+}
+export async function revokeSchoolAdmission(tx: CentreTransaction, authority: SisAuthority, uid: string, input: {organisationId: string; approvalId: string}): Promise<{changed: boolean}> {
+  const actorId = await adminActor(tx, authority, uid, input.organisationId);
+  const path = approvalPath(input.organisationId, input.approvalId);
+  const raw = await tx.get(path);
+  state(matches(raw, {schemaVersion: 1, organisationId: input.organisationId, approvalId: input.approvalId}));
+  if (raw.status === 'revoked') return {changed: false};
+  state(raw.status === 'approved');
+  const now = tx.timestamp();
+  tx.update(path, {status: 'revoked', revokedAt: now, revokedBy: actorId, updatedAt: now, updatedBy: actorId});
+  return {changed: true};
+}
+
+export type SchoolLifecycleInput = {organisationId: string; yearId: string; learnerPersonId: string; expectedRevision: number; effectiveDate: string; reason: string} & (
+  {action: 'transfer'; targetSectionId: string} | {action: 'withdraw'}
+);
+/** Append a dated event and update only the school's current registration in one transaction. */
+export async function changeSchoolRegistration(tx: CentreTransaction, authority: SisAuthority, uid: string, input: SchoolLifecycleInput, currentSchoolDate: string): Promise<{revision: number; status: SchoolRegistration['status']; sectionId: string}> {
+  const {organisationId, yearId, learnerPersonId, expectedRevision} = input;
+  if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || expectedRevision >= Number.MAX_SAFE_INTEGER || (input.action !== 'transfer' && input.action !== 'withdraw')) throw new SisError('invalid-argument');
+  const effectiveDate = date(input.effectiveDate), reason = name(input.reason);
+  const actorId = await actor(tx, authority, uid, organisationId);
+  const year = await readYear(tx, organisationId, yearId, true);
+  const path = registrationPath(organisationId, yearId, learnerPersonId);
+  const raw = await tx.get(path);
+  state(matches(raw, {schemaVersion: 1, organisationId, yearId, learnerPersonId, status: 'registered'}));
+  const priorRevision = raw.revision === undefined ? 0 : raw.revision;
+  state(priorRevision === expectedRevision);
+  const admissionDate = date(raw.admissionDate);
+  const previousDate = raw.lastLifecycleDate === undefined ? admissionDate : date(raw.lastLifecycleDate);
+  state(admissionDate >= year.startDate && admissionDate <= previousDate && previousDate <= year.endDate);
+  if (effectiveDate < previousDate || effectiveDate > year.endDate || effectiveDate > date(currentSchoolDate)) throw new SisError('invalid-argument');
+  const priorSectionId = code(raw.sectionId);
+  await readSection(tx, organisationId, yearId, priorSectionId);
+  const sectionId = input.action === 'transfer' ? code(input.targetSectionId) : priorSectionId;
+  if (input.action === 'transfer') {
+    if (sectionId === priorSectionId) throw new SisError('invalid-argument');
+    await readSection(tx, organisationId, yearId, sectionId);
+  }
+  const revision = expectedRevision + 1;
+  const eventPath = `${path}/registrationEvents/${revision}`;
+  state(await tx.get(eventPath) === null);
+  const status = input.action === 'withdraw' ? 'withdrawn' : 'registered';
+  const now = tx.timestamp();
+  tx.create(eventPath, {schemaVersion: 1, organisationId, yearId, learnerPersonId, revision, action: input.action, previousSectionId: priorSectionId, sectionId, previousStatus: 'registered', status, effectiveDate, reason, createdBy: actorId, createdAt: now});
+  tx.update(path, {sectionId, status, revision, lastLifecycleDate: effectiveDate, updatedAt: now, updatedBy: actorId});
+  return {revision, status, sectionId};
+}
+
+/** SMS-02C1: bounded, school-scoped administrative directory reads. */
+export interface SisReadTransaction extends CentreTransaction {
+  listChildren(path: string, limit: number): Promise<Array<{id: string; data: RecordData}>>;
+  listOrderedChildren(path:string,afterId:string|null,limit:number):Promise<Array<{id:string;data:RecordData}>>;
+}
+const MAX_YEARS = 30;
+const MAX_SECTIONS = 60;
+const ROSTER_PAGE_SIZE = 25;
+const ROSTER_SEARCH_SCAN = 100;
+async function boundedChildren(tx: SisReadTransaction, path: string, max: number) {
+  const rows = await tx.listChildren(path, max + 1);
+  state(rows.length <= max);
+  return rows;
+}
+export async function listSchoolYears(tx: SisReadTransaction, authority: SisAuthority, uid: string, organisationId: string): Promise<SchoolYear[]> {
+  await actor(tx, authority, uid, organisationId);
+  const rows = await boundedChildren(tx, root(organisationId) + '/academicYears', MAX_YEARS);
+  const years = rows.map(({id, data}) => {
+    const yearId = code(id);
+    state(matches(data, {schemaVersion: 1, organisationId, yearId}));
+    state(data.status === 'open' || data.status === 'closed');
+    const startDate = date(data.startDate), endDate = date(data.endDate);
+    state(startDate <= endDate);
+    return {organisationId, yearId, label: name(data.label), startDate, endDate, status: data.status} as SchoolYear;
+  });
+  return years.sort((a,b) => b.startDate.localeCompare(a.startDate) || a.yearId.localeCompare(b.yearId));
+}
+export interface SchoolRosterRow extends SchoolRegistration {
+  displayName: string; className: string; sectionName: string;
+  admissionNumber?: string; revision?: number;
+}
+export interface SchoolRosterInput {
+  organisationId:string;yearId:string;afterId?:string|null;sectionId?:string|null;
+  status?:'all'|'registered'|'withdrawn';search?:string;
+}
+export async function listSchoolRoster(tx: SisReadTransaction, authority: SisAuthority, uid: string, input: SchoolRosterInput): Promise<{year: SchoolYear; sections: SchoolSection[]; students: SchoolRosterRow[]; nextCursor:string|null; scannedCount:number}> {
+  const {organisationId, yearId} = input;
+  await actor(tx, authority, uid, organisationId);
+  const year = await readYear(tx, organisationId, yearId);
+  const path = yearPath(organisationId, yearId);
+  const afterId=input.afterId==null?null:requireId(input.afterId);
+  const selectedSection=input.sectionId==null?null:code(input.sectionId);
+  const status=input.status??'all';
+  if(status!=='all'&&status!=='registered'&&status!=='withdrawn')throw new SisError('invalid-argument');
+  const rawSearch=input.search??'';
+  if(typeof rawSearch!=='string'||rawSearch.length>120||/[\u0000-\u001f\u007f]/.test(rawSearch))throw new SisError('invalid-argument');
+  const search=rawSearch.trim().toLowerCase();
+  const scanLimit=search||selectedSection||status!=='all'?ROSTER_SEARCH_SCAN:ROSTER_PAGE_SIZE;
+  const [sectionRows, registrationRows] = await Promise.all([
+    boundedChildren(tx, path + '/sections', MAX_SECTIONS),
+    tx.listOrderedChildren(path + '/yearRegistrations',afterId,scanLimit+1),
+  ]);
+  state(registrationRows.length<=scanLimit+1);
+  const sections: SchoolSection[] = sectionRows.map(({id, data}) => {
+    const sectionId = code(id);
+    state(matches(data, {schemaVersion: 1, organisationId, yearId, sectionId, status: 'active'}));
+    return {organisationId, yearId, sectionId, className: name(data.className), sectionName: name(data.sectionName), status: 'active'};
+  });
+  const sectionMap = new Map(sections.map(item => [item.sectionId, item]));
+  if(selectedSection!==null&&!sectionMap.has(selectedSection))throw new SisError('invalid-argument');
+  // Scan only scoped registration documents. Canonical people are read only for
+  // matching placements; name search uses the current canonical name, not a stale copy.
+  const candidates=registrationRows.slice(0,scanLimit);
+  const rows=await Promise.all(candidates.map(async({id,data}):Promise<SchoolRosterRow|null>=>{
+    const learnerPersonId = requireId(id);
+    state(matches(data, {schemaVersion: 1, organisationId, yearId, learnerPersonId}));
+    state(data.status === 'registered' || data.status === 'withdrawn');
+    const sectionId = code(data.sectionId), admissionDate = date(data.admissionDate);
+    state(admissionDate >= year.startDate && admissionDate <= year.endDate);
+    const section = sectionMap.get(sectionId);
+    state(section !== undefined);
+    const revision = data.revision;
+    state(revision === undefined || (typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0));
+    const admissionNumber=data.admissionNumber===undefined?undefined:admissionNumberCode(data.admissionNumber);
+    if((selectedSection&&sectionId!==selectedSection)||(status!=='all'&&data.status!==status))return null;
+    const person = await tx.get('people/' + learnerPersonId);
+    state(matches(person, {schemaVersion: 1, personId: learnerPersonId, kind: 'learner'}));
+    state(person.status === 'active' || person.status === 'suspended' || person.status === 'archived');
+    const displayName=name(person.displayName);
+    if(search&&!displayName.toLowerCase().includes(search)&&!(admissionNumber??'').toLowerCase().includes(search))return null;
+    return {organisationId,yearId,sectionId,learnerPersonId,admissionDate,status:data.status as SchoolRegistration['status'],displayName,className:section.className,sectionName:section.sectionName,
+      ...(admissionNumber===undefined?{}:{admissionNumber}),...(typeof revision==='number'?{revision}:{})};
+  }));
+  const students:SchoolRosterRow[]=[];
+  let scannedCount=0;
+  for(const row of rows){
+    scannedCount++;
+    if(row)students.push(row);
+    if(students.length===ROSTER_PAGE_SIZE)break;
+  }
+  // Use the last scanned registration, not the last match. An empty filtered
+  // batch may still have a continuation; never claim the whole year is empty.
+  const nextCursor=scannedCount>0&&(scannedCount<candidates.length||registrationRows.length>scanLimit)?candidates[scannedCount-1].id:null;
+  sections.sort((a,b) => a.className.localeCompare(b.className) || a.sectionName.localeCompare(b.sectionName) || a.sectionId.localeCompare(b.sectionId));
+  return {year,sections,students,nextCursor,scannedCount};
+}
+
+/** SMS-02C3A: central-admin-only family identity review. No identity writes. */
+export interface SisFamilyTransaction extends CentreTransaction {
+  findUsersByEmail(email: string, limit: number): Promise<Array<{id: string; data: RecordData}>>;
+  listGuardianLinks(personId: string, limit: number): Promise<Array<{id: string; data: RecordData}>>;
+}
+export interface SisFamilyAuthority extends SisAuthority {
+  parentRoleKey(personId: string): string;
+}
+export interface SchoolFamilyReview {
+  parent: {accountUid: string; personId: string; displayName: string};
+  learners: Array<{personId: string; displayName: string; relationshipType: 'parent' | 'guardian'; eligible: boolean}>;
+}
+export async function reviewSchoolFamily(tx: SisFamilyTransaction, authority: SisFamilyAuthority, uid: string, input: {organisationId: string; email: string}): Promise<SchoolFamilyReview | null> {
+  // Global family lookup must NEVER be available to centre heads.
+  await adminActor(tx, authority, uid, input.organisationId);
+  if (typeof input.email !== 'string' || input.email.length > 254 || input.email !== input.email.trim().toLowerCase() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email)) throw new SisError('invalid-argument');
+  const users = await tx.findUsersByEmail(input.email, 2);
+  if (!users.length) return null;
+  state(users.length === 1);
+  const {id: accountUid, data: user} = users[0];
+  requireId(accountUid);
+  state(user.email === input.email && user.role === 'parent' && user.status === 'active');
+  state((user.uid === undefined || user.uid === accountUid) && (user.userId === undefined || user.userId === accountUid));
+  const personId = requireId(user.canonicalPersonId === undefined ? accountUid : user.canonicalPersonId);
+  const authId = authority.keys.auth(accountUid);
+  const identity = await tx.get('authIdentities/' + authId);
+  state(matches(identity,{schemaVersion:1,authIdentityId:authId,provider:'firebase',providerSubject:accountUid,personId,status:'active'}));
+  const parent = await tx.get('people/' + personId);
+  state(matches(parent,{schemaVersion:1,personId,kind:'adult',status:'active'}));
+  const roleId = authority.parentRoleKey(personId);
+  state(matches(await tx.get('roleAssignments/' + roleId),{schemaVersion:1,roleAssignmentId:roleId,personId,role:'parent',scopeType:'global',scopeId:null,status:'active'}));
+  const links = await tx.listGuardianLinks(personId, 51);
+  state(links.length <= 50);
+  const learners: SchoolFamilyReview['learners'] = [];
+  for (const {id, data: link} of links) {
+    state(link.guardianPersonId === personId && link.schemaVersion === 1 && link.guardianRelationshipId === id);
+    if (link.status === 'ended' || link.relationshipType === 'other') continue;
+    state(link.status === 'active' && (link.relationshipType === 'parent' || link.relationshipType === 'guardian'));
+    const relationshipType = link.relationshipType as 'parent' | 'guardian';
+    const learnerId = requireId(link.learnerPersonId);
+    state(learnerId !== personId && id === authority.guardianKey(personId,learnerId,relationshipType));
+    const learner = await tx.get('people/' + learnerId);
+    const profile = await tx.get('learnerProfiles/' + learnerId);
+    state(matches(learner,{schemaVersion:1,personId:learnerId,kind:'learner'}));
+    state(learner.status === 'active' || learner.status === 'suspended' || learner.status === 'archived');
+    state(matches(profile,{schemaVersion:1,learnerProfileId:learnerId,personId:learnerId,status:learner.status}));
+    learners.push({personId:learnerId,displayName:name(learner.displayName),relationshipType,eligible:learner.status === 'active'});
+  }
+  learners.sort((a,b)=>a.displayName.localeCompare(b.displayName) || a.personId.localeCompare(b.personId) || a.relationshipType.localeCompare(b.relationshipType));
+  return {parent:{accountUid,personId,displayName:name(parent.displayName)},learners};
+}
+
+/** School-local intake is unverified contact data, not an identity or a guardian grant. */
+export interface SchoolIntakeInput {
+  organisationId:string; yearId:string; intakeId:string; sectionId:string; admissionDate:string;
+  learnerName:string; guardianName:string; guardianEmail:string; contactPermissionConfirmed:true;
+}
+export interface SchoolIntakeRow {
+  intakeId:string; organisationId:string; yearId:string; sectionId:string; admissionDate:string;
+  status:'submitted'|'cancelled'|'approved'|'consumed'|'revoked';
+  learnerName?:string; guardianName?:string; guardianEmail?:string; approvalId?:string; sourceReference?:string;
+}
+export interface SisIntakeTransaction extends CentreTransaction {
+  listOrderedChildren(path:string, afterId:string|null, limit:number):Promise<Array<{id:string;data:RecordData}>>;
+}
+function intakePath(organisationId:string,yearId:string,intakeId:string){
+  return yearPath(organisationId,yearId)+'/admissionIntakes/'+code(intakeId);
+}
+function intakeEmail(value:unknown):string {
+  if(typeof value!=='string'||value.length>254||/[\u0000-\u001f\u007f]/.test(value))throw new SisError('invalid-argument');
+  const email=value.trim().toLowerCase();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new SisError('invalid-argument');
+  return email;
+}
+function intakeFields(raw:SchoolIntakeInput):SchoolIntakeInput {
+  if(raw.contactPermissionConfirmed!==true)throw new SisError('invalid-argument');
+  return {organisationId:requireId(raw.organisationId),yearId:code(raw.yearId),intakeId:code(raw.intakeId),sectionId:code(raw.sectionId),admissionDate:date(raw.admissionDate),learnerName:name(raw.learnerName),guardianName:name(raw.guardianName),guardianEmail:intakeEmail(raw.guardianEmail),contactPermissionConfirmed:true};
+}
+export async function submitSchoolIntake(tx:CentreTransaction,authority:SisAuthority,uid:string,raw:SchoolIntakeInput):Promise<{intakeId:string;changed:boolean}> {
+  const input=intakeFields(raw);
+  const actorId=await actor(tx,authority,uid,input.organisationId);
+  const path=intakePath(input.organisationId,input.yearId,input.intakeId);
+  const existing=await tx.get(path);
+  if(existing){
+    if(matches(existing,{schemaVersion:1,...input,status:'submitted',createdBy:actorId}))return {intakeId:input.intakeId,changed:false};
+    throw new SisError('already-exists');
+  }
+  const year=await readYear(tx,input.organisationId,input.yearId,true);
+  state(input.admissionDate>=year.startDate&&input.admissionDate<=year.endDate);
+  await readSection(tx,input.organisationId,input.yearId,input.sectionId);
+  // Reserve the intake ID against an already existing approval in this centre.
+  if(await tx.get(approvalPath(input.organisationId,input.intakeId)))throw new SisError('already-exists');
+  tx.create(path,{...audit(tx,actorId),...input,status:'submitted'});
+  return {intakeId:input.intakeId,changed:true};
+}
+export async function cancelSchoolIntake(tx:CentreTransaction,authority:SisAuthority,uid:string,input:{organisationId:string;yearId:string;intakeId:string}):Promise<{changed:boolean}>{
+  const actorId=await actor(tx,authority,uid,input.organisationId);
+  const path=intakePath(input.organisationId,input.yearId,input.intakeId);
+  const row=await tx.get(path);
+  state(matches(row,{schemaVersion:1,organisationId:input.organisationId,yearId:input.yearId,intakeId:input.intakeId}));
+  if(row.status==='cancelled')return {changed:false};
+  state(row.status==='submitted');
+  const now=tx.timestamp();
+  // No longer retain the unverified contact details in an operational cancelled record.
+  tx.update(path,{status:'cancelled',learnerName:null,guardianName:null,guardianEmail:null,contactPermissionConfirmed:null,updatedAt:now,updatedBy:actorId,cancelledAt:now,cancelledBy:actorId});
+  return {changed:true};
+}
+export async function approveSchoolIntake(tx:CentreTransaction,authority:SisAuthority,uid:string,input:{organisationId:string;yearId:string;intakeId:string;learnerPersonId:string;guardianPersonId:string;relationshipType:'parent'|'guardian';reviewConfirmed:true}):Promise<{approvalId:string}>{
+  const actorId=await adminActor(tx,authority,uid,input.organisationId);
+  if(input.reviewConfirmed!==true)throw new SisError('invalid-argument');
+  const path=intakePath(input.organisationId,input.yearId,input.intakeId);
+  const row=await tx.get(path);
+  state(matches(row,{schemaVersion:1,organisationId:input.organisationId,yearId:input.yearId,intakeId:input.intakeId,status:'submitted',contactPermissionConfirmed:true}));
+  const intake=intakeFields(row as unknown as SchoolIntakeInput);
+  const approved=admissionFields({organisationId:intake.organisationId,yearId:intake.yearId,sectionId:intake.sectionId,admissionDate:intake.admissionDate,approvalId:intake.intakeId,learnerPersonId:input.learnerPersonId,guardianPersonId:input.guardianPersonId,relationshipType:input.relationshipType});
+  const approval=approvalPath(approved.organisationId,approved.approvalId);
+  if(await tx.get(approval))throw new SisError('already-exists');
+  await checkAdmission(tx,authority,approved);
+  const fields=audit(tx,actorId);
+  // One transaction links a reviewed identity and the exact requested placement.
+  tx.create(approval,{...fields,...approved,intakeId:intake.intakeId,status:'approved'});
+  tx.update(path,{status:'linked',approvalId:approved.approvalId,learnerName:null,guardianName:null,guardianEmail:null,contactPermissionConfirmed:null,updatedAt:fields.updatedAt,updatedBy:actorId,reviewedAt:fields.updatedAt,reviewedBy:actorId});
+  return {approvalId:approved.approvalId};
+}
+export async function listSchoolIntakes(tx:SisIntakeTransaction,authority:SisAuthority,uid:string,input:{organisationId:string;yearId:string;afterId:string|null}):Promise<{rows:SchoolIntakeRow[];nextCursor:string|null}>{
+  await actor(tx,authority,uid,input.organisationId);
+  const year=await readYear(tx,input.organisationId,input.yearId);
+  const afterId=input.afterId===null?null:code(input.afterId);
+  const page=await tx.listOrderedChildren(yearPath(input.organisationId,input.yearId)+'/admissionIntakes',afterId,26);
+  state(page.length<=26);
+  const rows:SchoolIntakeRow[]=[];
+  for(const {id,data} of page.slice(0,25)){
+    const intakeId=code(id);
+    state(matches(data,{schemaVersion:1,organisationId:input.organisationId,yearId:input.yearId,intakeId}));
+    const sectionId=code(data.sectionId),admissionDate=date(data.admissionDate);
+    state(admissionDate>=year.startDate&&admissionDate<=year.endDate);
+    const common={intakeId,organisationId:input.organisationId,yearId:input.yearId,sectionId,admissionDate,...(data.sourceReference===undefined?{}:{sourceReference:importReference(data.sourceReference)})};
+    if(data.status==='submitted'){
+      const intake=intakeFields(data as unknown as SchoolIntakeInput);
+      rows.push({...common,status:'submitted',learnerName:intake.learnerName,guardianName:intake.guardianName,guardianEmail:intake.guardianEmail});
+    }else if(data.status==='cancelled'){
+      rows.push({...common,status:'cancelled'});
+    }else{
+      state(data.status==='linked'&&data.approvalId===intakeId);
+      const approval=await tx.get(approvalPath(input.organisationId,intakeId));
+      state(matches(approval,{schemaVersion:1,organisationId:input.organisationId,yearId:input.yearId,approvalId:intakeId,intakeId,sectionId,admissionDate}));
+      state(approval.status==='approved'||approval.status==='consumed'||approval.status==='revoked');
+      rows.push({...common,status:approval.status,approvalId:intakeId});
+    }
+  }
+  return {rows,nextCursor:page.length>25?rows[24].intakeId:null};
+}
+
+/** SMS-02D1B: year-local school contacts, never canonical access grants. */
+export type SchoolProfileScope={organisationId:string;yearId:string;learnerPersonId:string};
+export type EmergencyContact={name:string;phone:string;relationship:string};
+export type SchoolGuardianChoice={guardianPersonId:string;relationshipType:'parent'|'guardian'};
+export interface SchoolProfileDetails {
+  revision:number;
+  preferredLanguage:string|null;
+  emergencyContact:EmergencyContact|null;
+  contactGuardian:SchoolGuardianChoice|null;
+}
+export interface SchoolProfileTransaction extends CentreTransaction {
+  listLearnerGuardianLinks(learnerId:string,limit:number):Promise<Array<{id:string;data:RecordData}>>;
+}
+type GuardianDisplay=SchoolGuardianChoice & {displayName:string};
+function profilePath(input:SchoolProfileScope){return registrationPath(input.organisationId,input.yearId,input.learnerPersonId)+'/schoolDetails/current';}
+function language(value:unknown):string|null {
+  if(value===null)return null;
+  if(typeof value!=='string'||value.trim().length>60)throw new SisError('invalid-argument');
+  return name(value);
+}
+function emergency(value:unknown):EmergencyContact|null {
+  if(value===null)return null;
+  if(typeof value!=='object'||Array.isArray(value)||!value)throw new SisError('invalid-argument');
+  const d=value as RecordData;
+  if(Object.keys(d).length!==3||typeof d.phone!=='string'||!/^\+[1-9]\d{7,14}$/.test(d.phone))throw new SisError('invalid-argument');
+  return {name:name(d.name),phone:d.phone,relationship:name(d.relationship)};
+}
+function guardianChoice(value:unknown):SchoolGuardianChoice|null{
+  if(value===null)return null;
+  if(typeof value!=='object'||!value||Array.isArray(value))throw new SisError('invalid-argument');
+  const d=value as RecordData;
+  if(Object.keys(d).length!==2||(d.relationshipType!=='parent'&&d.relationshipType!=='guardian'))throw new SisError('invalid-argument');
+  return {guardianPersonId:requireId(d.guardianPersonId),relationshipType:d.relationshipType};
+}
+async function readProfileDetails(tx:CentreTransaction,input:SchoolProfileScope):Promise<SchoolProfileDetails>{
+  const raw=await tx.get(profilePath(input));
+  if(!raw)return {revision:0,preferredLanguage:null,emergencyContact:null,contactGuardian:null};
+  state(matches(raw,{schemaVersion:1,organisationId:input.organisationId,yearId:input.yearId,learnerPersonId:input.learnerPersonId}));
+  state(typeof raw.revision==='number'&&Number.isSafeInteger(raw.revision)&&raw.revision>0);
+  return {revision:raw.revision as number,preferredLanguage:language(raw.preferredLanguage),emergencyContact:emergency(raw.emergencyContact),contactGuardian:guardianChoice(raw.contactGuardian)};
+}
+async function displayCurrentGuardian(tx:CentreTransaction,authority:SisAuthority,learnerPersonId:string,choice:SchoolGuardianChoice):Promise<GuardianDisplay|null>{
+  const relationshipId=authority.guardianKey(choice.guardianPersonId,learnerPersonId,choice.relationshipType);
+  const relationship=await tx.get('guardianRelationships/'+requireId(relationshipId));
+  if(!matches(relationship,{schemaVersion:1,guardianRelationshipId:relationshipId,learnerPersonId,guardianPersonId:choice.guardianPersonId,relationshipType:choice.relationshipType,status:'active'}))return null;
+  const guardian=await tx.get('people/'+choice.guardianPersonId);
+  if(!matches(guardian,{schemaVersion:1,personId:choice.guardianPersonId,kind:'adult',status:'active'}))return null;
+  return {...choice,displayName:name(guardian.displayName)};
+}
+export async function readSchoolStudentProfile(tx:SchoolProfileTransaction,authority:SisAuthority,uid:string,input:SchoolProfileScope){
+  const actorId=await actor(tx,authority,uid,input.organisationId);
+  const student=await getRegisteredLearner(tx,authority,uid,input);
+  const year=await readYear(tx,input.organisationId,input.yearId);
+  // Historical directory remains available, but operational contact details are not returned.
+  if(year.status!=='open'||student.status!=='registered')return {student,details:null,contactGuardian:null,guardianNeedsReview:false,eligibleGuardians:[],canNominate:false};
+  const person=await tx.get('people/'+input.learnerPersonId);
+  if(!matches(person,{schemaVersion:1,personId:input.learnerPersonId,kind:'learner',status:'active'}))return {student,details:null,contactGuardian:null,guardianNeedsReview:false,eligibleGuardians:[],canNominate:false};
+  const details=await readProfileDetails(tx,input);
+  const current=details.contactGuardian?await displayCurrentGuardian(tx,authority,input.learnerPersonId,details.contactGuardian):null;
+  const roleId=authority.keys.role(actorId,'admin');
+  const canNominate=matches(await tx.get('roleAssignments/'+roleId),{schemaVersion:1,roleAssignmentId:roleId,personId:actorId,role:'admin',scopeType:'global',scopeId:null,status:'active'});
+  const eligibleGuardians:GuardianDisplay[]=[];
+  if(canNominate){
+    const links=await tx.listLearnerGuardianLinks(input.learnerPersonId,51);
+    state(links.length<=50);
+    for(const {id,data:link} of links){
+      state(matches(link,{schemaVersion:1,guardianRelationshipId:id,learnerPersonId:input.learnerPersonId}));
+      if(link.status==='ended'||link.relationshipType==='other')continue;
+      state(link.status==='active'&&(link.relationshipType==='parent'||link.relationshipType==='guardian'));
+      const choice=guardianChoice({guardianPersonId:link.guardianPersonId,relationshipType:link.relationshipType});
+      state(choice!==null&&choice.guardianPersonId!==input.learnerPersonId&&authority.guardianKey(choice.guardianPersonId,input.learnerPersonId,choice.relationshipType)===id);
+      const display=await displayCurrentGuardian(tx,authority,input.learnerPersonId,choice);
+      if(display)eligibleGuardians.push(display);
+    }
+  }
+  // Never return stale nomination identity or details to the browser.
+  return {student,details:{revision:details.revision,preferredLanguage:details.preferredLanguage,emergencyContact:details.emergencyContact},contactGuardian:current,guardianNeedsReview:details.contactGuardian!==null&&current===null,eligibleGuardians,canNominate};
+}
+async function writableProfile(tx:CentreTransaction,authority:SisAuthority,uid:string,input:SchoolProfileScope,expectedRevision:number,centralOnly:boolean){
+  const actorId=await (centralOnly?adminActor:actor)(tx,authority,uid,input.organisationId);
+  const student=await getRegisteredLearner(tx,authority,uid,input);
+  await readYear(tx,input.organisationId,input.yearId,true);
+  state(student.status==='registered');
+  await activeLearner(tx,input.learnerPersonId);
+  const details=await readProfileDetails(tx,input);
+  state(Number.isSafeInteger(expectedRevision)&&expectedRevision>=0&&expectedRevision<Number.MAX_SAFE_INTEGER&&expectedRevision===details.revision);
+  return {actorId,details};
+}
+function saveProfile(tx:CentreTransaction,input:SchoolProfileScope,actorId:string,prior:SchoolProfileDetails,next:SchoolProfileDetails){
+  const path=profilePath(input);
+  const fields={organisationId:input.organisationId,yearId:input.yearId,learnerPersonId:input.learnerPersonId,...next};
+  if(prior.revision===0)tx.create(path,{...audit(tx,actorId),...fields});
+  else tx.update(path,{...fields,updatedAt:tx.timestamp(),updatedBy:actorId});
+  return {revision:next.revision};
+}
+export async function updateSchoolStudentDetails(tx:CentreTransaction,authority:SisAuthority,uid:string,input:SchoolProfileScope&{expectedRevision:number;preferredLanguage:string|null;emergencyContact:EmergencyContact|null;contactPermissionConfirmed:true}){
+  if(input.contactPermissionConfirmed!==true)throw new SisError('invalid-argument');
+  const preferredLanguage=language(input.preferredLanguage),emergencyContact=emergency(input.emergencyContact);
+  const {actorId,details}=await writableProfile(tx,authority,uid,input,input.expectedRevision,false);
+  return saveProfile(tx,input,actorId,details,{...details,preferredLanguage,emergencyContact,revision:details.revision+1});
+}
+export async function nominateSchoolGuardian(tx:CentreTransaction,authority:SisAuthority,uid:string,input:SchoolProfileScope&{expectedRevision:number;contactGuardian:SchoolGuardianChoice|null;reviewConfirmed:true}){
+  if(input.reviewConfirmed!==true)throw new SisError('invalid-argument');
+  const choice=guardianChoice(input.contactGuardian);
+  const {actorId,details}=await writableProfile(tx,authority,uid,input,input.expectedRevision,true);
+  if(choice)await requireGuardian(tx,authority,input.learnerPersonId,choice.guardianPersonId,choice.relationshipType);
+  return saveProfile(tx,input,actorId,details,{...details,contactGuardian:choice,revision:details.revision+1});
+}
+
+/** Correct academic metadata without changing stable IDs or invalidating prior dates. */
+export interface AcademicEditTransaction extends CentreTransaction {
+  listChildren(path:string,limit:number):Promise<Array<{id:string;data:RecordData}>>;
+  listYearApprovals(organisationId:string,yearId:string,limit:number):Promise<Array<{id:string;data:RecordData}>>;
+}
+export type YearEditInput={organisationId:string;yearId:string;label:string;startDate:string;endDate:string;expectedLabel:string;expectedStartDate:string;expectedEndDate:string};
+export type SectionEditInput={organisationId:string;yearId:string;sectionId:string;className:string;sectionName:string;expectedClassName:string;expectedSectionName:string};
+export async function editSchoolYear(tx:AcademicEditTransaction,authority:SisAuthority,uid:string,input:YearEditInput):Promise<SchoolYear>{
+ const {organisationId,yearId}=input;
+ const actorId=await actor(tx,authority,uid,organisationId);
+ const prior=await readYear(tx,organisationId,yearId,true);
+ state(prior.label===name(input.expectedLabel)&&prior.startDate===date(input.expectedStartDate)&&prior.endDate===date(input.expectedEndDate));
+ const label=name(input.label),startDate=date(input.startDate),endDate=date(input.endDate);
+ if(startDate>endDate)throw new SisError('invalid-argument');
+ // Range expansion is safe. A narrower interval is permitted only before
+ // any admission/registration activity, including pending or revoked requests.
+ if(startDate>prior.startDate||endDate<prior.endDate){
+  const path=yearPath(organisationId,yearId);
+  const [registrations,intakes,approvals]=await Promise.all([
+   tx.listChildren(path+'/yearRegistrations',1),tx.listChildren(path+'/admissionIntakes',1),tx.listYearApprovals(organisationId,yearId,1),
+  ]);
+  state(registrations.length===0&&intakes.length===0&&approvals.length===0);
+  state((await tx.listChildren(path+'/feePlans',1)).length===0);
+ }
+ if(label!==prior.label||startDate!==prior.startDate||endDate!==prior.endDate){
+  tx.update(yearPath(organisationId,yearId),{label,startDate,endDate,updatedAt:tx.timestamp(),updatedBy:actorId});
+ }
+ return {...prior,label,startDate,endDate};
+}
+export async function editSchoolSection(tx:CentreTransaction,authority:SisAuthority,uid:string,input:SectionEditInput):Promise<SchoolSection>{
+ const {organisationId,yearId,sectionId}=input;
+ const actorId=await actor(tx,authority,uid,organisationId);
+ await readYear(tx,organisationId,yearId,true);
+ const prior=await readSection(tx,organisationId,yearId,sectionId);
+ state(prior.className===name(input.expectedClassName)&&prior.sectionName===name(input.expectedSectionName));
+ const className=name(input.className),sectionName=name(input.sectionName);
+ if(className!==prior.className||sectionName!==prior.sectionName){
+  tx.update(sectionPath(organisationId,yearId,sectionId),{className,sectionName,updatedAt:tx.timestamp(),updatedBy:actorId});
+ }
+ return {...prior,className,sectionName};
+}
+
+/** Existing school migration: stage reviewed source rows, not identity writes. */
+export interface SchoolImportRow {
+ sourceReference:string;learnerName:string;guardianName:string;guardianEmail:string;sectionId:string;admissionDate:string;
+}
+export interface SchoolImportInput {
+ organisationId:string;yearId:string;rows:SchoolImportRow[];contactPermissionConfirmed:true;preview:boolean;
+}
+function importReference(value:unknown):string{
+ if(typeof value!=='string'||!/^[A-Z0-9][A-Z0-9_-]{0,63}$/.test(value))throw new SisError('invalid-argument');
+ return value;
+}
+function importIntakeId(organisationId:string,yearId:string,reference:string):string{
+ return 'M-'+createHash('sha256').update(JSON.stringify([organisationId,yearId,reference])).digest('hex').slice(0,30).toUpperCase();
+}
+export async function importSchoolIntakes(tx:CentreTransaction,authority:SisAuthority,uid:string,input:SchoolImportInput){
+ const {organisationId,yearId}=input;
+ const actorId=await adminActor(tx,authority,uid,organisationId);
+ if(input.contactPermissionConfirmed!==true||typeof input.preview!=='boolean'||!Array.isArray(input.rows)||input.rows.length<1||input.rows.length>100)throw new SisError('invalid-argument');
+ const year=await readYear(tx,organisationId,yearId,true);
+ const refs=new Set<string>(),familyKeys=new Set<string>();
+ const normalized=input.rows.map(row=>{
+  const sourceReference=importReference(row.sourceReference);
+  const intakeId=importIntakeId(organisationId,yearId,sourceReference);
+  const intake=intakeFields({organisationId,yearId,intakeId,sectionId:row.sectionId,admissionDate:row.admissionDate,learnerName:row.learnerName,guardianName:row.guardianName,guardianEmail:row.guardianEmail,contactPermissionConfirmed:true});
+  const familyKey=JSON.stringify([intake.learnerName.toLowerCase().replace(/\s+/g,' '),intake.guardianEmail]);
+  if(refs.has(sourceReference)||familyKeys.has(familyKey))throw new SisError('already-exists');
+  refs.add(sourceReference);familyKeys.add(familyKey);
+  state(intake.admissionDate>=year.startDate&&intake.admissionDate<=year.endDate);
+  return {sourceReference,intake};
+ });
+ // All reads precede writes. A failed row rejects the entire batch.
+ for(const sectionId of new Set(normalized.map(row=>row.intake.sectionId)))await readSection(tx,organisationId,yearId,sectionId);
+ const plans=await Promise.all(normalized.map(async({sourceReference,intake})=>{
+  const path=intakePath(organisationId,yearId,intake.intakeId);
+  const existing=await tx.get(path);
+  const approval=await tx.get(approvalPath(organisationId,intake.intakeId));
+  if(!existing){
+   if(approval)throw new SisError('already-exists');
+   return {sourceReference,intake,path,outcome:'new' as const};
+  }
+  state(matches(existing,{schemaVersion:1,organisationId,yearId,intakeId:intake.intakeId,sourceReference,importSource:'existing-school'}));
+  if(existing.status==='submitted'){
+   if(!matches(existing,{...intake,status:'submitted'})||approval)throw new SisError('already-exists');
+  }else if(existing.status==='linked'){
+   state(existing.approvalId===intake.intakeId&&matches(approval,{schemaVersion:1,organisationId,yearId,intakeId:intake.intakeId,approvalId:intake.intakeId})&&(approval.status==='approved'||approval.status==='consumed'||approval.status==='revoked'));
+  }else{
+   state(existing.status==='cancelled'&&approval===null);
+  }
+  return {sourceReference,intake,path,outcome:'existing' as const};
+ }));
+ if(!input.preview){
+  const fields=audit(tx,actorId);
+  for(const plan of plans)if(plan.outcome==='new')tx.create(plan.path,{...fields,...plan.intake,sourceReference:plan.sourceReference,importSource:'existing-school',status:'submitted'});
+ }
+ return {preview:input.preview,newCount:plans.filter(p=>p.outcome==='new').length,existingCount:plans.filter(p=>p.outcome==='existing').length,rows:plans.map(p=>({sourceReference:p.sourceReference,intakeId:p.intake.intakeId,outcome:p.outcome}))};
+}
+
+export interface TeacherAuthority extends StaffKeys {
+ requireSchoolTeacher:typeof requireSchoolTeacher;
+ hasCurrentClassroomAssignment:typeof hasCurrentClassroomAssignment;
+ requireClassroomTeacher:typeof requireClassroomTeacher;
+ authorize:SisAuthority['authorize'];
+}
+/** Teacher workspace uses the same authoritative registration data, with no family/contact projection. */
+export interface TeacherRosterTransaction extends SisReadTransaction {
+ listSectionRegistrations(path:string,sectionId:string,afterId:string|null,limit:number):Promise<Array<{id:string;data:RecordData}>>;
+}
+export async function listTeacherYears(tx:SisReadTransaction,keys:TeacherAuthority,uid:string,organisationId:string):Promise<SchoolYear[]>{
+ await keys.requireSchoolTeacher(tx,keys,uid,organisationId);
+ const rows=await boundedChildren(tx,root(organisationId)+'/academicYears',MAX_YEARS);
+ const years:SchoolYear[]=[];
+ for(const {id,data} of rows){
+  state(matches(data,{schemaVersion:1,organisationId,yearId:code(id)})&&(data.status==='open'||data.status==='closed'));
+  if(data.status==='open')years.push(await readYear(tx,organisationId,id,true));
+ }
+ return years.sort((a,b)=>b.startDate.localeCompare(a.startDate)||a.yearId.localeCompare(b.yearId));
+}
+export async function listTeacherClassrooms(tx:SisReadTransaction,keys:TeacherAuthority,uid:string,input:{organisationId:string;yearId:string}):Promise<SchoolSection[]>{
+ const {organisationId,yearId}=input;
+ const p=await keys.requireSchoolTeacher(tx,keys,uid,organisationId);
+ await readYear(tx,organisationId,yearId,true);
+ const rows=await boundedChildren(tx,yearPath(organisationId,yearId)+'/sections',MAX_SECTIONS);
+ const sections:SchoolSection[]=[];
+ for(const {id,data} of rows){
+  const sectionId=code(id);
+  state(matches(data,{schemaVersion:1,organisationId,yearId,sectionId,status:'active'}));
+  if(await keys.hasCurrentClassroomAssignment(tx,keys,p,{organisationId,yearId,sectionId}))sections.push(await readSection(tx,organisationId,yearId,sectionId));
+ }
+ return sections.sort((a,b)=>a.className.localeCompare(b.className)||a.sectionName.localeCompare(b.sectionName));
+}
+export async function readTeacherRoster(tx:TeacherRosterTransaction,keys:TeacherAuthority,uid:string,input:ClassroomScope&{afterId:string|null}){
+ const {organisationId,yearId,sectionId}=input;
+ await keys.requireClassroomTeacher(tx,keys,uid,{organisationId,yearId,sectionId});
+ const year=await readYear(tx,organisationId,yearId,true);
+ const section=await readSection(tx,organisationId,yearId,sectionId);
+ const cursor=input.afterId===null?null:requireId(input.afterId);
+ const rows=await tx.listSectionRegistrations(yearPath(organisationId,yearId)+'/yearRegistrations',sectionId,cursor,101);
+ state(rows.length<=101);
+ const students:Array<{learnerPersonId:string;displayName:string;admissionNumber?:string}>=[];
+ let scanned=0;
+ for(const {id,data} of rows.slice(0,100)){
+  const learnerPersonId=requireId(id);
+  state(matches(data,{schemaVersion:1,organisationId,yearId,sectionId,learnerPersonId})&&(data.status==='registered'||data.status==='withdrawn'));
+  const admissionDate=date(data.admissionDate);
+  state(admissionDate>=year.startDate&&admissionDate<=year.endDate);
+  scanned++;
+  if(data.status==='withdrawn')continue;
+  const person=await tx.get('people/'+learnerPersonId);
+  state(matches(person,{schemaVersion:1,personId:learnerPersonId,kind:'learner'}));
+  state(person.status==='active'||person.status==='suspended'||person.status==='archived');
+  if(person.status!=='active')continue;
+  const admissionNumber=data.admissionNumber===undefined?undefined:admissionNumberCode(data.admissionNumber);
+  students.push({learnerPersonId,displayName:name(person.displayName),...(admissionNumber===undefined?{}:{admissionNumber})});
+  if(students.length===25)break;
+ }
+ return {organisationId,yearId,sectionId,year,section,students,nextCursor:scanned>0&&rows.length>scanned?rows[scanned-1].id:null};
+}
+
+/** One mark per centre, school-local day and canonical learner. No default absence. */
+export type AttendanceStatus='present'|'absent';
+export type AttendanceScope=ClassroomScope&{mode:'teacher'|'management'};
+export type AttendanceChange={learnerPersonId:string;status:AttendanceStatus;expectedRevision:number};
+type AttendanceRecord={status:AttendanceStatus;revision:number;sectionId:string;yearId:string};
+function attendancePath(o:string,day:string,p:string){return root(o)+'/attendanceDays/'+date(day)+'/records/'+requireId(p);}
+async function attendanceActor(tx:CentreTransaction,keys:TeacherAuthority,uid:string,scope:AttendanceScope){
+ if(scope.mode==='teacher')return keys.requireClassroomTeacher(tx,keys,uid,{organisationId:scope.organisationId,yearId:scope.yearId,sectionId:scope.sectionId});
+ if(scope.mode!=='management')throw new SisError('invalid-argument');
+ const centre=await keys.authorize(tx,keys,uid,scope.organisationId);
+ if(centre.status!=='active'||centre.organisationId!==scope.organisationId)throw new SisError('permission-denied');
+ const auth=await tx.get('authIdentities/'+keys.auth(uid));state(auth!==null);
+ return requireId(auth.personId);
+}
+async function attendanceContext(tx:CentreTransaction,keys:TeacherAuthority,uid:string,scope:AttendanceScope,today:string){
+ const actorId=await attendanceActor(tx,keys,uid,scope);
+ const year=await readYear(tx,scope.organisationId,scope.yearId,true);
+ const section=await readSection(tx,scope.organisationId,scope.yearId,scope.sectionId);
+ const day=date(today);
+ state(day>=year.startDate&&day<=year.endDate);
+ return {actorId,year,section,day};
+}
+function existingMark(raw:RecordData|null,organisationId:string,day:string,learnerPersonId:string):AttendanceRecord|null{
+ if(!raw)return null;
+ state(matches(raw,{schemaVersion:1,organisationId,day,learnerPersonId}));
+ state(raw.status==='present'||raw.status==='absent');
+ state(typeof raw.revision==='number'&&Number.isSafeInteger(raw.revision)&&raw.revision>=1&&raw.revision<Number.MAX_SAFE_INTEGER);
+ return {status:raw.status,revision:raw.revision as number,sectionId:code(raw.sectionId),yearId:code(raw.yearId)};
+}
+async function eligibleAttendanceStudent(tx:CentreTransaction,scope:AttendanceScope,day:string,learnerPersonId:string,reg:RecordData|null){
+ state(matches(reg,{schemaVersion:1,organisationId:scope.organisationId,yearId:scope.yearId,sectionId:scope.sectionId,learnerPersonId}));
+ state(reg.status==='registered'||reg.status==='withdrawn');
+ if(reg.status!=='registered'||date(reg.admissionDate)>day)return null;
+ const person=await tx.get('people/'+learnerPersonId);
+ state(matches(person,{schemaVersion:1,personId:learnerPersonId,kind:'learner'}));
+ state(person.status==='active'||person.status==='suspended'||person.status==='archived');
+ if(person.status!=='active')return null;
+ return {learnerPersonId,displayName:name(person.displayName),...(reg.admissionNumber===undefined?{}:{admissionNumber:admissionNumberCode(reg.admissionNumber)})};
+}
+export async function readDailyAttendance(tx:TeacherRosterTransaction,keys:TeacherAuthority,uid:string,input:AttendanceScope&{afterId:string|null},today:string){
+ const {day,year,section}=await attendanceContext(tx,keys,uid,input,today);
+ const {organisationId,yearId,sectionId}=input;
+ const cursor=input.afterId===null?null:requireId(input.afterId);
+ const records=await tx.listSectionRegistrations(yearPath(organisationId,yearId)+'/yearRegistrations',sectionId,cursor,101);
+ state(records.length<=101);
+ const students:Array<{learnerPersonId:string;displayName:string;admissionNumber?:string;status:AttendanceStatus|null;revision:number;locked:boolean}>=[];
+ let scanned=0;
+ for(const {id,data} of records.slice(0,100)){
+  scanned++;
+  const student=await eligibleAttendanceStudent(tx,input,day,requireId(id),data);
+  if(!student)continue;
+  const mark=existingMark(await tx.get(attendancePath(organisationId,day,id)),organisationId,day,id);
+  const locked=mark!==null&&(mark.sectionId!==sectionId||mark.yearId!==yearId);
+  students.push({...student,status:locked?null:mark?.status??null,revision:locked?0:mark?.revision??0,locked});
+  if(students.length===25)break;
+ }
+ return {organisationId,yearId,sectionId,day,year,section,students,nextCursor:scanned>0&&records.length>scanned?records[scanned-1].id:null};
+}
+export async function saveDailyAttendance(tx:CentreTransaction,keys:TeacherAuthority,uid:string,input:AttendanceScope&{day:string;changes:AttendanceChange[];correctionReason:string|null},today:string){
+ const {day,actorId}=await attendanceContext(tx,keys,uid,input,today);
+ if(date(input.day)!==day||!Array.isArray(input.changes)||input.changes.length<1||input.changes.length>25)throw new SisError('invalid-argument');
+ const reason=input.correctionReason===null?null:name(input.correctionReason);
+ const seen=new Set<string>();
+ const plans=[];
+ for(const change of input.changes){
+  const p=requireId(change.learnerPersonId);
+  if(seen.has(p)||(change.status!=='present'&&change.status!=='absent')||!Number.isSafeInteger(change.expectedRevision)||change.expectedRevision<0||change.expectedRevision>=Number.MAX_SAFE_INTEGER)throw new SisError('invalid-argument');
+  seen.add(p);
+  const reg=await tx.get(registrationPath(input.organisationId,input.yearId,p));
+  state(await eligibleAttendanceStudent(tx,input,day,p,reg)!==null);
+  const path=attendancePath(input.organisationId,day,p);
+  const prior=existingMark(await tx.get(path),input.organisationId,day,p);
+  state(prior===null||(prior.yearId===input.yearId&&prior.sectionId===input.sectionId));
+  state((prior?.revision??0)===change.expectedRevision);
+  if(prior?.status===change.status)continue;
+  if(prior&&reason===null)throw new SisError('invalid-argument');
+  const revision=(prior?.revision??0)+1;
+  const eventPath=path+'/events/'+String(revision);
+  state(await tx.get(eventPath)===null);
+  plans.push({p,path,prior,revision,eventPath,status:change.status});
+ }
+ const fields=audit(tx,actorId);
+ for(const plan of plans){
+  const identity={organisationId:input.organisationId,yearId:input.yearId,sectionId:input.sectionId,day,learnerPersonId:plan.p};
+  const mark={...identity,status:plan.status,revision:plan.revision,updatedAt:fields.updatedAt,updatedBy:actorId};
+  if(plan.prior)tx.update(plan.path,mark);
+  else tx.create(plan.path,{...fields,...mark});
+  tx.create(plan.eventPath,{...fields,...identity,revision:plan.revision,previousStatus:plan.prior?.status??null,status:plan.status,reason:plan.prior?reason:null,actorMode:input.mode});
+ }
+ return {day,changed:plans.length};
+}
+
+/** Management-only historical reporting; recorded marks are the source of truth. */
+export type AttendanceReportScope={organisationId:string;yearId:string};
+export type AttendanceStudentScope=AttendanceReportScope&{learnerPersonId:string};
+async function reportContext(tx:CentreTransaction,keys:TeacherAuthority,uid:string,scope:AttendanceReportScope){
+ const centre=await keys.authorize(tx,keys,uid,scope.organisationId);
+ if(centre.status!=='active'||centre.organisationId!==scope.organisationId)throw new SisError('permission-denied');
+ const year=await readYear(tx,scope.organisationId,scope.yearId);
+ const identity=await tx.get('authIdentities/'+keys.auth(uid));state(identity!==null);
+ return {year,actorId:requireId(identity.personId)};
+}
+function reportDay(day:string,year:SchoolYear,today:string){
+ const value=date(day);
+ if(value<year.startDate||value>year.endDate||value>date(today))throw new SisError('invalid-argument');
+ return value;
+}
+async function reportStudent(tx:CentreTransaction,scope:AttendanceStudentScope){
+ const p=requireId(scope.learnerPersonId);
+ const reg=await tx.get(registrationPath(scope.organisationId,scope.yearId,p));
+ if(!reg)throw new SisError('not-found');
+ state(matches(reg,{schemaVersion:1,organisationId:scope.organisationId,yearId:scope.yearId,learnerPersonId:p})&&(reg.status==='registered'||reg.status==='withdrawn'));
+ const person=await tx.get('people/'+p);
+ state(matches(person,{schemaVersion:1,personId:p,kind:'learner'}));
+ return {learnerPersonId:p,displayName:name(person.displayName),admissionDate:date(reg.admissionDate),...(reg.admissionNumber===undefined?{}:{admissionNumber:admissionNumberCode(reg.admissionNumber)})};
+}
+export async function readSchoolAttendanceDay(tx:SisReadTransaction,keys:TeacherAuthority,uid:string,input:AttendanceReportScope&{day:string;sectionId:string|null;afterId:string|null},today:string){
+ const {year}=await reportContext(tx,keys,uid,input);
+ const day=reportDay(input.day,year,today);
+ const {organisationId,yearId}=input;
+ const selected=input.sectionId===null?null:code(input.sectionId),cursor=input.afterId===null?null:requireId(input.afterId);
+ const [rows,sectionRows]=await Promise.all([tx.listOrderedChildren(root(organisationId)+'/attendanceDays/'+day+'/records',null,501),boundedChildren(tx,yearPath(organisationId,yearId)+'/sections',MAX_SECTIONS)]);
+ state(rows.length<=500);
+ const sections=sectionRows.map(({id,data})=>{
+  const sectionId=code(id);state(matches(data,{schemaVersion:1,organisationId,yearId,sectionId,status:'active'}));
+  return {sectionId,className:name(data.className),sectionName:name(data.sectionName),present:0,absent:0};
+ });
+ const sectionMap=new Map(sections.map(s=>[s.sectionId,s]));
+ if(selected!==null&&!sectionMap.has(selected))throw new SisError('invalid-argument');
+ const filtered:Array<{learnerPersonId:string;status:AttendanceStatus;revision:number;sectionId:string}>=[];
+ let present=0,absent=0;
+ for(const {id,data} of rows){
+  const p=requireId(id),mark=existingMark(data,organisationId,day,p);
+  state(mark!==null);
+  if(mark.yearId!==yearId)continue;
+  const section=sectionMap.get(mark.sectionId);state(section!==undefined);
+  section[mark.status]++;
+  if(mark.status==='present')present++;else absent++;
+  if((selected===null||selected===mark.sectionId)&&(cursor===null||p>cursor))filtered.push({learnerPersonId:p,status:mark.status,revision:mark.revision,sectionId:mark.sectionId});
+ }
+ const marks=await Promise.all(filtered.slice(0,25).map(async(mark)=>{
+  const student=await reportStudent(tx,{organisationId,yearId,learnerPersonId:mark.learnerPersonId});
+  const section=sectionMap.get(mark.sectionId)!;
+  state(student.admissionDate<=day);
+  return {...mark,displayName:student.displayName,...(student.admissionNumber===undefined?{}:{admissionNumber:student.admissionNumber}),className:section.className,sectionName:section.sectionName};
+ }));
+ return {organisationId,yearId,day,sectionId:selected,present,absent,sections,marks,nextCursor:filtered.length>25?marks[24].learnerPersonId:null,yearOpen:year.status==='open'};
+}
+export async function readStudentAttendanceMonth(tx:CentreTransaction,keys:TeacherAuthority,uid:string,input:AttendanceStudentScope&{month:string},today:string){
+ const {year}=await reportContext(tx,keys,uid,input);
+ const {organisationId,yearId,learnerPersonId,month}=input;
+ if(typeof month!=='string'||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month))throw new SisError('invalid-argument');
+ const student=await reportStudent(tx,{organisationId,yearId,learnerPersonId});
+ const last=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0)).getUTCDate();
+ const days=Array.from({length:last},(_,i)=>month+'-'+String(i+1).padStart(2,'0')).filter(d=>d>=year.startDate&&d<=year.endDate&&d>=student.admissionDate&&d<=date(today));
+ const marks=await Promise.all(days.map(async(day)=>{
+  const mark=existingMark(await tx.get(attendancePath(organisationId,day,learnerPersonId)),organisationId,day,learnerPersonId);
+  return {day,status:mark?.yearId===yearId?mark.status:null,sectionId:mark?.yearId===yearId?mark.sectionId:null};
+ }));
+ const present=marks.filter(m=>m.status==='present').length,absent=marks.filter(m=>m.status==='absent').length;
+ return {organisationId,yearId,month,student,present,absent,recordedDays:present+absent,days:marks};
+}
+export async function readAttendanceHistory(tx:SisReadTransaction,keys:TeacherAuthority,uid:string,input:AttendanceStudentScope&{day:string},today:string){
+ const {year}=await reportContext(tx,keys,uid,input),day=reportDay(input.day,year,today);
+ const {organisationId,yearId,learnerPersonId}=input;
+ const student=await reportStudent(tx,{organisationId,yearId,learnerPersonId});
+ const path=attendancePath(organisationId,day,learnerPersonId);
+ const mark=existingMark(await tx.get(path),organisationId,day,learnerPersonId);
+ if(!mark||mark.yearId!==yearId)throw new SisError('not-found');
+ state(student.admissionDate<=day);
+ const rows=await tx.listChildren(path+'/events',101);
+ state(rows.length<=100&&rows.length===mark.revision);
+ const events=rows.map(({id,data})=>{
+  state(matches(data,{schemaVersion:1,organisationId,yearId,sectionId:mark.sectionId,day,learnerPersonId}));
+  const revision=data.revision;state(typeof revision==='number'&&Number.isSafeInteger(revision)&&revision>=1&&id===String(revision));
+  state((data.status==='present'||data.status==='absent')&&(data.previousStatus===null||data.previousStatus==='present'||data.previousStatus==='absent'));
+  state(data.actorMode==='teacher'||data.actorMode==='management');
+  return {revision:revision as number,status:data.status as AttendanceStatus,previousStatus:data.previousStatus as AttendanceStatus|null,reason:data.reason===null?null:name(data.reason),actorMode:data.actorMode,actorPersonId:requireId(data.createdBy)};
+ }).sort((a,b)=>a.revision-b.revision);
+ state(events.every((e,i)=>e.revision===i+1&&e.previousStatus===(i===0?null:events[i-1].status)&&(i===0?e.reason===null:e.reason!==null))&&events[events.length-1].status===mark.status);
+ return {organisationId,yearId,learnerPersonId,day,sectionId:mark.sectionId,status:mark.status,revision:mark.revision,events,yearOpen:year.status==='open'};
+}
+export async function correctHistoricalAttendance(tx:CentreTransaction,keys:TeacherAuthority,uid:string,input:AttendanceStudentScope&{day:string;status:AttendanceStatus;expectedRevision:number;reason:string},today:string){
+ const {year,actorId}=await reportContext(tx,keys,uid,input);
+ const day=reportDay(input.day,year,today),{organisationId,yearId,learnerPersonId}=input;
+ state(year.status==='open');
+ if((input.status!=='present'&&input.status!=='absent')||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<1||input.expectedRevision>=Number.MAX_SAFE_INTEGER)throw new SisError('invalid-argument');
+ const reason=name(input.reason),student=await reportStudent(tx,{organisationId,yearId,learnerPersonId});
+ const path=attendancePath(organisationId,day,learnerPersonId),prior=existingMark(await tx.get(path),organisationId,day,learnerPersonId);
+ state(prior!==null&&prior.yearId===yearId&&student.admissionDate<=day&&prior.revision===input.expectedRevision);
+ await readSection(tx,organisationId,yearId,prior.sectionId);
+ if(prior.status===input.status)return {day,revision:prior.revision,changed:false};
+ const revision=prior.revision+1,eventPath=path+'/events/'+String(revision);
+ state(await tx.get(eventPath)===null);
+ const fields=audit(tx,actorId);
+ tx.update(path,{status:input.status,revision,updatedAt:fields.updatedAt,updatedBy:actorId});
+ tx.create(eventPath,{...fields,organisationId,yearId,sectionId:prior.sectionId,day,learnerPersonId,revision,previousStatus:prior.status,status:input.status,reason,actorMode:'management'});
+ return {day,revision,changed:true};
+}
+
+/** SMS-05A: school fee assessment, not online billing or a payment receipt. */
+export type FeeScope={organisationId:string;yearId:string};
+export type FeeStudentScope=FeeScope&{learnerPersonId:string};
+export type FeeItem={itemId:string;label:string;kind:'admission'|'tuition'|'other';dueDate:string;amountPaise:number};
+export type FeePlanInput=FeeScope&{planId:string;sectionId:string;label:string;items:FeeItem[]};
+export type SchoolFeePlan=FeePlanInput&{currency:'INR';totalPaise:number};
+const MAX_FEE_PAISE=100000000;
+function feeItems(value:unknown,year:SchoolYear):FeeItem[]{
+ if(!Array.isArray(value)||value.length<1||value.length>24)throw new SisError('invalid-argument');
+ const seen=new Set<string>();
+ let total=0;
+ return value.map(raw=>{
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).length!==5)throw new SisError('invalid-argument');
+  const itemId=code(raw.itemId),label=name(raw.label),dueDate=date(raw.dueDate);
+  if(seen.has(itemId)||(raw.kind!=='admission'&&raw.kind!=='tuition'&&raw.kind!=='other')||dueDate<year.startDate||dueDate>year.endDate||typeof raw.amountPaise!=='number'||!Number.isSafeInteger(raw.amountPaise)||raw.amountPaise<1||raw.amountPaise>MAX_FEE_PAISE)throw new SisError('invalid-argument');
+  seen.add(itemId);total+=raw.amountPaise;
+  if(total>MAX_FEE_PAISE)throw new SisError('invalid-argument');
+  return {itemId,label,kind:raw.kind,dueDate,amountPaise:raw.amountPaise};
+ });
+}
+function feePlanPath(scope:FeeScope,planId:string){return yearPath(scope.organisationId,scope.yearId)+'/feePlans/'+code(planId);}
+function feeAccountPath(scope:FeeStudentScope){return registrationPath(scope.organisationId,scope.yearId,scope.learnerPersonId)+'/finance/assessment';}
+function feePlanFrom(raw:RecordData|null,scope:FeeScope,planId:string,year:SchoolYear):SchoolFeePlan{
+ state(matches(raw,{schemaVersion:1,organisationId:scope.organisationId,yearId:scope.yearId,planId,currency:'INR'}));
+ const items=feeItems(raw.items,year),totalPaise=items.reduce((sum,item)=>sum+item.amountPaise,0);
+ state(raw.totalPaise===totalPaise);
+ return {organisationId:scope.organisationId,yearId:scope.yearId,planId,sectionId:code(raw.sectionId),label:name(raw.label),items,currency:'INR',totalPaise};
+}
+export async function createSchoolFeePlan(tx:CentreTransaction,authority:SisAuthority,uid:string,input:FeePlanInput):Promise<SchoolFeePlan>{
+ const actorId=await adminActor(tx,authority,uid,input.organisationId);
+ const year=await readYear(tx,input.organisationId,input.yearId,true);
+ const section=await readSection(tx,input.organisationId,input.yearId,input.sectionId);
+ const planId=code(input.planId),label=name(input.label),items=feeItems(input.items,year);
+ const path=feePlanPath(input,planId);
+ if(await tx.get(path))throw new SisError('already-exists');
+ const plan:SchoolFeePlan={organisationId:input.organisationId,yearId:input.yearId,planId,sectionId:section.sectionId,label,items,currency:'INR',totalPaise:items.reduce((sum,item)=>sum+item.amountPaise,0)};
+ tx.create(path,{...audit(tx,actorId),...plan});
+ return plan;
+}
+export async function listSchoolFeePlans(tx:SisReadTransaction,authority:SisAuthority,uid:string,scope:FeeScope){
+ await actor(tx,authority,uid,scope.organisationId);
+ const year=await readYear(tx,scope.organisationId,scope.yearId);
+ const rows=await boundedChildren(tx,yearPath(scope.organisationId,scope.yearId)+'/feePlans',100);
+ const plans=rows.map(({id,data})=>feePlanFrom(data,scope,code(id),year));
+ return {organisationId:scope.organisationId,yearId:scope.yearId,yearOpen:year.status==='open',plans};
+}
+export type SchoolFeeAssessment=SchoolFeePlan&{learnerPersonId:string;admissionNumber:string;assessedDate:string};
+function feeAssessmentFrom(raw:RecordData|null,scope:FeeStudentScope,year:SchoolYear):SchoolFeeAssessment|null{
+ if(!raw)return null;
+ state(matches(raw,{schemaVersion:1,organisationId:scope.organisationId,yearId:scope.yearId,learnerPersonId:scope.learnerPersonId,currency:'INR'}));
+ return {...feePlanFrom(raw,scope,code(raw.planId),year),learnerPersonId:scope.learnerPersonId,admissionNumber:admissionNumberCode(raw.admissionNumber),assessedDate:date(raw.assessedDate)};
+}
+export async function readSchoolFeeAssessment(tx:CentreTransaction,authority:SisAuthority,uid:string,scope:FeeStudentScope){
+ const student=await getRegisteredLearner(tx,authority,uid,scope);
+ const year=await readYear(tx,scope.organisationId,scope.yearId);
+ const assessment=feeAssessmentFrom(await tx.get(feeAccountPath(scope)),scope,year);
+ if(assessment)state(student.admissionNumber===assessment.admissionNumber&&await existingStudentNumber(tx,scope.organisationId,scope.learnerPersonId)===assessment.admissionNumber);
+ return {organisationId:scope.organisationId,yearId:scope.yearId,learnerPersonId:scope.learnerPersonId,yearOpen:year.status==='open',student,assessment};
+}
+export async function assignSchoolFeePlan(tx:CentreTransaction,authority:SisAuthority,uid:string,input:FeeStudentScope&{planId:string;reviewConfirmed:true},today:string){
+ const actorId=await actor(tx,authority,uid,input.organisationId);
+ const year=await readYear(tx,input.organisationId,input.yearId,true);
+ if(input.reviewConfirmed!==true)throw new SisError('invalid-argument');
+ const student=await getRegisteredLearner(tx,authority,uid,input);
+ const issued=await existingStudentNumber(tx,input.organisationId,input.learnerPersonId);
+ state(issued!==null&&issued===student.admissionNumber);
+ const path=feeAccountPath(input);
+ const prior=feeAssessmentFrom(await tx.get(path),input,year),planId=code(input.planId);
+ if(prior){
+  state(prior.admissionNumber===issued);
+  if(prior.planId!==planId)throw new SisError('already-exists');
+  return {assessment:prior,changed:false};
+ }
+ state(student.status==='registered');
+ await activeLearner(tx,input.learnerPersonId);
+ const plan=feePlanFrom(await tx.get(feePlanPath(input,planId)),input,planId,year);
+ state(plan.sectionId===student.sectionId);
+ const assessment:SchoolFeeAssessment={...plan,learnerPersonId:input.learnerPersonId,admissionNumber:issued,assessedDate:date(today)};
+ tx.create(path,{...audit(tx,actorId),...assessment});
+ return {assessment,changed:true};
+}
+
+/** SMS-05B: append-only recorded collections and approved concessions. */
+export type FeePaymentMethod='cash'|'upi'|'bank-transfer';
+export type FeeLedgerCommand=FeeStudentScope&{operationId:string;itemId:string;amountPaise:number;reviewConfirmed:true}&(
+ {kind:'payment';receivedDate:string;method:FeePaymentMethod;reference:string|null}|
+ {kind:'concession';reason:string});
+export type FeeLedgerEntry={operationId:string;itemId:string;amountPaise:number;entryDate:string;revision:number;kind:'payment';method:FeePaymentMethod;reference:string|null;receiptNumber:string}|{operationId:string;itemId:string;amountPaise:number;entryDate:string;revision:number;kind:'concession';reason:string}|{operationId:string;itemId:string;amountPaise:number;entryDate:string;revision:number;kind:'reversal';originalOperationId:string;receiptNumber:string;reason:string};
+function feeAmount(v:unknown):number{
+ if(typeof v!=='number'||!Number.isSafeInteger(v)||v<1||v>MAX_FEE_PAISE)throw new SisError('invalid-argument');
+ return v;
+}
+function paymentReference(method:FeePaymentMethod,v:unknown):string|null{
+ if(method==='cash'){if(v!==null)throw new SisError('invalid-argument');return null;}
+ if(method!=='upi'&&method!=='bank-transfer')throw new SisError('invalid-argument');
+ if(typeof v!=='string'||! /^[A-Z0-9][A-Z0-9-]{3,79}$/.test(v))throw new SisError('invalid-argument');
+ return v;
+}
+function ledgerPath(scope:FeeStudentScope){return feeAccountPath(scope)+'/entries';}
+function ledgerStatePath(scope:FeeStudentScope){return feeAccountPath(scope)+'/controls/ledger';}
+function feeIdentity(scope:FeeStudentScope){return {organisationId:scope.organisationId,yearId:scope.yearId,learnerPersonId:scope.learnerPersonId};}
+function feeOperationPath(scope:FeeStudentScope,op:string){return root(scope.organisationId)+'/feeOperations/'+code(op);}
+function receiptPath(o:string,r:string){return root(o)+'/feeReceipts/'+admissionNumberCode(r);}
+async function ledgerFor(tx:SisReadTransaction,scope:FeeStudentScope,assessment:SchoolFeeAssessment,year:SchoolYear,today:string){
+ const [rows,control]=await Promise.all([tx.listChildren(ledgerPath(scope),201),tx.get(ledgerStatePath(scope))]);
+ state(rows.length<=200);
+ if(control)state(matches(control,{schemaVersion:1,...feeIdentity(scope),revision:rows.length}));
+ else state(rows.length===0);
+ const entries:FeeLedgerEntry[]=rows.map(({id,data}):FeeLedgerEntry=>{
+  const operationId=code(id),itemId=code(data.itemId),amountPaise=feeAmount(data.amountPaise),entryDate=date(data.entryDate);
+  state(matches(data,{schemaVersion:1,...feeIdentity(scope),operationId,currency:'INR',admissionNumber:assessment.admissionNumber}));
+  state(assessment.items.some(i=>i.itemId===itemId)&&entryDate<=today);
+  state(typeof data.revision==='number'&&Number.isSafeInteger(data.revision)&&data.revision>=1);
+  const common={operationId,itemId,amountPaise,entryDate,revision:data.revision as number};
+  if(data.kind==='payment'){
+   state(entryDate>=year.startDate&&entryDate<=year.endDate);
+   const method=data.method;state(method==='cash'||method==='upi'||method==='bank-transfer');
+   return {...common,kind:'payment',method,reference:paymentReference(method,data.reference),receiptNumber:admissionNumberCode(data.receiptNumber)};
+  }
+  if(data.kind==='reversal')return {...common,kind:'reversal',originalOperationId:code(data.originalOperationId),receiptNumber:admissionNumberCode(data.receiptNumber),reason:name(data.reason)};
+  state(data.kind==='concession');return {...common,kind:'concession',reason:name(data.reason)};
+ }).sort((a,b)=>a.revision-b.revision);
+ state(entries.every((e,i)=>e.revision===i+1));
+ const items=assessment.items.map(i=>({...i,paidPaise:0,concessionPaise:0,balancePaise:i.amountPaise}));
+ const reversed=new Set<string>();
+ for(const e of entries){
+  const item=items.find(i=>i.itemId===e.itemId)!;
+  if(e.kind==='reversal'){
+   const original=entries.find(p=>p.operationId===e.originalOperationId);
+   state(original?.kind==='payment'&&original.revision<e.revision&&original.receiptNumber===e.receiptNumber&&original.itemId===e.itemId&&original.amountPaise===e.amountPaise&&original.entryDate<=e.entryDate&&!reversed.has(original.operationId)&&item.paidPaise>=e.amountPaise);
+   reversed.add(original.operationId);item.paidPaise-=e.amountPaise;item.balancePaise+=e.amountPaise;continue;
+  }
+  state(item.balancePaise>=e.amountPaise);
+  item.balancePaise-=e.amountPaise;
+  if(e.kind==='payment')item.paidPaise+=e.amountPaise;else item.concessionPaise+=e.amountPaise;
+ }
+ const paidPaise=items.reduce((s,i)=>s+i.paidPaise,0),concessionPaise=items.reduce((s,i)=>s+i.concessionPaise,0),balancePaise=items.reduce((s,i)=>s+i.balancePaise,0);
+ return {entries,items,paidPaise,concessionPaise,balancePaise,overduePaise:items.filter(i=>i.dueDate<today).reduce((s,i)=>s+i.balancePaise,0),revision:rows.length,hasControl:control!==null};
+}
+export async function readSchoolFeeLedger(tx:SisReadTransaction,authority:SisAuthority,uid:string,scope:FeeStudentScope,today:string){
+ const r=await readSchoolFeeAssessment(tx,authority,uid,scope);
+ state(r.assessment!==null);
+ const year=await readYear(tx,scope.organisationId,scope.yearId);
+ const {hasControl:_,...ledger}=await ledgerFor(tx,scope,r.assessment,year,date(today));
+ return {...feeIdentity(scope),yearOpen:r.yearOpen,admissionNumber:r.assessment.admissionNumber,currency:'INR',asOf:today,totalPaise:r.assessment.totalPaise,...ledger};
+}
+export async function postSchoolFeeEntry(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeLedgerCommand,today:string){
+ const actorId=input.kind==='concession'?await adminActor(tx,authority,uid,input.organisationId):await actor(tx,authority,uid,input.organisationId);
+ if(input.reviewConfirmed!==true)throw new SisError('invalid-argument');
+ const year=await readYear(tx,input.organisationId,input.yearId,true);
+ const r=await readSchoolFeeAssessment(tx,authority,uid,input);
+ state(r.assessment!==null);
+ const assessment=r.assessment,operationId=code(input.operationId),itemId=code(input.itemId),amountPaise=feeAmount(input.amountPaise),now=date(today);
+ const details=input.kind==='payment'?{kind:'payment' as const,receivedDate:date(input.receivedDate),method:input.method,reference:paymentReference(input.method,input.reference)}:input.kind==='concession'?{kind:'concession' as const,reason:name(input.reason)}:null;
+ if(!details)throw new SisError('invalid-argument');
+ if(details.kind==='payment'&&(details.receivedDate<year.startDate||details.receivedDate>year.endDate||details.receivedDate>now))throw new SisError('invalid-argument');
+ const fingerprint=createHash('sha256').update(JSON.stringify([feeIdentity(input),operationId,itemId,amountPaise,details])).digest('hex');
+ const opPath=feeOperationPath(input,operationId),claim=await tx.get(opPath);
+ const ledger=await ledgerFor(tx,input,assessment,year,now);
+ const prior=ledger.entries.find(e=>e.operationId===operationId);
+ if(claim){
+  if(!matches(claim,{schemaVersion:1,...feeIdentity(input),operationId,fingerprint}))throw new SisError('already-exists');
+  state(prior!==undefined);
+  if(prior.kind==='payment')state(matches(await tx.get(receiptPath(input.organisationId,prior.receiptNumber)),{schemaVersion:1,...feeIdentity(input),operationId,receiptNumber:prior.receiptNumber}));
+  return {entry:prior,changed:false};
+ }
+ state(prior===undefined&&ledger.revision<200);
+ const item=ledger.items.find(i=>i.itemId===itemId);
+ state(item!==undefined&&item.balancePaise>=amountPaise);
+ const identity={...feeIdentity(input),operationId,admissionNumber:assessment.admissionNumber,currency:'INR'};
+ const revision=ledger.revision+1,common={operationId,itemId,amountPaise,revision};
+ let entry:FeeLedgerEntry;
+ let receipt:{path:string;counterPath:string;counter:RecordData|null;prefix:string;sequence:number;referencePath:string|null}|null=null;
+ if(details.kind==='payment'){
+  const centre=await tx.get(root(input.organisationId));
+  state(matches(centre,{schemaVersion:1,organisationId:input.organisationId,operatingModel:'owned'}));
+  const centreCode=code(centre.centreCode);state('owned-school-'+centreCode.toLowerCase()===input.organisationId);
+  const prefix='TS-'+centreCode+'-R-',counterPath=root(input.organisationId)+'/feeCounters/receipt',counter=await tx.get(counterPath);
+  let last=0;
+  if(counter){state(matches(counter,{schemaVersion:1,organisationId:input.organisationId,prefix})&&typeof counter.lastSequence==='number'&&Number.isSafeInteger(counter.lastSequence)&&counter.lastSequence>=0&&counter.lastSequence<Number.MAX_SAFE_INTEGER);last=counter.lastSequence as number;}
+  const sequence=last+1,receiptNumber=admissionNumberCode(prefix+String(sequence).padStart(6,'0')),path=receiptPath(input.organisationId,receiptNumber);
+  state(await tx.get(path)===null);
+  const referencePath=details.reference===null?null:root(input.organisationId)+'/feePaymentReferences/'+createHash('sha256').update(details.reference).digest('hex');
+  if(referencePath&&await tx.get(referencePath))throw new SisError('already-exists');
+  receipt={path,counterPath,counter,prefix,sequence,referencePath};
+  entry={...common,kind:'payment',entryDate:details.receivedDate,method:details.method,reference:details.reference,receiptNumber};
+ }else entry={...common,kind:'concession',entryDate:now,reason:details.reason};
+ const fields=audit(tx,actorId),controlFields={...feeIdentity(input),revision,updatedAt:fields.updatedAt,updatedBy:actorId};
+ tx.create(ledgerPath(input)+'/'+operationId,{...fields,...identity,...entry});
+ tx.create(opPath,{...fields,...identity,fingerprint});
+ if(ledger.hasControl)tx.update(ledgerStatePath(input),controlFields);else tx.create(ledgerStatePath(input),{...fields,...controlFields});
+ if(receipt&&entry.kind==='payment'){
+  tx.create(receipt.path,{...fields,...identity,receiptNumber:entry.receiptNumber,itemId,amountPaise,receivedDate:entry.entryDate});
+  const counterFields={organisationId:input.organisationId,prefix:receipt.prefix,lastSequence:receipt.sequence,updatedAt:fields.updatedAt,updatedBy:actorId};
+  if(receipt.counter)tx.update(receipt.counterPath,counterFields);else tx.create(receipt.counterPath,{...fields,...counterFields});
+  if(receipt.referencePath)tx.create(receipt.referencePath,{...fields,...identity,receiptNumber:entry.receiptNumber});
+ }
+ return {entry,changed:true};
+}
+
+/** Correct a wrongly recorded receipt, not a transfer of money or refund. */
+export type FeeReversalInput=FeeStudentScope&{operationId:string;originalOperationId:string;reason:string;reviewConfirmed:true};
+export async function reverseSchoolFeePayment(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeReversalInput,today:string){
+ const actorId=await adminActor(tx,authority,uid,input.organisationId);
+ if(input.reviewConfirmed!==true)throw new SisError('invalid-argument');
+ const year=await readYear(tx,input.organisationId,input.yearId,true),r=await readSchoolFeeAssessment(tx,authority,uid,input);
+ state(r.assessment!==null);
+ const operationId=code(input.operationId),originalOperationId=code(input.originalOperationId),reason=name(input.reason),now=date(today);
+ if(operationId===originalOperationId)throw new SisError('invalid-argument');
+ const ledger=await ledgerFor(tx,input,r.assessment,year,now);
+ const original=ledger.entries.find(e=>e.operationId===originalOperationId);
+ state(original?.kind==='payment');
+ const identity={...feeIdentity(input),operationId,admissionNumber:r.assessment.admissionNumber,currency:'INR'};
+ const fingerprint=createHash('sha256').update(JSON.stringify([feeIdentity(input),operationId,'reversal',originalOperationId,reason])).digest('hex');
+ const claimPath=feeOperationPath(input,operationId),claim=await tx.get(claimPath);
+ const receipt=await tx.get(receiptPath(input.organisationId,original.receiptNumber));
+ state(matches(receipt,{schemaVersion:1,...feeIdentity(input),operationId:originalOperationId,admissionNumber:r.assessment.admissionNumber,currency:'INR',receiptNumber:original.receiptNumber,itemId:original.itemId,amountPaise:original.amountPaise,receivedDate:original.entryDate}));
+ const prior=ledger.entries.find(e=>e.operationId===operationId);
+ if(claim){
+  if(!matches(claim,{schemaVersion:1,...feeIdentity(input),operationId,fingerprint}))throw new SisError('already-exists');
+  state(prior?.kind==='reversal'&&prior.originalOperationId===originalOperationId&&prior.reason===reason);
+  return {entry:prior,changed:false};
+ }
+ state(!prior&&ledger.hasControl&&ledger.revision<200);
+ if(ledger.entries.some(e=>e.kind==='reversal'&&e.originalOperationId===originalOperationId))throw new SisError('already-exists');
+ const revision=ledger.revision+1;
+ const entry:FeeLedgerEntry={kind:'reversal',operationId,originalOperationId,itemId:original.itemId,amountPaise:original.amountPaise,receiptNumber:original.receiptNumber,entryDate:now,revision,reason};
+ const fields=audit(tx,actorId);
+ tx.create(ledgerPath(input)+'/'+operationId,{...fields,...identity,...entry});
+ tx.create(claimPath,{...fields,...identity,fingerprint});
+ tx.update(ledgerStatePath(input),{revision,updatedAt:fields.updatedAt,updatedBy:actorId});
+ return {entry,changed:true};
+}
+export async function readSchoolPaymentReceipt(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeStudentScope&{operationId:string},today:string){
+ const r=await readSchoolFeeAssessment(tx,authority,uid,input);
+ state(r.assessment!==null);
+ const centre=await authority.authorize(tx,authority.keys,uid,input.organisationId);
+ const year=await readYear(tx,input.organisationId,input.yearId);
+ const ledger=await ledgerFor(tx,input,r.assessment,year,date(today));
+ const payment=ledger.entries.find(e=>e.operationId===code(input.operationId));
+ if(payment?.kind!=='payment')throw new SisError('not-found');
+ state(matches(await tx.get(receiptPath(input.organisationId,payment.receiptNumber)),{schemaVersion:1,...feeIdentity(input),operationId:payment.operationId,receiptNumber:payment.receiptNumber,admissionNumber:r.assessment.admissionNumber,currency:'INR',itemId:payment.itemId,amountPaise:payment.amountPaise,receivedDate:payment.entryDate}));
+ const reversal=ledger.entries.find(e=>e.kind==='reversal'&&e.originalOperationId===payment.operationId);
+ const item=r.assessment.items.find(i=>i.itemId===payment.itemId);state(item!==undefined);
+ return {...feeIdentity(input),centreName:centre.name,yearLabel:year.label,studentName:r.student.displayName,admissionNumber:r.assessment.admissionNumber,itemLabel:item.label,currency:'INR',payment,status:reversal?'void':'recorded',reversalDate:reversal?.entryDate??null,asOf:today};
+}

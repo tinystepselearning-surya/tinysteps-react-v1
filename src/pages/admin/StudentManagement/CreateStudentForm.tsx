@@ -90,9 +90,15 @@ type FormData = z.infer<typeof createStudentSchema>;
 interface Props {
   onStudentCreated?: (studentId: string) => void;
   defaultParentId?: string | null;
+  /** Central admin only: reuse the canonical create flow for one reviewed parent. */
+  lockedParent?: {id: string; displayName: string};
+  schoolClassOptions?: string[];
+  initialSchoolClass?: string;
 }
 
-export function CreateStudentForm({ onStudentCreated, defaultParentId }: Props) {
+export function CreateStudentForm({ onStudentCreated, defaultParentId, lockedParent, schoolClassOptions, initialSchoolClass }: Props) {
+  const initialParentId = lockedParent?.id || defaultParentId || '';
+  const initialGrade=initialSchoolClass&&schoolClassOptions?.includes(initialSchoolClass)?initialSchoolClass:'';
   const [open, setOpen] = useState(false);
   const [parents, setParents] = useState<User[]>([]);
 
@@ -102,10 +108,10 @@ export function CreateStudentForm({ onStudentCreated, defaultParentId }: Props) 
   const form = useForm({
     resolver: zodResolver(createStudentSchema) as any,
     defaultValues: {
-      parentId: defaultParentId || '',
+      parentId: initialParentId,
       fullName: '',
       ageYears: '' as any, // start empty, validated by schema on submit
-      grade: '',
+      grade: initialGrade,
       status: 'active',
       countryCode: COUNTRY_NONE_VALUE,
     } as any,
@@ -115,7 +121,7 @@ export function CreateStudentForm({ onStudentCreated, defaultParentId }: Props) 
 
   // Load parents when dialog opens
   useEffect(() => {
-    if (!open) return;
+    if (!open || lockedParent) return;
 
     const loadParents = async () => {
       try {
@@ -139,21 +145,22 @@ export function CreateStudentForm({ onStudentCreated, defaultParentId }: Props) 
     };
 
     void loadParents();
-  }, [open]);
+  }, [open, lockedParent]);
 
   // Apply defaultParentId when opening or when prop changes
   useEffect(() => {
-    if (open && defaultParentId) {
-      form.setValue('parentId', defaultParentId as any);
+    if (open && initialParentId) {
+      form.setValue('parentId', initialParentId as any);
     }
-  }, [open, defaultParentId, form]);
+  }, [open, initialParentId, form]);
 
   const onSubmit = async (values: FormData) => {
     try {
+      if(schoolClassOptions&&!schoolClassOptions.includes(values.grade))throw new Error('Select a configured school class.');
       const status = values.status ?? 'active';
 
       const payload = {
-        parentId: values.parentId,
+        parentId: lockedParent?.id || values.parentId,
         fullName: values.fullName,
         ageYears: values.ageYears,
         grade: values.grade,
@@ -182,10 +189,10 @@ export function CreateStudentForm({ onStudentCreated, defaultParentId }: Props) 
 
       setOpen(false);
       form.reset({
-        parentId: defaultParentId || '',
+        parentId: initialParentId,
         fullName: '',
         ageYears: '' as any,
-        grade: '',
+        grade: initialGrade,
         status: 'active',
         countryCode: COUNTRY_NONE_VALUE,
       } as any);
@@ -239,7 +246,7 @@ export function CreateStudentForm({ onStudentCreated, defaultParentId }: Props) 
                 <FormItem>
                   <FormLabel>Select Primary Parent</FormLabel>
                   <FormControl>
-                    <Select value={field.value} onValueChange={field.onChange}>
+                    {lockedParent ? <Input value={lockedParent.displayName} readOnly aria-label="Reviewed parent" /> : <Select value={field.value} onValueChange={field.onChange}>
                       <SelectTrigger>
                         <SelectValue placeholder="Select parent" />
                       </SelectTrigger>
@@ -254,7 +261,7 @@ export function CreateStudentForm({ onStudentCreated, defaultParentId }: Props) 
                           );
                         })}
                       </SelectContent>
-                    </Select>
+                    </Select>}
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -306,18 +313,14 @@ export function CreateStudentForm({ onStudentCreated, defaultParentId }: Props) 
               name="grade"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Grade</FormLabel>
+                  <FormLabel>{schoolClassOptions?'School class':'Grade'}</FormLabel>
                   <FormControl>
                     <Select value={field.value} onValueChange={field.onChange}>
                       <SelectTrigger>
-                        <SelectValue placeholder="Select grade" />
+                        <SelectValue placeholder={schoolClassOptions?'Select class':'Select grade'} />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="Pre-K">Pre-K</SelectItem>
-                        <SelectItem value="KG">KG</SelectItem>
-                        <SelectItem value="Grade 1">Grade 1</SelectItem>
-                        <SelectItem value="Grade 2">Grade 2</SelectItem>
-                        <SelectItem value="Grade 3">Grade 3</SelectItem>
+                        {(schoolClassOptions??['Pre-K','KG','Grade 1','Grade 2','Grade 3']).map(grade=><SelectItem key={grade} value={grade}>{grade}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </FormControl>

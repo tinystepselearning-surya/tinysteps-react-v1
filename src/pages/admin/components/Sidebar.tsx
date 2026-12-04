@@ -32,6 +32,7 @@ export type AdminSidebarTab = {
 export const ADMIN_SIDEBAR_TABS: AdminSidebarTab[] = [
     { id: 'users', label: 'User Management', icon: UserCog },
     { id: 'schools', label: 'School Partnerships', icon: Building2 },
+    { id: 'owned-schools', label: 'Owned School', icon: Building2 },
     { id: 'students', label: 'Students & Enrollments', icon: GraduationCap },
     { id: 'leads', label: 'Leads & Enquiries', icon: ContactRound },
     { id: 'teacher-inquiries', label: 'Teacher Enquiries', icon: BriefcaseBusiness },
@@ -54,7 +55,7 @@ export const ADMIN_SIDEBAR_TABS: AdminSidebarTab[] = [
 const FOUNDER_SIDEBAR_TABS: AdminSidebarTab[] = [
   { id: 'editorial-reviews', label: 'Editorial Reviews', icon: BookOpenCheck },
   ...ADMIN_SIDEBAR_TABS.filter((tab) =>
-    !['users', 'teacher-inquiries', 'attendance-corrections', 'today-notifications', 'settings', 'relationships'].includes(tab.id),
+    !['users', 'owned-schools', 'teacher-inquiries', 'attendance-corrections', 'today-notifications', 'settings', 'relationships'].includes(tab.id),
   ),
 ];
 

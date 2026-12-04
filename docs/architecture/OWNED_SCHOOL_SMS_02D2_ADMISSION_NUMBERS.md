@@ -1,0 +1,9 @@
+# Automatic permanent school admission numbers
+
+Owner requirement: every registered offline school learner has a human-readable centre-specific enrollment/admission ID. Use permanent centre codes C1, C2, etc.; numbers are TS-C1-0001, TS-C1-0002, TS-C2-0001, etc. Four digits are minimum padding, not a capacity limit. Existing centre code is immutable; the prefix derives from the exact stored code. Each centre has its own sequence, not a global or academic-year counter.
+
+Both reviewed admission completion and the internal central registration service allocate the number in the same Firestore transaction as registration. The existing pair of number-to-learner and learner-to-number claims remains authoritative. A returning learner reuses the existing issued number at that centre; class transfers/withdrawals do not release numbers. Pending or cancelled requests do not consume numbers. Counter/claim conflict fails closed for reconciliation rather than overwriting a claim. No caller-supplied admission number accepted in new approvals or intake approval; an old unissued draft number is ignored, but existing issued matching claims remain unchanged. No change to canonical person IDs, existing online enrolments or accounts.
+
+Actual school centre codes and legacy school records must be reconciled before production onboarding. There is no automatic backfill of previously unnumbered records in this slice; the migration workflow must account for them. No production data has been modified. The existing approval lifecycle stays manual; no expiry requirement is introduced.
+
+Four additional focused tests, updated previous number/parser assertions, and a real Firestore emulator concurrency test are included. Verification is pending until new CI results arrive; the existing parent-onboarding component failure is still a separate release blocker.

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import TinyStepsBrand from '../../components/common/TinyStepsBrand';
 import { performAppLogout } from '../../lib/auth';
@@ -57,6 +57,7 @@ export default function SchoolPortalFoundationPage() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <TinyStepsBrand subtitle="School Partnership" />
           <div className="flex flex-wrap items-center gap-2">
+            <Link to="/school/owned" className="px-3 py-2 text-sm font-medium underline">Owned school workspace</Link>
             {data && data.schools.length > 1 && (
               <select
                 aria-label="Select school or campus"

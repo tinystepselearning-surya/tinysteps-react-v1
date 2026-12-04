@@ -22,6 +22,7 @@ const AUTH_ENTRY_ROUTES = new Set([
   '/learning-partner/login',
   '/learningpartner/login',
   '/school/login',
+  '/school/owned/login',
   '/kid/login',
 ]);
 

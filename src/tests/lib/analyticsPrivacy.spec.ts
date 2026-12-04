@@ -58,6 +58,26 @@ describe('web analytics privacy', () => {
     expect(JSON.stringify(params)).not.toMatch(/fixture|private/i);
   });
 
+  it('delivers the dedicated school conversion through the existing tag with fixed vocabulary and no PII', async () => {
+    vi.stubGlobal('location', new URL('https://tinystepslearning.com/schools/dundigal/admissions?childName=fixture&phone=9876543210'));
+    const { trackEvent } = await import('../../lib/analytics');
+    trackEvent('school_enquiry_submitted', {
+      category:'owned_school', item_id:'dundigal', item_type:'k1', intent:'campus-visit',
+      parentName:'Fixture Parent', childName:'Fixture Child', phone:'9876543210',
+      enquiryId:'fixture-enquiry', requestId:'fixture-request', sourcePath:'/schools/dundigal/admissions',
+    });
+    expect(gtag).toHaveBeenLastCalledWith('event','school_enquiry_submitted',expect.objectContaining({
+      category:'owned_school', item_id:'dundigal', item_type:'k1', intent:'campus-visit',
+      sourcePath:'/schools/dundigal/admissions', page_location:'https://tinystepslearning.com/schools/dundigal/admissions',
+      send_to:'G-5RMQVF1HGD',
+    }));
+    const params=gtag.mock.lastCall![2];
+    expect(JSON.stringify(params)).not.toMatch(/fixture|9876543210/i);
+    trackEvent('school_enquiry_submitted',{category:'Fixture Name',item_id:'Fixture Name',item_type:'Fixture Name',intent:'Fixture Name'});
+    const invalid=gtag.mock.lastCall![2];
+    for(const key of ['category','item_id','item_type','intent'])expect(invalid).not.toHaveProperty(key);
+  });
+
   it('sanitizes page-view, initial tag configuration and referrer URLs', async () => {
     vi.spyOn(document, 'referrer', 'get').mockReturnValue('https://example.test/path?email=fixture#auth');
     const { trackPageView } = await import('../../lib/analytics');
