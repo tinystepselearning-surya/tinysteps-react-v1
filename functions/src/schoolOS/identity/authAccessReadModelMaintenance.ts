@@ -19,7 +19,8 @@ export type AuthAccessMaintenanceContext =
   | 'adminSetUserRole'
   | 'adminArchiveUser'
   | 'legacyUserSync'
-  | 'legacySchoolUserSync';
+  | 'legacySchoolUserSync'
+  | 'ownedSchoolHeadAssignment';
 
 export interface AuthAccessMaintenanceResult {
   ok: boolean;

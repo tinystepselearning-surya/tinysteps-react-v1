@@ -138,7 +138,8 @@ export {
   onSessionsManagementClassSessionWrite,
 } from './sessionsManagementSnapshot';
 
-// Owned-school directory (read-only)
+// Owned-school administration and scoped services
+export { ownedSchoolManageCentre } from './schoolOS/ownedSchool/centreAdminCallable';
 export { ownedSchoolListCentres } from './schoolOS/ownedSchool/directoryCallable';
 export { ownedSchoolReadSis } from './schoolOS/ownedSchool/sisReadCallable';
 export { ownedSchoolSetupSis } from './schoolOS/ownedSchool/sisSetupCallable';

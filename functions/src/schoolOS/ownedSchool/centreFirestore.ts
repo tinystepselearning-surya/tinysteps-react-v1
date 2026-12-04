@@ -1,7 +1,7 @@
 import type * as admin from 'firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId, buildGuardianRelationshipId } from '../identity/idStrategy';
-import { createOwnedCentre, getOwnedCentre, setCentreHead, listOwnedCentres, type CentreDirectoryMode, type CentreDirectoryTransaction, type IdentityKeys } from './centreFoundation';
+import { createOwnedCentre, getOwnedCentre, setCentreHead, listOwnedCentres, requireAdmin, type CentreDirectoryMode, type CentreDirectoryTransaction, type IdentityKeys } from './centreFoundation';
 
 import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, type SisFamilyTransaction, type SisFamilyAuthority, type SisReadTransaction } from './sisFoundation';
 
@@ -44,6 +44,7 @@ function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirec
 /** Server-only service. Callables must supply callerUid exclusively from verified request.auth.uid. */
 export function ownedCentreService(db: admin.firestore.Firestore) {
   return {
+    verifyAdmin: (callerUid: string) => transaction(db, tx => requireAdmin(tx, keys, callerUid)),
     create: (callerUid: string, input: Parameters<typeof createOwnedCentre>[3]) => transaction(db, tx => createOwnedCentre(tx, keys, callerUid, input)),
     setHead: (callerUid: string, input: Parameters<typeof setCentreHead>[3]) => transaction(db, tx => setCentreHead(tx, keys, callerUid, input)),
     list: (callerUid: string, mode: CentreDirectoryMode) => transaction(db, tx => listOwnedCentres(tx, keys, callerUid, mode)),

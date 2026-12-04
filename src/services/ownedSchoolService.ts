@@ -88,3 +88,14 @@ export async function reviewOwnedSchoolFamily(organisationId: string,email: stri
   if (!result || (result.family !== null && (!result.family?.parent || !Array.isArray(result.family.learners)))) throw new Error('Invalid family review response');
   return result.family;
 }
+
+export async function createOwnedSchoolCentre(input: {centreCode:string;name:string;inventoryReviewed:true}):Promise<OwnedSchoolCentreSummary>{
+  const result=await callFunction<{centre:OwnedSchoolCentreSummary}>('ownedSchoolManageCentre',{action:'create',...input});
+  if(!result?.centre || result.centre.centreCode!==input.centreCode || result.centre.operatingModel!=='owned')throw new Error('Invalid centre response');
+  return result.centre;
+}
+export async function setOwnedSchoolHead(input:{organisationId:string;targetUid:string;active:boolean}):Promise<{changed:boolean;projectionSynced:boolean}>{
+  const result=await callFunction<{changed:boolean;projectionSynced:boolean}>('ownedSchoolManageCentre',{action:'setHead',...input});
+  if(typeof result?.changed!=='boolean' || typeof result.projectionSynced!=='boolean')throw new Error('Invalid head assignment response');
+  return result;
+}

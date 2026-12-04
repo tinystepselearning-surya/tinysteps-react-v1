@@ -1,4 +1,4 @@
-/** SMS-01B: server-only transactional commands. No public callable is registered yet. */
+/** Server-only transactional commands. Caller authority comes from canonical identity records. */
 export type RecordData = Record<string, unknown>;
 export interface CentreTransaction {
   get(path: string): Promise<RecordData | null>;
@@ -43,7 +43,7 @@ async function isAdmin(tx: CentreTransaction, keys: IdentityKeys, personId: stri
   const roleId = keys.role(personId, 'admin');
   return valid(await tx.get(`roleAssignments/${roleId}`), {schemaVersion: 1, roleAssignmentId: roleId, personId, role: 'admin', scopeType: 'global', scopeId: null, status: 'active'});
 }
-async function requireAdmin(tx: CentreTransaction, keys: IdentityKeys, uid: string): Promise<string> {
+export async function requireAdmin(tx: CentreTransaction, keys: IdentityKeys, uid: string): Promise<string> {
   const actor = await activePerson(tx, keys, uid);
   if (!await isAdmin(tx, keys, actor)) return deny();
   return actor;

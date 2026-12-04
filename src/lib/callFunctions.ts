@@ -15,6 +15,7 @@ const FUNCTION_REGION_OVERRIDES: Record<string, string> = {
   getFounderEditorialReviewState: 'asia-south1',
   setFounderEditorialReviewDecision: 'asia-south1',
   ownedSchoolListCentres: 'asia-south1',
+  ownedSchoolManageCentre: 'asia-south1',
   ownedSchoolReadSis: 'asia-south1',
   ownedSchoolSetupSis: 'asia-south1',
   ownedSchoolManageAdmission: 'asia-south1',

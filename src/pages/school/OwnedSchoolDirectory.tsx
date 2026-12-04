@@ -6,6 +6,7 @@ import { Card } from '@components/ui/card';
 import { listOwnedSchoolCentres, type OwnedSchoolMode } from '../../services/ownedSchoolService';
 import { useAuthStore } from '../../store/useAuthStore';
 import OwnedSchoolStudentDirectory from './OwnedSchoolStudentDirectory';
+import {OwnedSchoolCreateCentre,OwnedSchoolManageHead} from './OwnedSchoolCentreAdmin';
 
 export default function OwnedSchoolDirectory({mode}: {mode: OwnedSchoolMode}) {
   const {user, authStatus} = useAuthStore();
@@ -38,6 +39,7 @@ function CentreDirectory({uid, mode}: {uid: string; mode: OwnedSchoolMode}) {
           <RefreshCw aria-hidden="true" className="mr-2 h-4 w-4"/> Refresh
         </Button>
       </div>
+      {mode==='admin'&&!query.isFetching&&!query.isError&&query.data&&<OwnedSchoolCreateCentre onSaved={created=>{setSelectedId(created.organisationId);void query.refetch();}}/>}
       {query.isFetching ? <Card className="p-5" role="status">Verifying school access…</Card>
         : query.isError ? <Card className="p-5" role="alert">Could not verify school access. Refresh or contact the Tiny Steps administrator.</Card>
         : !centre ? <Card className="space-y-2 p-6"><h2 className="font-semibold">{mode === 'admin' ? 'No owned school centres configured' : 'No owned school centre assigned'}</h2><p className="text-sm text-slate-500">{mode === 'admin' ? 'The school record must be reviewed and provisioned before operations can begin.' : 'Contact the Tiny Steps administrator if you expect access to a school.'}</p></Card>
@@ -48,6 +50,7 @@ function CentreDirectory({uid, mode}: {uid: string; mode: OwnedSchoolMode}) {
           </Card>
           <Card className="space-y-4 p-5">
             <div className="flex items-start gap-3"><Building2 className="h-6 w-6 shrink-0" aria-hidden="true"/><div className="min-w-0"><h2 className="text-xl font-semibold break-words">{centre.name}</h2><p className="text-sm text-slate-500">Centre code: {centre.centreCode}</p><p className="mt-1 text-sm capitalize">Status: {centre.status}</p></div></div>
+            {mode==='admin'&&<OwnedSchoolManageHead key={centre.organisationId+':'+centre.status} centre={centre}/>}
             {centre.status === 'active' ? <OwnedSchoolStudentDirectory key={centre.organisationId} uid={uid} mode={mode} organisationId={centre.organisationId}/> : <p className="border-t pt-4 text-sm text-slate-500">Student directory is unavailable for inactive centres.</p>}
           </Card>
         </div>}

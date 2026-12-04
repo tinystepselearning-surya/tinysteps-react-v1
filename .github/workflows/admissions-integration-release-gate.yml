@@ -58,6 +58,12 @@ jobs:
             case "$path" in
               .github/workflows/admissions-integration-release-gate.yml|\
               .github/workflows/owned-school-foundation.yml|\
+              docs/architecture/OWNED_SCHOOL_SMS_R01B_CENTRE_ADMIN.md|\
+              functions/src/schoolOS/identity/authAccessReadModelMaintenance.ts|\
+              functions/src/schoolOS/ownedSchool/centreAdminCallable.ts|\
+              functions/src/schoolOS/ownedSchool/centreAdminRequest.ts|\
+              scripts/test/owned-school-centre-admin-request.node-test.mjs|\
+              src/pages/school/OwnedSchoolCentreAdmin.tsx|\
               docs/architecture/OWNED_SCHOOL_SMS_01B_CENTRE_FOUNDATION.md|\
               docs/architecture/OWNED_SCHOOL_SMS_01C_DIRECTORY.md|\
               docs/architecture/OWNED_SCHOOL_SMS_01_FOUNDATION.md|\

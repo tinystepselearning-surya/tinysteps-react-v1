@@ -12,6 +12,7 @@ if (!/^(127\.0\.0\.1|localhost):[0-9]+$/.test(host)) {
 const require = createRequire(new URL('../../functions/package.json', import.meta.url));
 const admin = require('firebase-admin');
 const { ownedCentreService } = require('./lib/schoolOS/ownedSchool/centreFirestore.js');
+const { refreshAuthAccessReadModelStrict } = require('./lib/schoolOS/identity/authAccessReadModelMaintenance.js');
 const { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId } = require('./lib/schoolOS/identity/idStrategy.js');
 
 test('real Firestore transaction: create, grant, revoke, and deny cross-centre reads', async () => {
@@ -43,6 +44,10 @@ test('real Firestore transaction: create, grant, revoke, and deny cross-centre r
     await assert.rejects(service.list(headUid,'admin'),{code:'permission-denied'});
     assert.deepEqual(await service.setHead(adminUid,{organisationId,targetUid:headUid,active:true}),{changed:true});
     assert.equal((await service.get(headUid,organisationId)).organisationId,organisationId);
+    await refreshAuthAccessReadModelStrict({db,firebaseUid:headUid,context:'ownedSchoolHeadAssignment'});
+    const projected=await db.doc('authAccessReadModels/'+headUid).get();
+    assert.deepEqual(projected.data().schoolAdminOrganisationIds,[organisationId]);
+    assert.deepEqual(projected.data().globalRoles,[]);
     assert.deepEqual((await service.list(headUid,'head')).map(row=>row.organisationId),[organisationId]);
     assert((await service.list(adminUid,'admin')).some(row=>row.organisationId===other.organisationId));
     await assert.rejects(service.get(headUid,other.organisationId),{code:'permission-denied'});
@@ -52,6 +57,10 @@ test('real Firestore transaction: create, grant, revoke, and deny cross-centre r
     await assert.rejects(service.get(headUid,organisationId),{code:'permission-denied'});
     await service.setHead(adminUid,{organisationId,targetUid:headUid,active:true});
     await service.setHead(adminUid,{organisationId,targetUid:headUid,active:false});
+    await refreshAuthAccessReadModelStrict({db,firebaseUid:headUid,context:'ownedSchoolHeadAssignment'});
+    const revoked=await db.doc('authAccessReadModels/'+headUid).get();
+    assert.deepEqual(revoked.data().schoolAdminOrganisationIds,[]);
+    assert.deepEqual(revoked.data().globalRoles,[]);
     await assert.rejects(service.get(headUid,organisationId),{code:'permission-denied'});
     assert.equal((await db.doc(`schools/${organisationId}`).get()).exists,false);
   } finally {
