@@ -4,6 +4,7 @@ import { Menu, X, MapPin, BookOpen, HeartHandshake } from 'lucide-react';
 import ScrollToTop from '../../../components/common/ScrollToTop';
 import { SchoolHeroVisual, SchoolLearningPrinciples, SchoolCampusGallery, SchoolLinkArrow } from './SchoolVisuals';
 import { getSchoolDetailPage, getSchoolDetailPages, type SchoolDetailPage } from '../../../lib/publicSchoolDetailPages.js';
+import { schoolVisitGuidance } from '../../../lib/publicSchoolLocalDiscovery.js';
 import Meta from '../../../components/common/Meta';
 import SchoolAdmissionsActions, { trackSchoolContact } from './SchoolAdmissionsActions';
 import { getSchoolPreview, getSchoolPreviewDirectory, type SchoolPreview } from '../../../lib/publicSchoolPreviewModel.js';
@@ -140,6 +141,11 @@ function Campus({ campus }: { campus: SchoolPreview }) {
         </div>
       </section>
       <section className="bg-[#f3f0e8]"><div className={frame + ' py-12 sm:py-16'}><h2 className="text-3xl font-bold">Make an informed choice</h2><p className="mt-3 max-w-3xl leading-relaxed">A campus visit is an opportunity to understand the school, not just its facilities. Here are a few useful things to discuss.</p><div className="mt-6 grid gap-4 sm:grid-cols-3">{[['Learning', 'How children explore, communicate and develop independence.'], ['Care and routines', 'Daily routines, supervision and communication with families.'], ['Admissions', 'Class placement, available places, school timings and fees.']].map(([title, copy]) => <article key={title} className={card}><h3 className="text-lg font-bold">{title}</h3><p className="mt-2 text-sm leading-relaxed">{copy}</p></article>)}</div>{getSchoolDetailPage(campus, 'contact') && <Link to={campus.path + '/contact'} className={primary + ' mt-6'}>Plan your campus visit</Link>}</div></section>
+      <section aria-labelledby="school-journey-heading" className={frame + ' py-12 sm:py-16'}>
+        <h2 id="school-journey-heading" className="text-3xl font-bold">Planning your journey to {campus.brandName}</h2>
+        <div className="mt-6 grid gap-4 md:grid-cols-3">{schoolVisitGuidance(campus).map(([title, copy]) => <article key={title} className={card}><h3 className="text-lg font-bold">{title}</h3><p className="mt-3 leading-relaxed">{copy}</p></article>)}</div>
+        {getSchoolDetailPage(campus, 'contact') && <Link to={campus.path + '/contact'} className="mt-6 inline-flex items-center gap-2 font-semibold underline underline-offset-4">Campus location and directions <SchoolLinkArrow /></Link>}
+      </section>
       <section id="faq" className={frame + ' py-14 sm:py-20'}>
         <h2 className="text-3xl font-bold">Questions parents often ask</h2>
         <div className="mt-6 grid gap-3">{faq.map(([question, answer]) => <details key={question} className="rounded-2xl border border-[#dce6df] bg-white p-5"><summary className="cursor-pointer font-semibold">{question}</summary><p className="mt-3 leading-relaxed">{answer}</p></details>)}</div>

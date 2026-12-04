@@ -28,6 +28,7 @@ export function schoolCampusFaq(campus) {
     ...(hasOffering(campus, 'daycare') ? [['Is daycare available?', 'Daycare is a current service at ' + campus.brandName + '. Confirm care hours, age eligibility and availability with the school.']] : []),
     ['How can I find out about eligibility and fees?', 'Age criteria, fees and admission availability will be confirmed by the school.'],
     ['Can I visit the campus?', 'Use the location section to find the campus and confirm visit arrangements with the school.'],
+    ['How can I check my commute to the school?', 'Use the Google Maps directions link to check the route from your home to the ' + campus.locality + ' campus at your usual travel times. Confirm school timings separately.'],
   ];
 }
 

@@ -85,6 +85,7 @@ const definitions = Object.freeze({
     ],
     faq: [
       ['Where is the school?', 'The campus locality and Google Maps listing are displayed below.'],
+      ['How do I check my travel time?', 'Use Google Maps to check the route from your home during your usual travel hours. Confirm school timings and visit arrangements separately.'],
       ['How can I arrange a visit?', 'Use an approved school contact option when available. Directions alone do not confirm a visit appointment.'],
     ],
   }),
