@@ -73,6 +73,13 @@ jobs:
               docs/architecture/OWNED_SCHOOL_SMS_05A_FEE_ASSESSMENTS.md|\
               docs/architecture/OWNED_SCHOOL_SMS_05B_FEE_LEDGER.md|\
               docs/architecture/OWNED_SCHOOL_SMS_05C1_RECEIPTS_REVERSALS.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_PUBLIC_ENQUIRY_01.md|\
+              functions/src/schoolOS/ownedSchool/enquiryFoundation.ts|\
+              functions/src/schoolOS/ownedSchool/enquiryCallable.ts|\
+              scripts/test/owned-school-enquiry.node-test.mjs|\
+              src/pages/school/OwnedSchoolEnquiries.tsx|\
+              src/lib/ownedSchoolPublicEnquiry.ts|\
+              scripts/audit-owned-school-campus-mapping.mjs|\
               src/pages/school/OwnedSchoolFeeLedger.tsx|\
               functions/src/schoolOS/ownedSchool/feeCallable.ts|\
               functions/src/schoolOS/ownedSchool/feeRequest.ts|\

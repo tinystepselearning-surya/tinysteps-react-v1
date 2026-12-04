@@ -323,6 +323,9 @@ service cloud.firestore {
     }
 
     // Owned-school classification and future operational records are server-only.
+    match /ownedSchoolPublicCampusMappings/{document=**} {
+      allow read, write: if false;
+    }
     match /ownedSchoolCentres/{document=**} {
       allow read, write: if false;
     }

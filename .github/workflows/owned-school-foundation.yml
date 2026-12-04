@@ -15,6 +15,7 @@ on:
       - 'src/pages/admin/components/Sidebar.tsx'
       - 'src/services/ownedSchoolService.ts'
       - 'src/lib/callFunctions.ts'
+      - 'src/lib/ownedSchoolPublicEnquiry.ts'
       - 'src/lib/auth.ts'
       - 'src/store/useAuthStore.ts'
       - 'src/app/routes.tsx'

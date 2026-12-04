@@ -340,3 +340,28 @@ export async function readOwnedSchoolReceipt(scope:OwnedSchoolProfileScope,opera
  if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.learnerPersonId!==scope.learnerPersonId||r.currency!=='INR'||r.payment?.kind!=='payment'||r.payment.operationId!==operationId||!Number.isSafeInteger(r.payment.amountPaise)||r.payment.amountPaise<=0||(r.status!=='recorded'&&r.status!=='void')||(r.status==='void'?typeof r.reversalDate!=='string':r.reversalDate!==null))throw new Error('Invalid receipt response');
  return r;
 }
+
+export type SchoolEnquiryStatus='new'|'contacted'|'follow-up'|'campus-visit'|'admission-confirmed'|'not-interested'|'closed';
+export type SchoolEnquiryProgramme='pre-k'|'k1'|'k2'|'daycare'|'not-sure';
+export type SchoolEnquiryEventKind='note'|'call'|'whatsapp'|'status';
+export interface SchoolEnquiryEvent {revision:number;actorPersonId:string;atMs:number;kind:SchoolEnquiryEventKind;note:string;previousStatus:SchoolEnquiryStatus;status:SchoolEnquiryStatus;assignedPersonId:string|null;followUpDate:string|null}
+export interface SchoolEnquiryRow {
+ enquiryId:string;parentName:string;childName:string;phone:string;programmeInterest:SchoolEnquiryProgramme;intent:'admissions'|'campus-visit';sourcePath:string;attribution:{channel:string;campaign:string|null};status:SchoolEnquiryStatus;assignedPersonId:string|null;followUpDate:string|null;duplicateOf:string|null;revision:number;history:SchoolEnquiryEvent[];createdMs:number;updatedMs:number;
+}
+export type SchoolEnquiryFilters={afterId:string|null;status:SchoolEnquiryStatus|'all';programme:SchoolEnquiryProgramme|'all';search:string};
+export interface SchoolEnquiryPage{organisationId:string;actorPersonId:string;managers:Array<{personId:string;displayName:string}>;newCount:number;newCountComplete:boolean;enquiries:SchoolEnquiryRow[];nextCursor:string|null}
+export async function listOwnedSchoolEnquiries(organisationId:string,filters:SchoolEnquiryFilters){
+ const r=await callFunction<SchoolEnquiryPage>('ownedSchoolManageEnquiries',{action:'list',organisationId,...filters});
+ if(!r||r.organisationId!==organisationId||typeof r.actorPersonId!=='string'||!Array.isArray(r.managers)||r.managers.some(m=>typeof m.personId!=='string'||typeof m.displayName!=='string')||!Number.isSafeInteger(r.newCount)||r.newCount<0||typeof r.newCountComplete!=='boolean'||!Array.isArray(r.enquiries)||r.enquiries.length>25||r.enquiries.some(e=>typeof e.enquiryId!=='string'||typeof e.parentName!=='string'||typeof e.childName!=='string'||!/^\+[1-9]\d{7,14}$/.test(e.phone)||!Number.isSafeInteger(e.revision)||!Array.isArray(e.history)||e.history.length!==e.revision)||(r.nextCursor!==null&&typeof r.nextCursor!=='string'))throw new Error('Invalid school enquiry response');
+ return r;
+}
+export async function updateOwnedSchoolEnquiry(organisationId:string,input:{enquiryId:string;expectedRevision:number;status:SchoolEnquiryStatus;assignedPersonId:string|null;followUpDate:string|null;eventKind:SchoolEnquiryEventKind;note:string}){
+ const r=await callFunction<{enquiryId:string;revision:number}>('ownedSchoolManageEnquiries',{action:'update',organisationId,...input});
+ if(!r||r.enquiryId!==input.enquiryId||r.revision!==input.expectedRevision+1)throw new Error('Invalid enquiry update');
+ return r;
+}
+export async function eraseOwnedSchoolEnquiry(organisationId:string,enquiryId:string,expectedRevision:number){
+ const r=await callFunction<{enquiryId:string;erased:boolean}>('ownedSchoolManageEnquiries',{action:'erase',organisationId,enquiryId,expectedRevision,confirmErasure:true});
+ if(!r||r.enquiryId!==enquiryId||typeof r.erased!=='boolean')throw new Error('Invalid enquiry erasure');
+ return r;
+}

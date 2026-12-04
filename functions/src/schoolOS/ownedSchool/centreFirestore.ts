@@ -1,7 +1,8 @@
+import {submitSchoolEnquiry,listSchoolEnquiries,updateSchoolEnquiry,eraseSchoolEnquiry,type EnquiryAuthority,type EnquiryTransaction} from './enquiryFoundation';
 import type * as admin from 'firebase-admin';
 import { FieldValue, FieldPath } from 'firebase-admin/firestore';
 import { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId, buildGuardianRelationshipId } from '../identity/idStrategy';
-import { createOwnedCentre, getOwnedCentre, setCentreHead, listOwnedCentres, requireAdmin, setSchoolTeacher, setClassroomTeacher, listSchoolTeachers, listTeacherCentres, requireSchoolTeacher, hasCurrentClassroomAssignment, requireClassroomTeacher, type StaffKeys, type CentreDirectoryMode, type CentreDirectoryTransaction } from './centreFoundation';
+import { createOwnedCentre, resolvePublicOwnedCentre, getOwnedCentre, setCentreHead, listOwnedCentres, requireAdmin, setSchoolTeacher, setClassroomTeacher, listSchoolTeachers, listTeacherCentres, requireSchoolTeacher, hasCurrentClassroomAssignment, requireClassroomTeacher, type StaffKeys, type CentreDirectoryMode, type CentreDirectoryTransaction } from './centreFoundation';
 
 import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance, createSchoolFeePlan, listSchoolFeePlans, readSchoolFeeAssessment, assignSchoolFeePlan, readSchoolFeeLedger, postSchoolFeeEntry, reverseSchoolFeePayment, readSchoolPaymentReceipt, type TeacherAuthority, type TeacherRosterTransaction, type AcademicEditTransaction, type SchoolProfileTransaction, type SisIntakeTransaction, type SisFamilyTransaction, type SisFamilyAuthority, type SisReadTransaction } from './sisFoundation';
 
@@ -12,7 +13,7 @@ const keys: StaffKeys = {
   teacherRole:(personId,organisationId)=>buildRoleAssignmentId({personId,role:'teacher',scopeType:'organisation',scopeId:organisationId}),
   teacherMembership:(personId,organisationId)=>buildOrganisationMembershipId({personId,organisationId,role:'teacher'}),
 };
-function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirectoryTransaction & SisReadTransaction & SisFamilyTransaction & SisIntakeTransaction & SchoolProfileTransaction & AcademicEditTransaction & TeacherRosterTransaction) => Promise<T>): Promise<T> {
+function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirectoryTransaction & SisReadTransaction & SisFamilyTransaction & SisIntakeTransaction & SchoolProfileTransaction & AcademicEditTransaction & TeacherRosterTransaction & EnquiryTransaction) => Promise<T>): Promise<T> {
   return db.runTransaction(async native => command({
     get: async path => {
       const snap = await native.get(db.doc(path));
@@ -58,10 +59,33 @@ function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirec
       const snap = await native.get(db.collection('organisationMemberships').where('personId', '==', personId).limit(limit));
       return snap.docs.map(doc => ({id: doc.id, data: doc.data()}));
     },
+    listEnquiries:async(path,afterId,limit)=>{
+      const ordered=db.collection(path).orderBy(FieldPath.documentId(),'desc');
+      const snap=await native.get((afterId===null?ordered:ordered.startAfter(afterId)).limit(limit));
+      return snap.docs.map(doc=>({id:doc.id,data:doc.data()}));
+    },
+    listNewEnquiries:async(path,limit)=>{
+      const snap=await native.get(db.collection(path).where('status','==','new').limit(limit));
+      return snap.docs.map(doc=>({id:doc.id,data:doc.data()}));
+    },
+    listCentreMemberships:async(organisationId,limit)=>{
+      const snap=await native.get(db.collection('organisationMemberships').where('organisationId','==',organisationId).limit(limit));
+      return snap.docs.map(doc=>({id:doc.id,data:doc.data()}));
+    },
+    delete:path=>{native.delete(db.doc(path));},
     create: (path, data) => { native.create(db.doc(path), data); },
     update: (path, data) => { native.update(db.doc(path), data); },
     timestamp: () => FieldValue.serverTimestamp(),
   }));
+}
+const enquiryAuthority:EnquiryAuthority={keys,authorize:getOwnedCentre,resolveCentre:resolvePublicOwnedCentre,requireAdmin};
+export function ownedSchoolEnquiryService(db:admin.firestore.Firestore){
+ return {
+  submit:(input:Parameters<typeof submitSchoolEnquiry>[2],secret:string,ip:string)=>transaction(db,tx=>submitSchoolEnquiry(tx,enquiryAuthority,input,secret,ip,Date.now())),
+  list:(uid:string,input:Parameters<typeof listSchoolEnquiries>[3])=>transaction(db,tx=>listSchoolEnquiries(tx,enquiryAuthority,uid,input,Date.now())),
+  update:(uid:string,input:Parameters<typeof updateSchoolEnquiry>[3])=>transaction(db,tx=>updateSchoolEnquiry(tx,enquiryAuthority,uid,input,Date.now())),
+  erase:(uid:string,input:Parameters<typeof eraseSchoolEnquiry>[3])=>transaction(db,tx=>eraseSchoolEnquiry(tx,enquiryAuthority,uid,input)),
+ };
 }
 const teacherAuthority:TeacherAuthority={...keys,requireSchoolTeacher,hasCurrentClassroomAssignment,requireClassroomTeacher,authorize:getOwnedCentre};
 export function ownedSchoolAttendanceService(db:admin.firestore.Firestore){

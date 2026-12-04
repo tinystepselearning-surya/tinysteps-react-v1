@@ -70,6 +70,7 @@ async function readCentre(tx: CentreTransaction, organisationId: string, allowIn
       typeof config.centreCode !== 'string' || centreId(config.centreCode) !== organisationId) return deny();
   return {organisationId, name: organisation.name, centreCode: config.centreCode, status: organisation.status as OwnedCentreSummary['status'], operatingModel: 'owned'};
 }
+export function resolvePublicOwnedCentre(tx:CentreTransaction,organisationId:string){return readCentre(tx,organisationId);}
 function headPaths(keys: IdentityKeys, personId: string, organisationId: string) {
   const roleAssignmentId = keys.role(personId, 'schoolAdmin', organisationId);
   const organisationMembershipId = keys.membership(personId, organisationId);

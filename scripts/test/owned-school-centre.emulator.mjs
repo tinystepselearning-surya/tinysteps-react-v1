@@ -11,7 +11,7 @@ if (!/^(127\.0\.0\.1|localhost):[0-9]+$/.test(host)) {
 }
 const require = createRequire(new URL('../../functions/package.json', import.meta.url));
 const admin = require('firebase-admin');
-const { ownedCentreService, ownedSchoolSisService } = require('./lib/schoolOS/ownedSchool/centreFirestore.js');
+const { ownedCentreService, ownedSchoolSisService, ownedSchoolEnquiryService } = require('./lib/schoolOS/ownedSchool/centreFirestore.js');
 const { refreshAuthAccessReadModelStrict } = require('./lib/schoolOS/identity/authAccessReadModelMaintenance.js');
 const { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId, buildGuardianRelationshipId } = require('./lib/schoolOS/identity/idStrategy.js');
 
@@ -113,4 +113,47 @@ test('real Firestore concurrent admissions allocate distinct sequential numbers 
   assert.equal(returning.admissionNumber,results[0].admissionNumber);
   assert.equal((await db.doc(root+'/admissionCounters/student').get()).data().lastSequence,2);
  }finally{await app.delete();}
+});
+
+test('real isolated Firestore enquiry persistence, concurrent replay, sibling separation and school isolation',async()=>{
+ const suffix=randomUUID().replace(/-/g,'').slice(0,12),app=admin.initializeApp({projectId},'sms-enquiry-'+suffix);
+ const db=app.firestore(),centre=ownedCentreService(db),enquiry=ownedSchoolEnquiryService(db);
+ const adminUid='enquiry-admin-'+suffix,headUid='enquiry-head-'+suffix,adminId='enquiry-admin-person-'+suffix,headId='enquiry-head-person-'+suffix;
+ const mapping=db.doc('ownedSchoolPublicCampusMappings/dundigal');
+ try{
+  const batch=db.batch(),audit={schemaVersion:1,createdAt:admin.firestore.FieldValue.serverTimestamp(),updatedAt:admin.firestore.FieldValue.serverTimestamp(),createdBy:'emulator',updatedBy:'emulator'};
+  for(const [uid,p] of [[adminUid,adminId],[headUid,headId]]){
+   const authIdentityId=buildAuthIdentityId('firebase',uid);
+   batch.create(db.doc('authIdentities/'+authIdentityId),{...audit,authIdentityId,provider:'firebase',providerSubject:uid,personId:p,status:'active'});
+   batch.create(db.doc('people/'+p),{...audit,personId:p,kind:'adult',status:'active',displayName:'Synthetic '+uid});
+  }
+  const roleAssignmentId=buildRoleAssignmentId({personId:adminId,role:'admin',scopeType:'global',scopeId:null});
+  batch.create(db.doc('roleAssignments/'+roleAssignmentId),{...audit,roleAssignmentId,personId:adminId,role:'admin',scopeType:'global',scopeId:null,status:'active'});await batch.commit();
+  const a=await centre.create(adminUid,{centreCode:'EQ-'+suffix.toUpperCase(),name:'Synthetic enquiry campus'});
+  const b=await centre.create(adminUid,{centreCode:'QB-'+suffix.toUpperCase(),name:'Synthetic other school'});
+  await centre.setHead(adminUid,{organisationId:a.organisationId,targetUid:headUid,active:true});
+  const input={requestId:randomUUID(),campusSlug:'dundigal',parentName:'Synthetic Parent',childName:'Synthetic Child',phone:'+919876543210',programmeInterest:'pre-k',intent:'admissions',contactPermission:true,sourcePath:'/schools/dundigal/admissions'};
+  const secret='isolated-emulator-secret-not-production-123456';
+  assert.equal((await mapping.get()).exists,false);
+  await assert.rejects(enquiry.submit(input,secret,'192.0.2.1'),{code:'failed-precondition'});
+  await mapping.create({schemaVersion:1,campusSlug:'dundigal',organisationId:a.organisationId,identityReconciled:true,enabled:true,programmeInterests:['pre-k','k1','k2','daycare','not-sure']});
+  const [one,two]=await Promise.all([enquiry.submit(input,secret,'192.0.2.1'),enquiry.submit(input,secret,'192.0.2.1')]);assert.deepEqual(one,two);
+  const sibling=await enquiry.submit({...input,requestId:randomUUID(),childName:'Synthetic Sibling'},secret,'192.0.2.1');assert.notEqual(sibling.enquiryId,one.enquiryId);
+  const path='ownedSchoolCentres/'+a.organisationId+'/enquiries';
+  assert.equal((await db.collection(path).get()).size,2);
+  const record=(await db.doc(path+'/'+one.enquiryId).get()).data();assert.equal(record.status,'new');assert(record.createdAt);assert(record.schoolEnquiryExpiresAt);
+  // Unauthenticated client REST requests exercise the emulator's security rules, not the Admin SDK.
+  const rest='http://'+host+'/v1/projects/'+projectId+'/databases/(default)/documents/';
+  for(const target of [path+'/'+one.enquiryId,'ownedSchoolPublicCampusMappings/dundigal']){
+   const read=await fetch(rest+target);assert.equal(read.status,403);
+   const write=await fetch(rest+target,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:{status:{stringValue:'forged'}}})});assert.equal(write.status,403);
+  }
+  const filters={organisationId:a.organisationId,afterId:null,status:'all',programme:'all',search:''};
+  assert.equal((await enquiry.list(headUid,filters)).newCount,2);
+  await assert.rejects(enquiry.list(headUid,{...filters,organisationId:b.organisationId}),{code:'permission-denied'});
+  await enquiry.update(adminUid,{organisationId:a.organisationId,enquiryId:one.enquiryId,expectedRevision:0,status:'contacted',assignedPersonId:headId,followUpDate:null,eventKind:'call',note:'Synthetic call'});
+  assert.equal((await enquiry.list(adminUid,filters)).newCount,1);
+  await enquiry.erase(adminUid,{organisationId:a.organisationId,enquiryId:one.enquiryId,expectedRevision:1,confirmErasure:true});
+  assert.equal((await db.doc(path+'/'+one.enquiryId).get()).exists,false);
+ }finally{await mapping.delete();await app.delete();}
 });

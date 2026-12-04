@@ -44,7 +44,7 @@ function Ledger({ledger,scope,mode,refresh}:{ledger:SchoolFeeLedger;scope:OwnedS
   try{
    const itemId=v('itemId'),item=available.find(i=>i.itemId===itemId),amountPaise=paise(v('amount'));
    if(!item||amountPaise>item.balancePaise)throw new Error('Amount exceeds this fee item’s remaining balance.');
-   const common={operationId:crypto.randomUUID().replaceAll('-','').toUpperCase(),itemId,amountPaise};
+   const common={operationId:crypto.randomUUID().replace(/-/g,'').toUpperCase(),itemId,amountPaise};
    if(kind==='payment'){
     const reference=method==='cash'?null:v('reference').toUpperCase();
     if(reference!==null&&!/^[A-Z0-9][A-Z0-9-]{3,79}$/.test(reference))throw new Error('Enter the verified transaction reference (letters, digits or hyphens).');
@@ -80,7 +80,7 @@ function Ledger({ledger,scope,mode,refresh}:{ledger:SchoolFeeLedger;scope:OwnedS
     <p>This cancels the full recorded payment, voids the receipt and restores the fee balance. It does not refund or transfer money. The original record remains in history.</p>
     <label className="block text-sm">Correction reason<input className={field} value={reversalReason} maxLength={120} onChange={v=>setReversalReason(v.target.value)} disabled={pending}/></label>
     <label className="flex gap-2"><input type="checkbox" checked={reversalConfirmed} onChange={v=>setReversalConfirmed(v.target.checked)} disabled={pending}/>I confirm this is a correction of an incorrectly recorded payment, not a refund.</label>
-    <div className="flex gap-2"><Button type="button" disabled={pending||!reversalConfirmed||!reversalReason.trim()} onClick={()=>void reverse({operationId:crypto.randomUUID().replaceAll('-','').toUpperCase(),originalOperationId:e.operationId,reason:reversalReason.trim()})}>Confirm reversal</Button><Button type="button" variant="outline" disabled={pending} onClick={()=>setReversalTarget(null)}>Cancel</Button></div>
+    <div className="flex gap-2"><Button type="button" disabled={pending||!reversalConfirmed||!reversalReason.trim()} onClick={()=>void reverse({operationId:crypto.randomUUID().replace(/-/g,'').toUpperCase(),originalOperationId:e.operationId,reason:reversalReason.trim()})}>Confirm reversal</Button><Button type="button" variant="outline" disabled={pending} onClick={()=>setReversalTarget(null)}>Cancel</Button></div>
    </div>}
   </li>)}</ul>}
   {uncertainReversal&&<Button type="button" variant="outline" disabled={pending} onClick={()=>void reverse(uncertainReversal)}>Retry exact reversal</Button>}
