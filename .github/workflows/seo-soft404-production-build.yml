@@ -5,6 +5,10 @@ on:
     paths:
       - 'firebase.json'
       - 'src/lib/publicRouteManifest.js'
+      - 'src/lib/publicSchool*.js'
+      - 'src/lib/publicSchool*.d.ts'
+      - 'scripts/test/public-school-*.node-test.mjs'
+      - 'scripts/test/fixtures/school-publication-paths.mjs'
       - 'scripts/test/seo-free-games-redirect.node-test.mjs'
       - 'package.json'
       - 'scripts/seo-rendered-html-check.mjs'

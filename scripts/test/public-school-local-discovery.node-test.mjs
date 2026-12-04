@@ -1,3 +1,4 @@
+import { EXPECTED_SCHOOL_PATHS } from './fixtures/school-publication-paths.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getPublicSchoolCampus } from '../../src/lib/publicSchoolCampuses.js';
@@ -23,7 +24,7 @@ test('citation review does not mistake observed listing data for approved contac
   assert.equal(review.status,'pending-verification');
   assert.equal(review.officialWebsite,'https://tinystepslearning.com/schools/dundigal');
   assert.ok(review.blockers.includes('business-profile-ownership-unverified'));
-  assert.ok(review.blockers.includes('website-not-published'));
+  assert.ok(!review.blockers.includes('website-not-published'));
   assert.ok(review.blockers.includes('entrance-pin-unverified'));
   assert.doesNotMatch(JSON.stringify(review),/88866|JC36/);
 });
@@ -47,7 +48,7 @@ test('parent visit guidance is factual without inventing catchment or travel tim
   const page=readFileSync(new URL('../../src/pages/public/schools/SchoolWebsitePreviewPage.tsx',import.meta.url),'utf8');
   assert.match(page,/schoolVisitGuidance\(campus\)/);
   assert.match(page,/getSchoolDetailPage\(campus, 'contact'\)/);
-  assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,[]);
+  assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,EXPECTED_SCHOOL_PATHS);
 });
 
 test('Business Profile handoff preserves the existing identity and uses only current offerings',()=>{
@@ -68,7 +69,7 @@ test('Business Profile handoff preserves the existing identity and uses only cur
 test('profile website handoff cannot infer ownership or live verification',()=>{
   const draft=getSchoolBusinessProfileDraft(campus,{publishedPaths:PUBLIC_SCHOOL_INDEXABLE_PATHS});
   assert.equal(draft.websiteLinkStatus,'blocked');
-  assert.deepEqual(draft.websiteBlockers,['business-profile-ownership-unverified','website-not-published','live-page-not-verified']);
+  assert.deepEqual(draft.websiteBlockers,['business-profile-ownership-unverified','live-page-not-verified']);
   assert.equal(draft.canonicalWebsite,'https://tinystepslearning.com/schools/dundigal');
   const url=new URL(draft.campaignWebsite);
   assert.equal(url.pathname,preview.path);

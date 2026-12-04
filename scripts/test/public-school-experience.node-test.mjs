@@ -1,3 +1,4 @@
+import { EXPECTED_SCHOOL_PATHS } from './fixtures/school-publication-paths.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -46,7 +47,7 @@ test('photo-free layout never displays a fake or placeholder campus photograph',
   assert.match(visuals,/width=\{asset.width\} height=\{asset.height\}/);
   assert.match(visuals,/loading="lazy"/);
   assert.doesNotMatch(visuals,/https?:\/\/|placeholder\.jpg|unsplash/);
-  assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,[]);
+  assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,EXPECTED_SCHOOL_PATHS);
 });
 
 test('premium refinement gives each page a specific editorial treatment without changing transport',()=>{
@@ -60,7 +61,7 @@ test('premium refinement gives each page a specific editorial treatment without 
   assert.match(visuals,/isJourney \?/);
   assert.match(actions,/useState<SchoolEnquiryIntent>\(initialIntent\)/);
   assert.match(actions,/if \(event\) trackEvent\(event.name, event.params\)/);
-  assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,[]);
+  assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,EXPECTED_SCHOOL_PATHS);
 });
 
 test('school pages reuse Tiny Steps public sunrise tokens and motion conventions',()=>{
@@ -81,5 +82,5 @@ test('school pages reuse Tiny Steps public sunrise tokens and motion conventions
     for(const [,name] of source.matchAll(/var\((--ts-sunrise-[a-z-]+)\)/g)) assert.ok(sharedCss.includes(name+':'),'Missing shared token '+name);
     assert.doesNotMatch(source,/data-animate=|opacity-0|animate-floatUp|animate-pulse/);
   }
-  assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,[]);
+  assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,EXPECTED_SCHOOL_PATHS);
 });

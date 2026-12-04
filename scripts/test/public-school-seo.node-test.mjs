@@ -1,3 +1,4 @@
+import { EXPECTED_SCHOOL_PATHS } from './fixtures/school-publication-paths.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getSchoolPreview, getSchoolPreviewDirectory } from '../../src/lib/publicSchoolPreviewModel.js';
@@ -55,12 +56,16 @@ test('answer content reflects actual offerings, no invented credentials or avail
   assert.ok(faq.some(([,answer])=>answer.includes('Tiny Steps')));
   assert.doesNotMatch(JSON.stringify(faq),/Grade 1|CBSE|IB|Montessori|5\.0|\u20b9/);
 });
-test('draft pages never enter existing SEO registries, sitemaps or prerender queues', () => {
-  assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,[]);
-  assert.deepEqual(PUBLIC_SCHOOL_SEO,{});
-  assert.deepEqual(SCHOOL_PRODUCTION_RENDERED_PATHS,[]);
+test('only the seven approved school pages enter SEO, sitemap and prerender inventories', () => {
+  assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,EXPECTED_SCHOOL_PATHS);
+  assert.deepEqual(SCHOOL_PRODUCTION_RENDERED_PATHS,EXPECTED_SCHOOL_PATHS);
   for(const collection of [PUBLIC_ROUTE_MANIFEST.map(entry=>entry.path),Object.keys(ROUTE_SEO_REGISTRY),SITEMAP_STATIC_ROUTES,PRERENDER_STATIC_ROUTES]) {
-    assert.equal(collection.some(item=>item==='/schools'||item.startsWith('/schools/')),false);
+    assert.deepEqual(collection.filter(item=>item==='/schools'||item.startsWith('/schools/')),EXPECTED_SCHOOL_PATHS);
+  }
+  for(const path of EXPECTED_SCHOOL_PATHS){
+    assert.equal(PUBLIC_SCHOOL_SEO[path].canonicalPath,path);
+    assert.match(PUBLIC_SCHOOL_SEO[path].robots,/^index, follow/);
+    assert.doesNotMatch(PUBLIC_SCHOOL_SEO[path].title,/Preview/);
   }
 });
 test('publication fails closed until rendering and approval agree', () => {

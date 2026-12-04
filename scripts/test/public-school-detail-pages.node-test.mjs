@@ -1,3 +1,4 @@
+import { EXPECTED_SCHOOL_PATHS } from './fixtures/school-publication-paths.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getSchoolPreview, getSchoolPreviewDirectory } from '../../src/lib/publicSchoolPreviewModel.js';
@@ -30,7 +31,7 @@ test('each page has distinct metadata, parent content and campus identity',()=>{
   }
 });
 test('publication metadata supports known detail pages only when parity is explicitly satisfied',()=>{
-  assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,[]);
+  assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,EXPECTED_SCHOOL_PATHS);
   const requestedPaths=['/schools',campus.path,...paths.map(segment=>campus.path+'/'+segment)];
   const result=createPublishedSchoolSeo({requestedPaths,renderedPaths:requestedPaths,campuses:getSchoolPreviewDirectory()});
   assert.equal(Object.keys(result).length,7);
@@ -57,5 +58,5 @@ test('Early Years pathway is shared by education and admissions, not daycare',()
   const page=readFileSync(new URL('../../src/pages/public/schools/SchoolWebsitePreviewPage.tsx',import.meta.url),'utf8');
   assert.equal((page.match(/<EarlyYearsPathway programme=\{campus.earlyYears\}/g)||[]).length,2);
   assert.match(page,/\['pre-primary', 'curriculum', 'admissions'\]\.includes\(detail.segment\)/);
-  assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,[]);
+  assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,EXPECTED_SCHOOL_PATHS);
 });

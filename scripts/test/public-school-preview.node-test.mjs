@@ -1,3 +1,4 @@
+import { EXPECTED_SCHOOL_PATHS } from './fixtures/school-publication-paths.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -20,7 +21,7 @@ test('projection excludes planned stages and unapproved contact fields', () => {
   assert.equal(view.admissionsWhatsApp,null);
   assert.equal('listedPhone' in view,false);
   assert.equal('verifiedEntranceCoordinates' in view,false);
-  assert.deepEqual(getPublishedSchoolPaths(),[]);
+  assert.deepEqual(getPublishedSchoolPaths(),EXPECTED_SCHOOL_PATHS);
 });
 test('maps URLs are validated independently', () => {
   const view = getSchoolPreview('dundigal');
@@ -38,7 +39,7 @@ test('router preview is development only and does not replace school routes', ()
   assert.doesNotMatch(gate[0], /path: 'school'/);
   assert.match(routes,/path: 'for-schools'/);
 });
-test('homepage uses noindex, deferred map and no unapproved admissions transport', () => {
+test('homepage respects preview robots, deferred map and no unapproved admissions transport', () => {
   const page = source('src/pages/public/schools/SchoolWebsitePreviewPage.tsx');
   assert.equal((page.match(/robots=\{seo\.robots\}/g)||[]).length,3);
   assert.equal((page.match(/robots="noindex, nofollow"/g)||[]).length,1);
@@ -51,6 +52,6 @@ test('homepage uses noindex, deferred map and no unapproved admissions transport
   assert.doesNotMatch(page,/listedPhone|listedAddress|<form\b|fetch\(|firebase/);
   for(const id of ['approach','programmes','admissions','visit','faq']) assert.ok(page.includes('id="' + id + '"'));
 });
-test('school drafts are not added to sitemap manifest or public analytics policy', () => {
+test('school sitemap paths are registry-driven and this release does not change analytics policy', () => {
   for (const path of ['src/lib/publicRouteManifest.js','src/lib/publicAnalyticsPathPolicy.js']) assert.doesNotMatch(source(path), /['"]\/schools(?:\/|['"])/);
 });

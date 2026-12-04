@@ -1,3 +1,4 @@
+import { EXPECTED_SCHOOL_PATHS } from './fixtures/school-publication-paths.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -10,12 +11,17 @@ import { SITEMAP_STATIC_ROUTES, PRERENDER_STATIC_ROUTES } from '../seo-route-inv
 const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
 const campuses=getSchoolPreviewDirectory();
 const root=campuses[0].path;
-test('current release retains zero unapproved published school paths',()=>{
-  assert.deepEqual(getPublishedSchoolPaths(),[]);
-  assert.deepEqual(SCHOOL_PRODUCTION_RENDERED_PATHS,[]);
-  assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,[]);
-  assert.deepEqual(getPublishedSchoolDirectory(SCHOOL_PRODUCTION_RENDERED_PATHS),[]);
-  for(const routes of [PUBLIC_ROUTE_MANIFEST.map(entry=>entry.path),Object.keys(PUBLIC_SCHOOL_SEO),SITEMAP_STATIC_ROUTES,PRERENDER_STATIC_ROUTES]) assert.equal(routes.some(path=>path==='/schools'||path.startsWith('/schools/')),false);
+test('current release publishes exactly the seven owner-approved routes and no draft routes',()=>{
+  assert.deepEqual(getPublishedSchoolPaths(),EXPECTED_SCHOOL_PATHS);
+  assert.deepEqual(SCHOOL_PRODUCTION_RENDERED_PATHS,EXPECTED_SCHOOL_PATHS);
+  assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,EXPECTED_SCHOOL_PATHS);
+  const published=getPublishedSchoolDirectory(SCHOOL_PRODUCTION_RENDERED_PATHS);
+  assert.equal(published.length,1);
+  assert.deepEqual(published[0].detailSegments,['pre-primary','daycare','curriculum','admissions','contact']);
+  assert.equal(published[0].admissionsPhone,null);
+  assert.equal(published[0].admissionsWhatsApp,null);
+  assert.equal(published[0].address,null);
+  for(const routes of [PUBLIC_ROUTE_MANIFEST.map(entry=>entry.path),Object.keys(PUBLIC_SCHOOL_SEO),SITEMAP_STATIC_ROUTES,PRERENDER_STATIC_ROUTES]) assert.deepEqual(routes.filter(path=>path==='/schools'||path.startsWith('/schools/')),EXPECTED_SCHOOL_PATHS);
 });
 test('exact production routes are limited to implemented approved pages',()=>{
   const approved=['/schools',root,root+'/pre-primary'];

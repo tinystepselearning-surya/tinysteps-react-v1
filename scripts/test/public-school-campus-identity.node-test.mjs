@@ -1,3 +1,4 @@
+import { EXPECTED_SCHOOL_PATHS } from './fixtures/school-publication-paths.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PUBLIC_SCHOOL_CAMPUSES, SCHOOL_DIRECTORY_PATH, getPublicSchoolCampus, schoolCampusPath, schoolCampusEntityId, getPublishedSchoolPaths } from '../../src/lib/publicSchoolCampuses.js';
@@ -15,11 +16,11 @@ test('current offerings do not include primary', () => {
   assert.deepEqual(campus.offerings.filter(item => item.availability === 'current').map(item => item.key), ['pre-primary','daycare']);
   assert.equal(campus.pages.find(page => page.segment === 'primary').publication, 'planned');
 });
-test('draft identity is immutable and excluded from public paths', () => {
-  assert.deepEqual(getPublishedSchoolPaths(), []);
+test('published identity is immutable and incomplete pages are excluded from public paths', () => {
+  assert.deepEqual(getPublishedSchoolPaths(), EXPECTED_SCHOOL_PATHS);
   assert.equal(new Set(PUBLIC_SCHOOL_CAMPUSES.map(item => item.slug)).size, PUBLIC_SCHOOL_CAMPUSES.length);
   assert.equal(new Set(campus.pages.map(page => page.segment)).size, campus.pages.length);
-  assert.throws(() => { campus.publication = 'published'; }, TypeError);
+  assert.throws(() => { campus.publication = 'draft'; }, TypeError);
 });
 test('map inputs are distinct from approved contact and coordinate facts', () => {
   assert.equal(campus.location.mapsShareUrl, 'https://maps.app.goo.gl/ASwb7caAgbYhgJj56');
