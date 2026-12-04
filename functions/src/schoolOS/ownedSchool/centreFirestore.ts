@@ -3,7 +3,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId, buildGuardianRelationshipId } from '../identity/idStrategy';
 import { createOwnedCentre, getOwnedCentre, setCentreHead, listOwnedCentres, type CentreDirectoryMode, type CentreDirectoryTransaction, type IdentityKeys } from './centreFoundation';
 
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, type SisAuthority } from './sisFoundation';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, type SisAuthority } from './sisFoundation';
 
 const keys: IdentityKeys = {
   auth: uid => buildAuthIdentityId('firebase', uid),
@@ -44,6 +44,12 @@ const sisAuthority: SisAuthority = {
   authorize: getOwnedCentre,
   guardianKey: (guardianPersonId, learnerPersonId, relationshipType) => buildGuardianRelationshipId({guardianPersonId, learnerPersonId, relationshipType}),
 };
+// Owned centre provisioning currently fixes Asia/Kolkata. Derive today's date on the server.
+function schoolLocalDate(): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(new Date());
+  const part = (type: string) => parts.find(item => item.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
 /** Server-only: caller identity must originate from a current verified Firebase session. */
 export function ownedSchoolSisService(db: admin.firestore.Firestore) {
   return {
@@ -51,6 +57,10 @@ export function ownedSchoolSisService(db: admin.firestore.Firestore) {
     closeYear: (uid: string, input: Parameters<typeof closeSchoolYear>[3]) => transaction(db, tx => closeSchoolYear(tx, sisAuthority, uid, input)),
     createSection: (uid: string, input: Parameters<typeof createSchoolSection>[3]) => transaction(db, tx => createSchoolSection(tx, sisAuthority, uid, input)),
     registerLearner: (uid: string, input: Parameters<typeof registerExistingLearner>[3]) => transaction(db, tx => registerExistingLearner(tx, sisAuthority, uid, input)),
+    approveAdmission: (uid: string, input: Parameters<typeof approveSchoolAdmission>[3]) => transaction(db, tx => approveSchoolAdmission(tx, sisAuthority, uid, input)),
+    completeAdmission: (uid: string, input: Parameters<typeof completeSchoolAdmission>[3]) => transaction(db, tx => completeSchoolAdmission(tx, sisAuthority, uid, input)),
+    revokeAdmission: (uid: string, input: Parameters<typeof revokeSchoolAdmission>[3]) => transaction(db, tx => revokeSchoolAdmission(tx, sisAuthority, uid, input)),
+    changeRegistration: (uid: string, input: Parameters<typeof changeSchoolRegistration>[3]) => transaction(db, tx => changeSchoolRegistration(tx, sisAuthority, uid, input, schoolLocalDate())),
     getLearner: (uid: string, input: Parameters<typeof getRegisteredLearner>[3]) => transaction(db, tx => getRegisteredLearner(tx, sisAuthority, uid, input)),
   };
 }

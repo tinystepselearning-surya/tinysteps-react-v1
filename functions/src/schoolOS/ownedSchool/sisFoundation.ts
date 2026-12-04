@@ -119,7 +119,7 @@ async function requireGuardian(tx: CentreTransaction, authority: SisAuthority, l
   state(matches(guardian, {schemaVersion: 1, personId: guardianPersonId, kind: 'adult', status: 'active'}));
   state(matches(relationship, {schemaVersion: 1, guardianRelationshipId: relationshipId, guardianPersonId, learnerPersonId, relationshipType, status: 'active'}));
 }
-export interface SchoolRegistration { organisationId: string; yearId: string; sectionId: string; learnerPersonId: string; admissionDate: string; status: 'registered' }
+export interface SchoolRegistration { organisationId: string; yearId: string; sectionId: string; learnerPersonId: string; admissionDate: string; status: 'registered' | 'withdrawn' }
 /** Only existing, explicitly selected canonical learner and guardian identities. Never creates or modifies identity records. */
 export async function registerExistingLearner(tx: CentreTransaction, authority: SisAuthority, callerUid: string, input: {organisationId: string; yearId: string; sectionId: string; learnerPersonId: string; guardianPersonId: string; relationshipType: 'parent' | 'guardian'; admissionDate: string}): Promise<SchoolRegistration> {
   const {organisationId, yearId, sectionId, learnerPersonId} = input;
@@ -142,13 +142,14 @@ export async function registerExistingLearner(tx: CentreTransaction, authority: 
   return registration;
 }
 /** Administrative student lookup only. Closed years remain readable; no teacher/guardian permission implied. */
-export async function getRegisteredLearner(tx: CentreTransaction, authority: SisAuthority, callerUid: string, input: {organisationId: string; yearId: string; learnerPersonId: string}): Promise<SchoolRegistration & {displayName: string; className: string; sectionName: string}> {
+export async function getRegisteredLearner(tx: CentreTransaction, authority: SisAuthority, callerUid: string, input: {organisationId: string; yearId: string; learnerPersonId: string}): Promise<SchoolRegistration & {displayName: string; className: string; sectionName: string; admissionNumber?: string; revision?: number}> {
   const {organisationId, yearId, learnerPersonId} = input;
   await actor(tx, authority, callerUid, organisationId);
   const year = await readYear(tx, organisationId, yearId);
   const data = await tx.get(registrationPath(organisationId, yearId, learnerPersonId));
   if (!data) throw new SisError('not-found');
-  state(matches(data, {schemaVersion: 1, organisationId, yearId, learnerPersonId, status: 'registered'}));
+  state(matches(data, {schemaVersion: 1, organisationId, yearId, learnerPersonId}));
+  state(data.status === 'registered' || data.status === 'withdrawn');
   const sectionId = code(data.sectionId), admissionDate = date(data.admissionDate);
   state(admissionDate >= year.startDate && admissionDate <= year.endDate);
   const section = await readSection(tx, organisationId, yearId, sectionId);
@@ -156,5 +157,127 @@ export async function getRegisteredLearner(tx: CentreTransaction, authority: Sis
   const person = await tx.get(`people/${learnerPersonId}`);
   state(matches(person, {schemaVersion: 1, personId: learnerPersonId, kind: 'learner'}));
   state(person.status === 'active' || person.status === 'suspended' || person.status === 'archived');
-  return {organisationId, yearId, sectionId, learnerPersonId, admissionDate, status: 'registered', displayName: name(person.displayName), className: section.className, sectionName: section.sectionName};
+  const revision = data.revision;
+  state(revision === undefined || (typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0));
+  return {organisationId, yearId, sectionId, learnerPersonId, admissionDate, status: data.status, displayName: name(person.displayName), className: section.className, sectionName: section.sectionName,
+    ...(data.admissionNumber === undefined ? {} : {admissionNumber: code(data.admissionNumber)}),
+    ...(typeof revision === 'number' ? {revision} : {})};
+}
+
+// SMS-02B: reviewed admissions and school-local lifecycle. No new global identity or login is created.
+interface AdmissionInput {
+  organisationId: string; yearId: string; sectionId: string; learnerPersonId: string;
+  guardianPersonId: string; relationshipType: 'parent' | 'guardian'; admissionDate: string;
+  approvalId: string; admissionNumber: string;
+}
+function approvalPath(organisationId: string, approvalId: string) {
+  return `${root(organisationId)}/admissionApprovals/${code(approvalId)}`;
+}
+function numberPath(organisationId: string, admissionNumber: string) {
+  return `${root(organisationId)}/admissionNumbers/${code(admissionNumber)}`;
+}
+function learnerNumberPath(organisationId: string, learnerPersonId: string) {
+  return `${root(organisationId)}/learnerAdmissionNumbers/${requireId(learnerPersonId)}`;
+}
+async function adminActor(tx: CentreTransaction, authority: SisAuthority, uid: string, organisationId: string): Promise<string> {
+  const actorId = await actor(tx, authority, uid, organisationId);
+  const roleId = authority.keys.role(actorId, 'admin');
+  if (!matches(await tx.get(`roleAssignments/${roleId}`), {schemaVersion: 1, roleAssignmentId: roleId, personId: actorId, role: 'admin', scopeType: 'global', scopeId: null, status: 'active'})) throw new SisError('permission-denied');
+  return actorId;
+}
+function admissionFields(input: AdmissionInput): AdmissionInput {
+  const relationshipType = input.relationshipType;
+  if (relationshipType !== 'parent' && relationshipType !== 'guardian') throw new SisError('invalid-argument');
+  return {organisationId: requireId(input.organisationId), yearId: code(input.yearId), sectionId: code(input.sectionId), learnerPersonId: requireId(input.learnerPersonId), guardianPersonId: requireId(input.guardianPersonId), relationshipType, admissionDate: date(input.admissionDate), approvalId: code(input.approvalId), admissionNumber: code(input.admissionNumber)};
+}
+async function checkAdmission(tx: CentreTransaction, authority: SisAuthority, input: AdmissionInput): Promise<{registration: SchoolRegistration; createNumber: boolean}> {
+  const {organisationId, yearId, sectionId, learnerPersonId, guardianPersonId, relationshipType, admissionDate, admissionNumber} = input;
+  const year = await readYear(tx, organisationId, yearId, true);
+  if (admissionDate < year.startDate || admissionDate > year.endDate) throw new SisError('invalid-argument');
+  await readSection(tx, organisationId, yearId, sectionId);
+  await activeLearner(tx, learnerPersonId);
+  await requireGuardian(tx, authority, learnerPersonId, guardianPersonId, relationshipType);
+  if (await tx.get(registrationPath(organisationId, yearId, learnerPersonId))) throw new SisError('already-exists');
+  const byNumber = await tx.get(numberPath(organisationId, admissionNumber));
+  const byLearner = await tx.get(learnerNumberPath(organisationId, learnerPersonId));
+  const expected = {schemaVersion: 1, organisationId, learnerPersonId, admissionNumber};
+  // Both indexes must agree, or both must be absent. Never repair a partial index implicitly.
+  if (byNumber !== null || byLearner !== null) state(matches(byNumber, expected) && matches(byLearner, expected));
+  return {registration: {organisationId, yearId, sectionId, learnerPersonId, admissionDate, status: 'registered'}, createNumber: byNumber === null && byLearner === null};
+}
+/** The administrator must first verify identity match, legitimate admission and guardian consent outside this service. */
+export async function approveSchoolAdmission(tx: CentreTransaction, authority: SisAuthority, uid: string, raw: AdmissionInput): Promise<{approvalId: string}> {
+  const input = admissionFields(raw);
+  const actorId = await adminActor(tx, authority, uid, input.organisationId);
+  const path = approvalPath(input.organisationId, input.approvalId);
+  if (await tx.get(path)) throw new SisError('already-exists');
+  await checkAdmission(tx, authority, input);
+  tx.create(path, {...audit(tx, actorId), ...input, status: 'approved'});
+  return {approvalId: input.approvalId};
+}
+/** No learner, guardian, section or date is accepted from the consuming head. All are bound to the approval. */
+export async function completeSchoolAdmission(tx: CentreTransaction, authority: SisAuthority, uid: string, input: {organisationId: string; approvalId: string}): Promise<SchoolRegistration & {admissionNumber: string}> {
+  const actorId = await actor(tx, authority, uid, input.organisationId);
+  const path = approvalPath(input.organisationId, input.approvalId);
+  const raw = await tx.get(path);
+  state(matches(raw, {schemaVersion: 1, organisationId: input.organisationId, approvalId: input.approvalId, status: 'approved'}));
+  const approved = admissionFields(raw as unknown as AdmissionInput);
+  const {registration, createNumber} = await checkAdmission(tx, authority, approved);
+  const fields = audit(tx, actorId);
+  const numberFields = {...fields, organisationId: approved.organisationId, learnerPersonId: approved.learnerPersonId, admissionNumber: approved.admissionNumber};
+  if (createNumber) {
+    tx.create(numberPath(approved.organisationId, approved.admissionNumber), numberFields);
+    tx.create(learnerNumberPath(approved.organisationId, approved.learnerPersonId), numberFields);
+  }
+  const result = {...registration, admissionNumber: approved.admissionNumber};
+  tx.create(registrationPath(approved.organisationId, approved.yearId, approved.learnerPersonId), {...fields, ...result, revision: 0, admissionApprovalId: approved.approvalId});
+  tx.update(path, {status: 'consumed', consumedAt: fields.updatedAt, consumedBy: actorId, updatedAt: fields.updatedAt, updatedBy: actorId});
+  return result;
+}
+export async function revokeSchoolAdmission(tx: CentreTransaction, authority: SisAuthority, uid: string, input: {organisationId: string; approvalId: string}): Promise<{changed: boolean}> {
+  const actorId = await adminActor(tx, authority, uid, input.organisationId);
+  const path = approvalPath(input.organisationId, input.approvalId);
+  const raw = await tx.get(path);
+  state(matches(raw, {schemaVersion: 1, organisationId: input.organisationId, approvalId: input.approvalId}));
+  if (raw.status === 'revoked') return {changed: false};
+  state(raw.status === 'approved');
+  const now = tx.timestamp();
+  tx.update(path, {status: 'revoked', revokedAt: now, revokedBy: actorId, updatedAt: now, updatedBy: actorId});
+  return {changed: true};
+}
+
+export type SchoolLifecycleInput = {organisationId: string; yearId: string; learnerPersonId: string; expectedRevision: number; effectiveDate: string; reason: string} & (
+  {action: 'transfer'; targetSectionId: string} | {action: 'withdraw'}
+);
+/** Append a dated event and update only the school's current registration in one transaction. */
+export async function changeSchoolRegistration(tx: CentreTransaction, authority: SisAuthority, uid: string, input: SchoolLifecycleInput, currentSchoolDate: string): Promise<{revision: number; status: SchoolRegistration['status']; sectionId: string}> {
+  const {organisationId, yearId, learnerPersonId, expectedRevision} = input;
+  if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || expectedRevision >= Number.MAX_SAFE_INTEGER || (input.action !== 'transfer' && input.action !== 'withdraw')) throw new SisError('invalid-argument');
+  const effectiveDate = date(input.effectiveDate), reason = name(input.reason);
+  const actorId = await actor(tx, authority, uid, organisationId);
+  const year = await readYear(tx, organisationId, yearId, true);
+  const path = registrationPath(organisationId, yearId, learnerPersonId);
+  const raw = await tx.get(path);
+  state(matches(raw, {schemaVersion: 1, organisationId, yearId, learnerPersonId, status: 'registered'}));
+  const priorRevision = raw.revision === undefined ? 0 : raw.revision;
+  state(priorRevision === expectedRevision);
+  const admissionDate = date(raw.admissionDate);
+  const previousDate = raw.lastLifecycleDate === undefined ? admissionDate : date(raw.lastLifecycleDate);
+  state(admissionDate >= year.startDate && admissionDate <= previousDate && previousDate <= year.endDate);
+  if (effectiveDate < previousDate || effectiveDate > year.endDate || effectiveDate > date(currentSchoolDate)) throw new SisError('invalid-argument');
+  const priorSectionId = code(raw.sectionId);
+  await readSection(tx, organisationId, yearId, priorSectionId);
+  const sectionId = input.action === 'transfer' ? code(input.targetSectionId) : priorSectionId;
+  if (input.action === 'transfer') {
+    if (sectionId === priorSectionId) throw new SisError('invalid-argument');
+    await readSection(tx, organisationId, yearId, sectionId);
+  }
+  const revision = expectedRevision + 1;
+  const eventPath = `${path}/registrationEvents/${revision}`;
+  state(await tx.get(eventPath) === null);
+  const status = input.action === 'withdraw' ? 'withdrawn' : 'registered';
+  const now = tx.timestamp();
+  tx.create(eventPath, {schemaVersion: 1, organisationId, yearId, learnerPersonId, revision, action: input.action, previousSectionId: priorSectionId, sectionId, previousStatus: 'registered', status, effectiveDate, reason, createdBy: actorId, createdAt: now});
+  tx.update(path, {sectionId, status, revision, lastLifecycleDate: effectiveDate, updatedAt: now, updatedBy: actorId});
+  return {revision, status, sectionId};
 }
