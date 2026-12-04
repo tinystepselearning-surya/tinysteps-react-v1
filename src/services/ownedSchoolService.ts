@@ -39,3 +39,14 @@ export async function readOwnedSchoolRoster(organisationId: string, yearId: stri
   if (!response?.year || !inScope(response.year) || !Array.isArray(response.sections) || !Array.isArray(response.students) || !response.sections.every(inScope) || !response.students.every(inScope)) throw new Error('Invalid school roster response');
   return response;
 }
+
+export async function createOwnedSchoolYear(input: {organisationId: string; yearId: string; label: string; startDate: string; endDate: string}): Promise<SchoolYearSummary> {
+  const response = await callFunction<{year: SchoolYearSummary}>('ownedSchoolSetupSis', {...input, action: 'createYear'});
+  if (!response?.year || response.year.organisationId !== input.organisationId || response.year.yearId !== input.yearId) throw new Error('Invalid setup response');
+  return response.year;
+}
+export async function createOwnedSchoolSection(input: {organisationId: string; yearId: string; sectionId: string; className: string; sectionName: string}): Promise<SchoolSectionSummary> {
+  const response = await callFunction<{section: SchoolSectionSummary}>('ownedSchoolSetupSis', {...input, action: 'createSection'});
+  if (!response?.section || response.section.organisationId !== input.organisationId || response.section.yearId !== input.yearId || response.section.sectionId !== input.sectionId) throw new Error('Invalid setup response');
+  return response.section;
+}
