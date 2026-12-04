@@ -138,8 +138,8 @@ function Campus({ campus, preview }: { campus: SchoolPreview; preview: boolean }
       <section id="admissions" className={frame + ' scroll-mt-8 py-10 sm:py-14'}>
         <h2 className={display + ' text-3xl sm:text-5xl'}>Find the right start for your child</h2>
         <p className="mt-4 max-w-3xl text-lg">We encourage families to understand the learning approach, ask questions and experience the campus before making a decision.</p>
-        <div className="mt-8 grid gap-4 md:grid-cols-3">{[['01', 'Explore the offerings', 'Understand the difference between early education and daycare.'], ['02', 'Plan a campus visit', 'Find the campus and prepare questions about learning, routines and care.'], ['03', 'Discuss admission', 'Confirm eligibility, availability, fees and next steps with the school.']].map(([num, title, description]) => <article key={num} className={card}><p className="font-semibold text-[var(--ts-sunrise-text-purple)]">{num}</p><h3 className="mt-3 text-xl font-bold">{title}</h3><p className="mt-3">{description}</p></article>)}</div>
         <SchoolAdmissionsActions campus={campus} programme={programme} onProgrammeChange={setProgramme} />
+        <div className="mt-6 grid gap-3 md:grid-cols-3">{[['01', 'Explore the offerings', 'Understand the difference between early education and daycare.'], ['02', 'Plan a campus visit', 'Find the campus and prepare questions about learning, routines and care.'], ['03', 'Discuss admission', 'Confirm eligibility, availability, fees and next steps with the school.']].map(([num, title, description]) => <article key={num} className={card}><p className="font-semibold text-[var(--ts-sunrise-text-purple)]">{num}</p><h3 className="mt-3 text-xl font-bold">{title}</h3><p className="mt-3">{description}</p></article>)}</div>
       </section>
       <section id="visit" className="scroll-mt-8 bg-[var(--ts-sunrise-blue)]">
         <div className={frame + ' grid gap-8 py-14 md:grid-cols-2 sm:py-20'}>

@@ -87,3 +87,30 @@ test('prepared campaign URLs are blocked until their release evidence is supplie
   const withoutDaycare=getSchoolCampaignReadiness({...campus,offerings:campus.offerings.filter(item=>item.key!=='daycare')});
   assert.equal(withoutDaycare.some(item=>item.target==='daycare'),false);
 });
+
+import { schoolEnquiryChoices, normalizeSchoolEnquiryPhone } from '../../src/lib/publicSchoolEnquiryForm.js';
+test('public enquiry UI choices use current campus classes and omit daycare ages',()=>{
+  const choices=schoolEnquiryChoices(campus);
+  assert.deepEqual(choices.map(c=>c.key),['pre-k','k1','k2','daycare','not-sure']);
+  assert.deepEqual(choices.slice(0,3).map(c=>c.description),['3–4 years','4–5 years','5–6 years']);
+  assert.equal(choices.find(c=>c.key==='daycare').description,'');
+  assert.deepEqual(schoolEnquiryChoices({...campus,offerings:[]}).map(c=>c.key),['not-sure']);
+});
+test('phone input accepts Indian mobiles and explicit international numbers',()=>{
+  assert.equal(normalizeSchoolEnquiryPhone('98765 43210'),'+919876543210');
+  assert.equal(normalizeSchoolEnquiryPhone('+91 98765-43210'),'+919876543210');
+  assert.equal(normalizeSchoolEnquiryPhone('+44 7700 900123'),'+447700900123');
+  for(const value of ['1234567890','+91 12345','javascript:alert(1)','9876543210x','+0 12345']) assert.equal(normalizeSchoolEnquiryPhone(value),null);
+});
+test('new public form is adapter-gated and cannot report simulated success',()=>{
+  const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
+  const form=read('src/pages/public/schools/SchoolEnquiryForm.tsx');
+  const actions=read('src/pages/public/schools/SchoolAdmissionsActions.tsx');
+  assert.match(actions,/import\.meta\.env\.DEV \|\| Boolean\(submitEnquiry\)/);
+  assert.match(form,/if \(!submitEnquiry \|\| inFlight.current \|\| receipt\) return/);
+  assert.match(form,/disabled=\{previewOnly \|\| pending\}/);
+  assert.match(form,/await submitEnquiry/);
+  assert.match(form,/Missing enquiry receipt/);
+  assert.match(form,/setReceipt\(result.enquiryId\)/);
+  assert.doesNotMatch(form,/localStorage|sessionStorage|fetch\(|trackEvent\(|firebase/);
+});

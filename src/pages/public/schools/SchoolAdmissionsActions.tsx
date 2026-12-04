@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import SchoolEnquiryForm from './SchoolEnquiryForm';
+import type { SubmitSchoolEnquiry } from '../../../lib/publicSchoolEnquiryForm.js';
 import type { SchoolPreview } from '../../../lib/publicSchoolPreviewModel.js';
 import { buildSchoolContactActions, buildSchoolContactEvent, getSchoolEnquiryOptions, type SchoolEnquiryIntent, type SchoolContactChannel } from '../../../lib/publicSchoolAdmissions.js';
 import { trackEvent } from '../../../lib/analytics';
@@ -12,15 +14,18 @@ export function trackSchoolContact(campus: SchoolPreview, programme: string, int
   if (event) trackEvent(event.name, event.params);
 }
 
-export default function SchoolAdmissionsActions({ campus, programme, onProgrammeChange, initialIntent = 'admissions' }: { campus: SchoolPreview; programme: string; onProgrammeChange: (value: string) => void; initialIntent?: SchoolEnquiryIntent }) {
+export default function SchoolAdmissionsActions({ campus, programme, onProgrammeChange, initialIntent = 'admissions', submitEnquiry }: { campus: SchoolPreview; programme: string; onProgrammeChange: (value: string) => void; initialIntent?: SchoolEnquiryIntent; submitEnquiry?: SubmitSchoolEnquiry }) {
   const [intent, setIntent] = useState<SchoolEnquiryIntent>(initialIntent);
   const actions = buildSchoolContactActions(campus, programme, intent);
   const options = getSchoolEnquiryOptions(campus);
   const track = (channel: SchoolContactChannel) => trackSchoolContact(campus, programme, intent, channel, 'admissions');
-  return <div className="mt-5 ts-sunrise-card rounded-[1.75rem] p-5 sm:p-7">
-    <h3 className="text-2xl font-bold">How can we help your family?</h3>
-    <p className="mt-3 text-[var(--ts-sunrise-body)]">Choose a programme and what you would like to discuss with the school.</p>
-    <div className="mt-6 grid gap-5 sm:grid-cols-2">
+  const showForm = import.meta.env.DEV || Boolean(submitEnquiry);
+  const hasContact = Boolean(actions.phoneHref || actions.whatsappHref);
+  return <div className="mt-5 ts-sunrise-card rounded-[1.75rem] p-4 sm:p-6">
+    {showForm ? <SchoolEnquiryForm campus={campus} programme={programme} onProgrammeChange={onProgrammeChange} intent={intent} onIntentChange={setIntent} submitEnquiry={submitEnquiry} /> : <>
+    <h3 className="font-heading text-xl font-bold">Admissions &amp; campus visits</h3>
+    <p className="mt-2 text-sm text-[var(--ts-sunrise-body)]">{hasContact ? 'Choose a programme and contact the school.' : 'Online enquiries are not available yet. Find our campus using the directions below.'}</p>
+    {hasContact && <div className="mt-4 grid gap-3 sm:grid-cols-2">
       <div>
         <label htmlFor="school-enquiry-programme" className="mb-2 block font-semibold">Programme of interest</label>
         <select id="school-enquiry-programme" value={programme} onChange={event => onProgrammeChange(event.target.value)} className="min-h-12 w-full rounded-xl border border-[var(--ts-sunrise-text-ocean)] bg-white px-3 py-2 text-base text-[var(--ts-sunrise-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
@@ -36,12 +41,13 @@ export default function SchoolAdmissionsActions({ campus, programme, onProgramme
             </label>)}
         </div>
       </fieldset>
-    </div>
-    <div className="mt-6 grid gap-3 sm:flex sm:flex-wrap">
+    </div>}
+    </>}
+    <div className="mt-4 flex flex-wrap gap-2">
       {actions.whatsappHref && <a className={filled} href={actions.whatsappHref} target="_blank" rel="noopener noreferrer" onClick={() => track('whatsapp')}>Enquire on WhatsApp</a>}
       {actions.phoneHref && <a className={outlined} href={actions.phoneHref} onClick={() => track('phone')}>Call the school</a>}
       {actions.directionsHref && <a className={outlined} href={actions.directionsHref} target="_blank" rel="noopener noreferrer" onClick={() => track('directions')}>Get directions</a>}
     </div>
-    {!actions.phoneHref && !actions.whatsappHref ? <p role="status" className="mt-4 text-sm">School admissions contact details are being confirmed. {actions.directionsHref ? 'You can use the directions link. ' : ''}No enquiry has been submitted.</p> : <p className="mt-4 text-sm">Contact the school to confirm availability and arrange a visit. Selecting a programme does not reserve a seat or confirm a booking.</p>}
+    {!showForm && hasContact && <p className="mt-3 text-sm">Contact the school to confirm availability and arrange a visit. Selecting a programme does not reserve a seat or confirm a booking.</p>}
   </div>;
 }
