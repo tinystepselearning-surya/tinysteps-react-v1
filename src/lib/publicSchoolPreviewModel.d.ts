@@ -1,3 +1,5 @@
+import type { SchoolMediaAsset } from './publicSchoolMedia.js';
+
 export interface SchoolPreview {
   slug: string;
   path: string;
@@ -9,6 +11,7 @@ export interface SchoolPreview {
   postalCode: string;
   offerings: { key: string; label: string }[];
   detailSegments: string[];
+  media: SchoolMediaAsset[];
   address: string | null;
   admissionsPhone: string | null;
   admissionsWhatsApp: string | null;

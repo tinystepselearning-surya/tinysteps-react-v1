@@ -1,4 +1,5 @@
 import { PUBLIC_SCHOOL_CAMPUSES, getPublicSchoolCampus, schoolCampusPath } from './publicSchoolCampuses.js';
+import { getApprovedSchoolMedia } from './publicSchoolMedia.js';
 function permittedMapUrl(value, kind) {
   if (!value) return null;
   try {
@@ -17,6 +18,7 @@ export function toSchoolPreview(campus) {
     slug, path: schoolCampusPath(campus), brandName, managementName, locality, region, country, postalCode,
     offerings: campus.offerings.filter(item => item.availability === 'current').map(({ key, label }) => ({ key, label })),
     detailSegments: campus.pages.filter(page => page.segment && ['draft', 'published'].includes(page.publication)).map(page => page.segment),
+    media: getApprovedSchoolMedia(campus),
     address: campus.location.approvedPostalAddress || null,
     admissionsPhone: campus.location.approvedAdmissionsPhone || null,
     admissionsWhatsApp: campus.location.approvedAdmissionsWhatsApp || null,

@@ -17,13 +17,13 @@ export default function SchoolAdmissionsActions({ campus, programme, onProgramme
   const actions = buildSchoolContactActions(campus, programme, intent);
   const options = getSchoolEnquiryOptions(campus);
   const track = (channel: SchoolContactChannel) => trackSchoolContact(campus, programme, intent, channel, 'admissions');
-  return <div className="mt-8 rounded-3xl border border-[#dce6df] bg-white p-6 sm:p-8">
+  return <div className="mt-8 rounded-3xl border border-[#dce6df] bg-white p-6 shadow-sm sm:p-8">
     <h3 className="text-2xl font-bold">How can we help your family?</h3>
     <p className="mt-3">Choose a programme and what you would like to discuss with the school.</p>
     <div className="mt-6 grid gap-5 sm:grid-cols-2">
       <div>
         <label htmlFor="school-enquiry-programme" className="mb-2 block font-semibold">Programme of interest</label>
-        <select id="school-enquiry-programme" value={programme} onChange={event => onProgrammeChange(event.target.value)} className="min-h-12 w-full rounded-xl border border-[#668b7d] bg-white px-3 py-2 text-[#203c35]">
+        <select id="school-enquiry-programme" value={programme} onChange={event => onProgrammeChange(event.target.value)} className="min-h-12 w-full rounded-xl border border-[#668b7d] bg-white px-3 py-2 text-base text-[#203c35] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
           {options.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
         </select>
       </div>
@@ -31,7 +31,7 @@ export default function SchoolAdmissionsActions({ campus, programme, onProgramme
         <legend className="mb-2 font-semibold">I would like to</legend>
         <div className="flex flex-wrap gap-3">
           {([{ value: 'admissions', label: 'Ask about admissions' }, { value: 'campus-visit', label: 'Plan a campus visit' }] as const).map(option =>
-            <label key={option.value} className="flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border border-[#668b7d] px-3 py-2">
+            <label key={option.value} className={'flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 ' + (intent === option.value ? 'border-[#24594c] bg-[#eaf2e8]' : 'border-[#668b7d] bg-white')}>
               <input type="radio" name="school-enquiry-intent" value={option.value} checked={intent === option.value} onChange={() => setIntent(option.value)} />{option.label}
             </label>)}
         </div>

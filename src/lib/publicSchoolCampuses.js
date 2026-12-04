@@ -20,6 +20,7 @@ export const PUBLIC_SCHOOL_CAMPUSES = freeze([{
   region: 'Telangana',
   country: 'India',
   postalCode: '500043',
+  media: [], // Add actual campus photos only after rights and content approval.
   offerings: [
     { key: 'pre-primary', label: 'Preschool / Pre-primary', availability: 'current' },
     { key: 'daycare', label: 'Daycare', availability: 'current' },
