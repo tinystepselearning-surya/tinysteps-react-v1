@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 const repoRoot = path.resolve(__dirname, '../../..');
 const read = (relativePath: string) => fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');
 
-describe('closed teacher recruitment', () => {
+describe('preschool recruitment open, online recruitment closed', () => {
   it('removes active JobPosting structured data from HTML and React SEO', () => {
     const indexHtml = read('index.html');
     const careersSource = read('src/pages/public/CareersPage.tsx');
@@ -18,7 +18,7 @@ describe('closed teacher recruitment', () => {
     expect(careersSource).toContain('jsonLd: [faqSchema, breadcrumbSchema]');
   });
 
-  it('shows a clear closing date and removes all public application routes', () => {
+  it('preserves the closed online cycle and restricts new recruitment to preschool', () => {
     const careersSource = read('src/pages/public/CareersPage.tsx');
     const headerSource = read('src/components/common/Header.tsx');
     const seoRegistry = read('src/lib/routeSeoRegistry.js');
@@ -31,9 +31,19 @@ describe('closed teacher recruitment', () => {
     expect(careersSource).toContain('id="apply"');
     expect(careersSource).not.toContain('wa.me/');
     expect(careersSource).not.toContain("collection(db, 'teacherInquiries')");
-    expect(headerSource).toContain('disabled={isCareersPage}');
-    expect(headerSource).toContain('Recruitment Closed');
-    expect(seoRegistry).toContain('Teacher Recruitment Closed');
+    expect(headerSource).not.toContain('disabled={isCareersPage}');
+    expect(headerSource).toContain('Preschool Careers');
+    expect(headerSource).toContain("document.getElementById('preschool-openings')");
+    expect(seoRegistry).toContain("'/careers': CAREERS_SEO");
+    expect(careersSource).toContain('<PreschoolRecruitmentSection />');
+    const preschool = read('src/pages/public/schools/PreschoolRecruitmentSection.tsx');
+    const recruitment = read('src/lib/preschoolRecruitment.js');
+    expect(preschool).toContain('buildPreschoolRecruitmentMailto(PUBLIC_CONTACT_EMAIL)');
+    expect(preschool).not.toContain("'@type': 'JobPosting'");
+    expect(preschool).not.toContain('teacherInquiries');
+    expect(recruitment).toContain("status: 'open'");
+    expect(recruitment).toContain("category: 'pre-primary-teaching'");
+    expect(recruitment).toContain('Online English teacher recruitment remains closed');
     const teacherBlock = rules.split('match /teacherInquiries/{inquiryId} {')[1]?.split('}')[0] || '';
     expect(teacherBlock).toContain('allow create: if isAdmin();');
     expect(teacherBlock).toContain('allow read, update, delete: if isAdmin();');

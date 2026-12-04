@@ -19,13 +19,14 @@ import {
 import { Button } from '@components/ui/button';
 import { Card } from '@components/ui/card';
 import { applySeo } from '../../lib/seo';
+import { CAREERS_SEO } from '../../lib/preschoolRecruitment.js';
+import PreschoolRecruitmentSection from './schools/PreschoolRecruitmentSection';
 
 const CAREERS_PATH = '/careers';
 const CAREERS_URL = 'https://tinystepslearning.com/careers';
 const CAREERS_CLOSED_DATE = '11 October 2026';
-const CAREERS_TITLE = 'Tiny Steps Learning Careers | Teacher Recruitment Closed';
-const CAREERS_DESCRIPTION =
-  'Tiny Steps Learning teacher positions are filled. Applications closed on 11 October 2026; no new teacher applications are being accepted.';
+const CAREERS_TITLE = CAREERS_SEO.title;
+const CAREERS_DESCRIPTION = CAREERS_SEO.description;
 
 const AT_A_GLANCE = [
   ['Role', 'Online English Teacher'],
@@ -144,7 +145,7 @@ const REQUIREMENTS = [
 const PROCESS_STEPS = [
   {
     title: 'Applications closed',
-    description: 'The 2026 teacher recruitment cycle closed on 11 October 2026. New applications are not being accepted.',
+    description: 'The 2026 online English teacher recruitment cycle closed on 11 October 2026. New online applications are not being accepted.',
     tone: 'border-blue-200 bg-blue-50/80',
   },
   {
@@ -168,7 +169,7 @@ const FAQS = [
   {
     question: 'Is Tiny Steps hiring remote online English teachers in India?',
     answer:
-      'No. Tiny Steps Learning filled its current online English teaching positions. Applications closed on 11 October 2026, and new applications are not being accepted at this time.',
+      'No. Tiny Steps Learning filled its online English teaching positions. Applications closed on 11 October 2026, and new online applications are not being accepted at this time.',
   },
   {
     question: 'Who was eligible for the most recent teaching roles?',
@@ -178,7 +179,7 @@ const FAQS = [
   {
     question: 'Does Tiny Steps consider teachers from other education platforms?',
     answer:
-      'The completed recruitment cycle considered experienced teachers from other education platforms. There are currently no open teacher vacancies or application submissions.',
+      'The completed recruitment cycle considered experienced teachers from other education platforms. There are currently no open online English teacher vacancies or online application submissions.',
   },
   {
     question: 'How much does Tiny Steps pay online teachers?',
@@ -198,12 +199,12 @@ const FAQS = [
   {
     question: 'How were selected teachers onboarded in the completed cycle?',
     answer:
-      'Selected teachers received preparation support, demo opportunities and scheduling assistance based on their availability and student demand. There are no open roles at present, and future onboarding terms may differ.',
+      'Selected teachers received preparation support, demo opportunities and scheduling assistance based on their availability and student demand. There are no open online English teaching roles at present, and future online onboarding terms may differ.',
   },
   {
     question: 'What subjects can I teach at Tiny Steps?',
     answer:
-      'Tiny Steps teacher roles have covered Phonics, Grammar, Public Speaking and Spoken English. All positions in the current recruitment cycle have been filled.',
+      'Tiny Steps teacher roles have covered Phonics, Grammar, Public Speaking and Spoken English. All online positions in that recruitment cycle have been filled.',
   },
   {
     question: 'Is phonics experience useful for a future teacher role?',
@@ -221,9 +222,9 @@ const FAQS = [
       'The completed 2026 recruitment cycle preferred teachers with around 3–4 teaching hours available daily. Future vacancies may have different scheduling requirements.',
   },
   {
-    question: 'Can I send my CV or supporting documents now?',
+    question: 'Can I send my CV for an online English teaching role now?',
     answer:
-      'No. Applications closed on 11 October 2026. Please do not send CVs or application materials for this completed recruitment cycle. This page will be updated if new positions become available.',
+      'No for online English teaching roles. Applications for that cycle closed on 11 October 2026. Please do not send CVs for the completed online recruitment cycle. Current preschool recruitment is listed separately above.',
   },
 ];
 
@@ -266,9 +267,9 @@ export default function CareersPage() {
       description: CAREERS_DESCRIPTION,
       keywords: [
         'Tiny Steps Learning careers',
-        'Tiny Steps Learning teacher recruitment closed',
-        'Tiny Steps Learning recruitment update',
-        'Tiny Steps Learning teaching team',
+        'preschool teacher jobs in Dundigal',
+        'pre-primary teacher careers',
+        'Little Champs preschool recruitment',
       ],
       canonicalPath: CAREERS_PATH,
       ogType: 'website',
@@ -278,6 +279,7 @@ export default function CareersPage() {
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-950">
+      <PreschoolRecruitmentSection />
       <section className="relative overflow-hidden border-b border-slate-200 bg-gradient-to-br from-[#FFE5EB] via-white to-blue-50 px-5 py-10 md:px-6 md:py-14">
         <div className="pointer-events-none absolute -left-24 top-8 h-64 w-64 rounded-full bg-[#CC8994]/30 blur-3xl" />
         <div className="pointer-events-none absolute -right-16 top-4 h-72 w-72 rounded-full bg-blue-200/35 blur-3xl" />
@@ -286,15 +288,15 @@ export default function CareersPage() {
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-[#E5C7D8] bg-white/90 px-4 py-2 text-sm font-bold text-[#54345D] shadow-sm backdrop-blur">
               <Sparkles className="h-4 w-4" aria-hidden="true" />
-              Teacher recruitment closed · 11 October 2026
+              Online teacher recruitment closed · 11 October 2026
             </div>
 
-            <h1 className="mt-5 max-w-4xl text-4xl font-black tracking-tight text-slate-950 sm:text-5xl md:text-6xl md:leading-[1.02]">
-              Teacher Recruitment Closed — All Positions Filled
-            </h1>
+            <h2 className="mt-5 max-w-4xl text-3xl font-black tracking-tight text-slate-950 sm:text-4xl md:leading-tight">
+              Online Teacher Recruitment Closed — All Positions Filled
+            </h2>
 
             <p className="mt-5 max-w-3xl text-lg leading-8 text-slate-600 md:text-xl">
-              All online English teaching positions for this recruitment cycle have been filled. Applications closed on 11 October 2026, and we are not accepting new teacher applications at this time.
+              All online English teaching positions for this recruitment cycle have been filled. Applications closed on 11 October 2026, and we are not accepting new online teacher applications at this time.
             </p>
 
             <div className="mt-6 flex flex-wrap gap-2.5 text-sm font-bold text-slate-700">
@@ -315,7 +317,7 @@ export default function CareersPage() {
             </div>
 
             <p className="mt-4 max-w-3xl text-sm leading-6 text-slate-500">
-              Thank you to everyone who expressed interest in joining Tiny Steps Learning. New teaching openings will be announced here if recruitment resumes.
+              Thank you to everyone who expressed interest in joining Tiny Steps Learning. New online teaching openings will be announced here if online recruitment resumes.
             </p>
           </div>
 
@@ -524,8 +526,8 @@ export default function CareersPage() {
         <div className="mx-auto max-w-6xl">
           <div className="mx-auto max-w-3xl text-center">
             <p className="text-sm font-black uppercase tracking-[0.2em] text-cyan-300">Selection process</p>
-            <h2 className="mt-3 text-3xl font-black tracking-tight md:text-4xl">How our teacher selection process works</h2>
-            <p className="mt-3 text-lg leading-8 text-slate-300">For reference, this is how our completed 2026 recruitment cycle worked. Applications are currently closed.</p>
+            <h2 className="mt-3 text-3xl font-black tracking-tight md:text-4xl">How our previous online teacher selection process worked</h2>
+            <p className="mt-3 text-lg leading-8 text-slate-300">For reference, this is how our completed 2026 online recruitment cycle worked. Online applications are currently closed.</p>
           </div>
 
           <ol className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -552,10 +554,10 @@ export default function CareersPage() {
           </span>
           <p className="mt-6 text-sm font-black uppercase tracking-[0.18em] text-blue-700">Teacher recruitment update</p>
           <h2 id="careers-closed-title" className="mt-3 text-3xl font-black tracking-tight text-slate-950 md:text-4xl">
-            Teaching positions filled — applications closed
+            Online teaching positions filled — applications closed
           </h2>
           <p className="mx-auto mt-5 max-w-2xl text-base leading-8 text-slate-700">
-            All teaching positions for the current recruitment cycle have been filled. Applications closed on 11 October 2026, and we are not accepting new teacher applications at this time.
+            All online English teaching positions for that recruitment cycle have been filled. Applications closed on 11 October 2026, and we are not accepting new online teacher applications at this time.
           </p>
           <p className="mx-auto mt-3 max-w-2xl text-sm leading-7 text-slate-500">
             Thank you to everyone who expressed interest in Tiny Steps Learning. If recruitment resumes, new vacancies will be announced here. Please do not send CVs or applications via WhatsApp for this closed cycle.
@@ -575,7 +577,7 @@ export default function CareersPage() {
             <p className="text-sm font-black uppercase tracking-[0.2em] text-blue-700">Teacher careers FAQ</p>
             <h2 className="mt-3 text-3xl font-black tracking-tight md:text-4xl">Questions about teaching at Tiny Steps</h2>
             <p className="mt-3 text-lg leading-8 text-slate-600">
-              Information about our previous teacher recruitment cycle. Applications are currently closed.
+              Information about our previous online teacher recruitment cycle. Online applications are currently closed.
             </p>
           </div>
 
@@ -636,7 +638,7 @@ export default function CareersPage() {
               <p className="mt-5 text-sm font-black uppercase tracking-[0.2em] text-cyan-800">Looking for English classes instead?</p>
               <h2 className="mt-2 text-2xl font-black tracking-tight">Parents and learners can explore our programs here</h2>
               <p className="mt-3 text-sm leading-7 text-slate-600">
-                Teacher recruitment is closed. If you are searching for phonics, grammar, spoken English or public speaking classes for a child, explore our learner programs instead.
+                Online teacher recruitment is closed. If you are searching for phonics, grammar, spoken English or public speaking classes for a child, explore our learner programs instead.
               </p>
               <Button asChild variant="outline" className="mt-5 rounded-full border-cyan-200 bg-white text-slate-950 hover:bg-cyan-50">
                 <Link to="/courses">
