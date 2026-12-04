@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { getSchoolPreview } from '../../src/lib/publicSchoolPreviewModel.js';
-import { buildSchoolContactActions, buildSchoolContactEvent, getSchoolEnquiryOptions, normalizeSchoolContactNumber, buildSchoolCampaignUrl, SCHOOL_CAMPAIGN_KEYS } from '../../src/lib/publicSchoolAdmissions.js';
+import { buildSchoolContactActions, buildSchoolContactEvent, getSchoolEnquiryOptions, normalizeSchoolContactNumber, buildSchoolCampaignUrl, getSchoolCampaignReadiness, SCHOOL_CAMPAIGN_KEYS } from '../../src/lib/publicSchoolAdmissions.js';
 
 const campus = getSchoolPreview('dundigal');
 test('admissions options reflect actual offerings only', () => {
@@ -55,4 +55,35 @@ test('preview interactions use native anchors and shared analytics, without coll
   assert.match(page,/actions.whatsappHref &&/);
   assert.match(page,/actions.phoneHref &&/);
   assert.doesNotMatch(page,/<form\b|localStorage|sessionStorage|fetch\(|generate_lead|assessment_booked/);
+});
+
+test('paid campaign routes match programme intent and preserve clean canonical paths', () => {
+  const base = new URL(buildSchoolCampaignUrl(campus,'google-search-ads'));
+  assert.equal(base.searchParams.get('utm_campaign'),'dundigal_local_school_search');
+  for (const target of ['pre-primary','daycare','admissions']) {
+    const url=new URL(buildSchoolCampaignUrl(campus,'google-search-ads',target));
+    assert.equal(url.pathname,campus.path+'/'+target);
+    assert.equal(url.searchParams.get('utm_campaign'),'dundigal_local_school_search_'+target.replaceAll('-','_'));
+    assert.equal(url.hash,'');
+  }
+  for(const target of ['primary','fees','../careers','https://example.com']) assert.throws(()=>buildSchoolCampaignUrl(campus,'google-search-ads',target),TypeError);
+  assert.throws(()=>buildSchoolCampaignUrl(campus,'google-business-profile','daycare'),TypeError);
+  assert.throws(()=>buildSchoolCampaignUrl({...campus,offerings:[]},'google-search-ads','daycare'),TypeError);
+});
+test('prepared campaign URLs are blocked until their release evidence is supplied', () => {
+  const draft=getSchoolCampaignReadiness(campus);
+  assert.equal(draft.length,17);
+  assert.ok(draft.every(item=>item.status==='blocked' && item.blockers.includes('destination-not-published')));
+  const paid=draft.find(item=>item.campaignKey==='google-search-ads'&&item.target==='daycare');
+  assert.ok(paid.blockers.includes('admissions-contact-not-approved'));
+  assert.ok(paid.blockers.includes('measurement-not-verified'));
+  const verified=getSchoolCampaignReadiness({...campus,admissionsWhatsApp:'+91 12345 67890'},{
+    publishedPaths:[campus.path,campus.path+'/daycare'],livePageVerified:true,contactDeliveryVerified:true,measurementVerified:true,
+  });
+  assert.equal(verified.find(item=>item.campaignKey==='google-search-ads'&&item.target==='daycare').status,'ready-for-review');
+  assert.equal(verified.find(item=>item.campaignKey==='google-search-ads'&&item.target==='pre-primary').status,'blocked');
+  assert.equal(verified.find(item=>item.campaignKey==='google-business-profile').status,'blocked');
+  assert.equal(verified.find(item=>item.campaignKey==='google-business-profile').blockers.includes('business-profile-ownership-not-verified'),true);
+  const withoutDaycare=getSchoolCampaignReadiness({...campus,offerings:campus.offerings.filter(item=>item.key!=='daycare')});
+  assert.equal(withoutDaycare.some(item=>item.target==='daycare'),false);
 });

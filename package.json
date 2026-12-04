@@ -25,6 +25,7 @@
     "seo:gsc-live-spotcheck": "node scripts/gsc-live-spotcheck.mjs",
     "test:gsc-live-spotcheck": "node --test scripts/test/gsc-live-spotcheck.node-test.mjs",
     "seo:public-games-navigation": "node scripts/check-public-game-seo-navigation.mjs",
+    "school:campaign-readiness": "node scripts/school-campaign-readiness.mjs",
     "test:school-public-seo": "node --test scripts/test/public-school-campus-identity.node-test.mjs scripts/test/public-school-preview.node-test.mjs scripts/test/public-school-seo.node-test.mjs scripts/test/public-school-admissions.node-test.mjs scripts/test/preschool-recruitment.node-test.mjs scripts/test/public-school-detail-pages.node-test.mjs scripts/test/public-school-experience.node-test.mjs",
     "seo:route-integrity": "npm run test:school-public-seo && node scripts/seo-route-integrity.mjs",
     "seo:indexability-report": "node scripts/generate-route-indexability-report.mjs",
