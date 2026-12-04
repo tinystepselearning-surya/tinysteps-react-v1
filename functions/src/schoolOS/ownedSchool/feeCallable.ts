@@ -20,13 +20,15 @@ export const ownedSchoolManageFees=onCall({region:'asia-south1',memory:'256MiB',
    case 'list':return await service.list(uid,input);
    case 'read':return await service.read(uid,input);
    case 'assign':return await service.assign(uid,input);
+   case 'ledger':return await service.ledger(uid,input);
+   case 'post':return await service.post(uid,input);
   }
  }catch(error){
   if(error instanceof HttpsError)throw error;
   if(error instanceof CentreError||error instanceof SisError){
    if(error.code==='permission-denied'||error.code==='not-found')throw new HttpsError('permission-denied','School finance access unavailable.');
    if(error.code==='invalid-argument')throw new HttpsError('invalid-argument','Check the fee details.');
-   if(error.code==='already-exists')throw new HttpsError('already-exists','Fee structure or assessment already exists.');
+   if(error.code==='already-exists')throw new HttpsError('already-exists','Fee structure, assessment or payment reference already exists.');
    throw new HttpsError('failed-precondition','Fee or registration records require review.');
   }
   throw new HttpsError('unavailable','Unable to verify the fee operation. Refresh before retrying.');

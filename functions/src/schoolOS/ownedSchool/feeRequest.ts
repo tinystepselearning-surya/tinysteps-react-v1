@@ -1,5 +1,5 @@
-import type {FeeScope,FeeStudentScope,FeePlanInput,FeeItem} from './sisFoundation';
-export type FeeRequest=(FeeScope&{action:'list'})|(FeePlanInput&{action:'create'})|(FeeStudentScope&({action:'read'}|{action:'assign';planId:string;reviewConfirmed:true}));
+import type {FeeScope,FeeStudentScope,FeePlanInput,FeeItem,FeeLedgerCommand} from './sisFoundation';
+export type FeeRequest=(FeeScope&{action:'list'})|(FeePlanInput&{action:'create'})|(FeeStudentScope&({action:'read'}|{action:'assign';planId:string;reviewConfirmed:true}|{action:'ledger'}))|(FeeLedgerCommand&{action:'post'});
 function rec(v:unknown):v is Record<string,unknown>{return !!v&&typeof v==='object'&&!Array.isArray(v);}
 function exact(d:Record<string,unknown>,keys:string[]){return Object.keys(d).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(d,k));}
 function code(v:unknown):v is string{return typeof v==='string'&&/^[A-Z0-9][A-Z0-9-]{0,31}$/.test(v);}
@@ -23,7 +23,15 @@ export function parseFeeRequest(value:unknown):FeeRequest|null{
  }
  if(!id(d.learnerPersonId))return null;
  const student={...scope,learnerPersonId:d.learnerPersonId};
- if(action==='read'&&exact(d,[...base,'learnerPersonId']))return {...student,action};
+ if((action==='read'||action==='ledger')&&exact(d,[...base,'learnerPersonId']))return {...student,action};
+ if(action==='post'&&code(d.operationId)&&code(d.itemId)&&typeof d.amountPaise==='number'&&Number.isSafeInteger(d.amountPaise)&&d.amountPaise>=1&&d.amountPaise<=100000000&&d.reviewConfirmed===true){
+  const common={...student,action:'post' as const,operationId:d.operationId,itemId:d.itemId,amountPaise:d.amountPaise,reviewConfirmed:true as const};
+  const keys=[...base,'learnerPersonId','operationId','itemId','amountPaise','reviewConfirmed','kind'];
+  if(d.kind==='concession'&&exact(d,[...keys,'reason'])&&text(d.reason))return {...common,kind:'concession',reason:d.reason.trim()};
+  if(d.kind==='payment'&&exact(d,[...keys,'receivedDate','method','reference'])&&date(d.receivedDate)&&(d.method==='cash'||d.method==='upi'||d.method==='bank-transfer')&&(d.method==='cash'?d.reference===null:typeof d.reference==='string'&&/^[A-Z0-9][A-Z0-9-]{3,79}$/.test(d.reference))){
+   return {...common,kind:'payment',receivedDate:d.receivedDate,method:d.method,reference:d.reference as string|null};
+  }
+ }
  if(action==='assign'&&exact(d,[...base,'learnerPersonId','planId','reviewConfirmed'])&&code(d.planId)&&d.reviewConfirmed===true)return {...student,action,planId:d.planId,reviewConfirmed:true};
  return null;
 }

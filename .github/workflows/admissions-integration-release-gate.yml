@@ -71,6 +71,8 @@ jobs:
               docs/architecture/OWNED_SCHOOL_SMS_04A_DAILY_ATTENDANCE.md|\
               docs/architecture/OWNED_SCHOOL_SMS_04B_ATTENDANCE_REPORTING.md|\
               docs/architecture/OWNED_SCHOOL_SMS_05A_FEE_ASSESSMENTS.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_05B_FEE_LEDGER.md|\
+              src/pages/school/OwnedSchoolFeeLedger.tsx|\
               functions/src/schoolOS/ownedSchool/feeCallable.ts|\
               functions/src/schoolOS/ownedSchool/feeRequest.ts|\
               src/pages/school/OwnedSchoolFeeManagement.tsx|\

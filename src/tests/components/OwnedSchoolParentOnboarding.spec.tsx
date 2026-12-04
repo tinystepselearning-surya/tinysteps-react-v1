@@ -14,7 +14,7 @@ function submit(){
  fireEvent.click(screen.getByRole('button',{name:'Create parent account'}));
 }
 describe('School parent onboarding UI',()=>{
- beforeEach(()=>create.mockReset());
+ beforeEach(()=>{create.mockReset();});
  it('locks the reviewed email, pre-fills name and never asks for a password',async()=>{
   create.mockResolvedValue({email:'parent@example.test',resetLink:'https://example.test/synthetic-reset'});
   const {onCreated}=mount();

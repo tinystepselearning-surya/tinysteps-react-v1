@@ -11,3 +11,12 @@ test('school fee parser accepts precise approved structure and assessment contra
 test('school fee parser rejects forged roles, client totals, negative amounts and malformed fee items',()=>{
  for(const input of [{...create,totalPaise:100000},{...create,role:'admin'},{...create,items:[{...item,amountPaise:-1}]},{...create,items:[{...item,amountPaise:1.5}]},{...create,items:[item,item]},{...create,items:[{...item,dueDate:'2026-02-30'}]},{...create,items:[{...item,discountPaise:100}]},{...assign,reviewConfirmed:false},{...assign,learnerPersonId:'../bad'},{...assign,admissionNumber:'TS-C1-0001'}])assert.equal(parseFeeRequest(input),null);
 });
+
+const payment={...scope,action:'post',learnerPersonId:'child',operationId:'PAY-001',itemId:'F-01',amountPaise:10000,kind:'payment',method:'upi',reference:'UPI-12345',receivedDate:'2026-12-04',reviewConfirmed:true};
+const concession={...scope,action:'post',learnerPersonId:'child',operationId:'CON-001',itemId:'F-01',amountPaise:1000,kind:'concession',reason:'Approved',reviewConfirmed:true};
+test('accepts exact payment, concession and ledger requests',()=>{
+ for(const input of [payment,concession,{...payment,method:'cash',reference:null},{...scope,action:'ledger',learnerPersonId:'child'}])assert.deepEqual(parseFeeRequest(input),input);
+});
+test('rejects caller-provided receipt or actor, fractional amounts, missing references and invalid dates',()=>{
+ for(const input of [{...payment,receiptNumber:'TS-C1-R-000001'},{...payment,actorId:'admin'},{...payment,amountPaise:1.5},{...payment,reference:null},{...payment,method:'cash'},{...payment,receivedDate:'2026-02-30'},{...payment,operationId:'../bad'},{...concession,reason:''},{...concession,reviewConfirmed:false}])assert.equal(parseFeeRequest(input),null);
+});

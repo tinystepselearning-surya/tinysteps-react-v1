@@ -1126,3 +1126,114 @@ export async function assignSchoolFeePlan(tx:CentreTransaction,authority:SisAuth
  tx.create(path,{...audit(tx,actorId),...assessment});
  return {assessment,changed:true};
 }
+
+/** SMS-05B: append-only recorded collections and approved concessions. */
+export type FeePaymentMethod='cash'|'upi'|'bank-transfer';
+export type FeeLedgerCommand=FeeStudentScope&{operationId:string;itemId:string;amountPaise:number;reviewConfirmed:true}&(
+ {kind:'payment';receivedDate:string;method:FeePaymentMethod;reference:string|null}|
+ {kind:'concession';reason:string});
+export type FeeLedgerEntry={operationId:string;itemId:string;amountPaise:number;entryDate:string;revision:number;kind:'payment';method:FeePaymentMethod;reference:string|null;receiptNumber:string}|{operationId:string;itemId:string;amountPaise:number;entryDate:string;revision:number;kind:'concession';reason:string};
+function feeAmount(v:unknown):number{
+ if(typeof v!=='number'||!Number.isSafeInteger(v)||v<1||v>MAX_FEE_PAISE)throw new SisError('invalid-argument');
+ return v;
+}
+function paymentReference(method:FeePaymentMethod,v:unknown):string|null{
+ if(method==='cash'){if(v!==null)throw new SisError('invalid-argument');return null;}
+ if(method!=='upi'&&method!=='bank-transfer')throw new SisError('invalid-argument');
+ if(typeof v!=='string'||! /^[A-Z0-9][A-Z0-9-]{3,79}$/.test(v))throw new SisError('invalid-argument');
+ return v;
+}
+function ledgerPath(scope:FeeStudentScope){return feeAccountPath(scope)+'/entries';}
+function ledgerStatePath(scope:FeeStudentScope){return feeAccountPath(scope)+'/controls/ledger';}
+function feeIdentity(scope:FeeStudentScope){return {organisationId:scope.organisationId,yearId:scope.yearId,learnerPersonId:scope.learnerPersonId};}
+function feeOperationPath(scope:FeeStudentScope,op:string){return root(scope.organisationId)+'/feeOperations/'+code(op);}
+function receiptPath(o:string,r:string){return root(o)+'/feeReceipts/'+admissionNumberCode(r);}
+async function ledgerFor(tx:SisReadTransaction,scope:FeeStudentScope,assessment:SchoolFeeAssessment,year:SchoolYear,today:string){
+ const [rows,control]=await Promise.all([tx.listChildren(ledgerPath(scope),201),tx.get(ledgerStatePath(scope))]);
+ state(rows.length<=200);
+ if(control)state(matches(control,{schemaVersion:1,...feeIdentity(scope),revision:rows.length}));
+ else state(rows.length===0);
+ const entries:FeeLedgerEntry[]=rows.map(({id,data})=>{
+  const operationId=code(id),itemId=code(data.itemId),amountPaise=feeAmount(data.amountPaise),entryDate=date(data.entryDate);
+  state(matches(data,{schemaVersion:1,...feeIdentity(scope),operationId,currency:'INR',admissionNumber:assessment.admissionNumber}));
+  state(assessment.items.some(i=>i.itemId===itemId)&&entryDate<=today);
+  state(typeof data.revision==='number'&&Number.isSafeInteger(data.revision)&&data.revision>=1);
+  const common={operationId,itemId,amountPaise,entryDate,revision:data.revision as number};
+  if(data.kind==='payment'){
+   state(entryDate>=year.startDate&&entryDate<=year.endDate);
+   const method=data.method;state(method==='cash'||method==='upi'||method==='bank-transfer');
+   return {...common,kind:'payment',method,reference:paymentReference(method,data.reference),receiptNumber:admissionNumberCode(data.receiptNumber)};
+  }
+  state(data.kind==='concession');return {...common,kind:'concession',reason:name(data.reason)};
+ }).sort((a,b)=>a.revision-b.revision);
+ state(entries.every((e,i)=>e.revision===i+1));
+ const items=assessment.items.map(i=>({...i,paidPaise:0,concessionPaise:0,balancePaise:i.amountPaise}));
+ for(const e of entries){
+  const item=items.find(i=>i.itemId===e.itemId)!;
+  state(item.balancePaise>=e.amountPaise);
+  item.balancePaise-=e.amountPaise;
+  if(e.kind==='payment')item.paidPaise+=e.amountPaise;else item.concessionPaise+=e.amountPaise;
+ }
+ const paidPaise=items.reduce((s,i)=>s+i.paidPaise,0),concessionPaise=items.reduce((s,i)=>s+i.concessionPaise,0),balancePaise=items.reduce((s,i)=>s+i.balancePaise,0);
+ return {entries,items,paidPaise,concessionPaise,balancePaise,overduePaise:items.filter(i=>i.dueDate<today).reduce((s,i)=>s+i.balancePaise,0),revision:rows.length,hasControl:control!==null};
+}
+export async function readSchoolFeeLedger(tx:SisReadTransaction,authority:SisAuthority,uid:string,scope:FeeStudentScope,today:string){
+ const r=await readSchoolFeeAssessment(tx,authority,uid,scope);
+ state(r.assessment!==null);
+ const year=await readYear(tx,scope.organisationId,scope.yearId);
+ const {hasControl:_,...ledger}=await ledgerFor(tx,scope,r.assessment,year,date(today));
+ return {...feeIdentity(scope),yearOpen:r.yearOpen,admissionNumber:r.assessment.admissionNumber,currency:'INR',asOf:today,totalPaise:r.assessment.totalPaise,...ledger};
+}
+export async function postSchoolFeeEntry(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeLedgerCommand,today:string){
+ const actorId=input.kind==='concession'?await adminActor(tx,authority,uid,input.organisationId):await actor(tx,authority,uid,input.organisationId);
+ if(input.reviewConfirmed!==true)throw new SisError('invalid-argument');
+ const year=await readYear(tx,input.organisationId,input.yearId,true);
+ const r=await readSchoolFeeAssessment(tx,authority,uid,input);
+ state(r.assessment!==null);
+ const assessment=r.assessment,operationId=code(input.operationId),itemId=code(input.itemId),amountPaise=feeAmount(input.amountPaise),now=date(today);
+ const details=input.kind==='payment'?{kind:'payment' as const,receivedDate:date(input.receivedDate),method:input.method,reference:paymentReference(input.method,input.reference)}:input.kind==='concession'?{kind:'concession' as const,reason:name(input.reason)}:null;
+ if(!details)throw new SisError('invalid-argument');
+ if(details.kind==='payment'&&(details.receivedDate<year.startDate||details.receivedDate>year.endDate||details.receivedDate>now))throw new SisError('invalid-argument');
+ const fingerprint=createHash('sha256').update(JSON.stringify([feeIdentity(input),operationId,itemId,amountPaise,details])).digest('hex');
+ const opPath=feeOperationPath(input,operationId),claim=await tx.get(opPath);
+ const ledger=await ledgerFor(tx,input,assessment,year,now);
+ const prior=ledger.entries.find(e=>e.operationId===operationId);
+ if(claim){
+  if(!matches(claim,{schemaVersion:1,...feeIdentity(input),operationId,fingerprint}))throw new SisError('already-exists');
+  state(prior!==undefined);
+  if(prior.kind==='payment')state(matches(await tx.get(receiptPath(input.organisationId,prior.receiptNumber)),{schemaVersion:1,...feeIdentity(input),operationId,receiptNumber:prior.receiptNumber}));
+  return {entry:prior,changed:false};
+ }
+ state(prior===undefined&&ledger.revision<200);
+ const item=ledger.items.find(i=>i.itemId===itemId);
+ state(item!==undefined&&item.balancePaise>=amountPaise);
+ const identity={...feeIdentity(input),operationId,admissionNumber:assessment.admissionNumber,currency:'INR'};
+ const revision=ledger.revision+1,common={operationId,itemId,amountPaise,revision};
+ let entry:FeeLedgerEntry;
+ let receipt:{path:string;counterPath:string;counter:RecordData|null;prefix:string;sequence:number;referencePath:string|null}|null=null;
+ if(details.kind==='payment'){
+  const centre=await tx.get(root(input.organisationId));
+  state(matches(centre,{schemaVersion:1,organisationId:input.organisationId,operatingModel:'owned'}));
+  const centreCode=code(centre.centreCode);state('owned-school-'+centreCode.toLowerCase()===input.organisationId);
+  const prefix='TS-'+centreCode+'-R-',counterPath=root(input.organisationId)+'/feeCounters/receipt',counter=await tx.get(counterPath);
+  let last=0;
+  if(counter){state(matches(counter,{schemaVersion:1,organisationId:input.organisationId,prefix})&&typeof counter.lastSequence==='number'&&Number.isSafeInteger(counter.lastSequence)&&counter.lastSequence>=0&&counter.lastSequence<Number.MAX_SAFE_INTEGER);last=counter.lastSequence as number;}
+  const sequence=last+1,receiptNumber=admissionNumberCode(prefix+String(sequence).padStart(6,'0')),path=receiptPath(input.organisationId,receiptNumber);
+  state(await tx.get(path)===null);
+  const referencePath=details.reference===null?null:root(input.organisationId)+'/feePaymentReferences/'+createHash('sha256').update(details.reference).digest('hex');
+  if(referencePath&&await tx.get(referencePath))throw new SisError('already-exists');
+  receipt={path,counterPath,counter,prefix,sequence,referencePath};
+  entry={...common,kind:'payment',entryDate:details.receivedDate,method:details.method,reference:details.reference,receiptNumber};
+ }else entry={...common,kind:'concession',entryDate:now,reason:details.reason};
+ const fields=audit(tx,actorId),controlFields={...feeIdentity(input),revision,updatedAt:fields.updatedAt,updatedBy:actorId};
+ tx.create(ledgerPath(input)+'/'+operationId,{...fields,...identity,...entry});
+ tx.create(opPath,{...fields,...identity,fingerprint});
+ if(ledger.hasControl)tx.update(ledgerStatePath(input),controlFields);else tx.create(ledgerStatePath(input),{...fields,...controlFields});
+ if(receipt&&entry.kind==='payment'){
+  tx.create(receipt.path,{...fields,...identity,receiptNumber:entry.receiptNumber,itemId,amountPaise,receivedDate:entry.entryDate});
+  const counterFields={organisationId:input.organisationId,prefix:receipt.prefix,lastSequence:receipt.sequence,updatedAt:fields.updatedAt,updatedBy:actorId};
+  if(receipt.counter)tx.update(receipt.counterPath,counterFields);else tx.create(receipt.counterPath,{...fields,...counterFields});
+  if(receipt.referencePath)tx.create(receipt.referencePath,{...fields,...identity,receiptNumber:entry.receiptNumber});
+ }
+ return {entry,changed:true};
+}

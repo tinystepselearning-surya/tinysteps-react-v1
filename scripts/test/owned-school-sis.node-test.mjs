@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createOwnedCentre, setCentreHead, getOwnedCentre, setSchoolTeacher, setClassroomTeacher, listTeacherCentres, requireSchoolTeacher, hasCurrentClassroomAssignment, requireClassroomTeacher } from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance, createSchoolFeePlan, listSchoolFeePlans, readSchoolFeeAssessment, assignSchoolFeePlan } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance, createSchoolFeePlan, listSchoolFeePlans, readSchoolFeeAssessment, assignSchoolFeePlan, readSchoolFeeLedger, postSchoolFeeEntry } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
 
 import { parseSisReadRequest } from '../../functions/src/schoolOS/ownedSchool/sisReadRequest.ts';
 import { parseSisFamilyRequest } from '../../functions/src/schoolOS/ownedSchool/sisFamilyRequest.ts';
@@ -760,4 +760,70 @@ test('closed year is read-only and fee plan dates cannot be invalidated by shrin
  assert.equal((await f.op(readSchoolFeeAssessment,'head',lookup)).yearOpen,false);
  await assert.rejects(f.op(assignSchoolFeePlan,'head',feeAssignment),failed);
  await assert.rejects(f.op(createSchoolFeePlan,'admin',{...feePlan,planId:'NEW'}),failed);
+});
+
+const payment={...lookup,operationId:'PAY-001',itemId:'F-01',kind:'payment',amountPaise:40000,method:'cash',reference:null,receivedDate:'2026-12-04',reviewConfirmed:true};
+const concession={...lookup,operationId:'CON-001',itemId:'F-02',kind:'concession',amountPaise:50050,reason:'Approved concession',reviewConfirmed:true};
+async function feeReady(){const f=await admitted();await f.op(createSchoolFeePlan,'admin',feePlan);await f.op(assignSchoolFeePlan,'head',feeAssignment);return f;}
+test('payment ledger derives exact item balances, receipt numbers and overdue totals without changing assessment',async()=>{
+ const f=await feeReady(),before=structuredClone(f.data.get(feeAccount));
+ const initial=await f.op(readSchoolFeeLedger,'head',lookup);
+ assert.equal(initial.balancePaise,350050);assert.equal(initial.paidPaise,0);assert.equal(initial.overduePaise,0);
+ const first=await f.op(postSchoolFeeEntry,'head',payment);
+ assert.equal(first.entry.receiptNumber,'TS-C1-R-000001');
+ const second=await f.op(postSchoolFeeEntry,'head',{...payment,operationId:'PAY-002',amountPaise:60000});
+ assert.equal(second.entry.receiptNumber,'TS-C1-R-000002');
+ await f.op(postSchoolFeeEntry,'admin',concession);
+ const result=await f.op(readSchoolFeeLedger,'head',lookup);
+ assert.equal(result.paidPaise,100000);assert.equal(result.concessionPaise,50050);assert.equal(result.balancePaise,200000);
+ assert.equal(result.revision,3);assert.equal(result.items[0].balancePaise,0);assert.equal(result.items[1].balancePaise,200000);
+ assert.deepEqual(f.data.get(feeAccount),before);
+});
+test('exact replay returns the same receipt without another financial write; changed operation IDs cannot overwrite',async()=>{
+ const f=await feeReady(),first=await f.op(postSchoolFeeEntry,'head',payment),before=structuredClone([...f.data]);
+ assert.deepEqual(await f.op(postSchoolFeeEntry,'head',payment),{entry:first.entry,changed:false});
+ await assert.rejects(f.op(postSchoolFeeEntry,'head',{...payment,amountPaise:1}),duplicate);
+ assert.deepEqual([...f.data],before);
+});
+test('digital reference claims prevent repeated collections even when method or request ID changes',async()=>{
+ const f=await feeReady();
+ const digital={...payment,method:'upi',reference:'UPI-12345678'};
+ await f.op(postSchoolFeeEntry,'head',digital);
+ const before=structuredClone([...f.data]);
+ await assert.rejects(f.op(postSchoolFeeEntry,'head',{...digital,operationId:'PAY-002',method:'bank-transfer'}),duplicate);
+ assert.deepEqual([...f.data],before);
+});
+test('concessions are central-admin only, never receipt-bearing, and cannot exceed remaining item balance',async()=>{
+ const f=await feeReady();
+ await assert.rejects(f.op(postSchoolFeeEntry,'head',concession),denied);
+ await assert.rejects(f.op(postSchoolFeeEntry,'admin',{...concession,reason:' '}),invalid);
+ await f.op(postSchoolFeeEntry,'head',payment);
+ await assert.rejects(f.op(postSchoolFeeEntry,'admin',{...concession,itemId:'F-01',amountPaise:60001}),failed);
+ const result=await f.op(postSchoolFeeEntry,'admin',concession);
+ assert.equal(result.entry.kind,'concession');assert.equal(result.entry.receiptNumber,undefined);
+ assert.equal((await f.op(postSchoolFeeEntry,'admin',concession)).changed,false);
+});
+test('rejects overpayment, unsupported methods, future dates and missing references before changing records',async()=>{
+ const f=await feeReady(),before=structuredClone([...f.data]);
+ for(const input of [{...payment,amountPaise:100001},{...payment,itemId:'MISSING'}])await assert.rejects(f.op(postSchoolFeeEntry,'head',input),failed);
+ for(const input of [{...payment,method:'upi'},{...payment,method:'card'},{...payment,amountPaise:0},{...payment,receivedDate:'2026-12-05'},{...payment,reference:'CASH-REF'},{...payment,reviewConfirmed:false}])await assert.rejects(f.op(postSchoolFeeEntry,'head',input),invalid);
+ assert.deepEqual([...f.data],before);
+});
+test('school fee ledger respects live scope and closed academic years, including withdrawn student balances',async()=>{
+ const f=await feeReady();
+ await assert.rejects(f.op(readSchoolFeeLedger,'outsider',lookup),denied);
+ await assert.rejects(f.op(postSchoolFeeEntry,'head',{...payment,organisationId:other}),denied);
+ f.data.set(registrationDoc,{...f.data.get(registrationDoc),status:'withdrawn'});
+ await f.op(postSchoolFeeEntry,'head',payment);
+ await f.close();
+ assert.equal((await f.op(readSchoolFeeLedger,'head',lookup)).yearOpen,false);
+ await assert.rejects(f.op(postSchoolFeeEntry,'head',{...payment,operationId:'PAY-002'}),failed);
+});
+test('corrupt receipt counter or ledger revision fails closed',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',payment);
+ const root='ownedSchoolCentres/'+org;
+ f.data.set(root+'/feeCounters/receipt',{...f.data.get(root+'/feeCounters/receipt'),lastSequence:0});
+ await assert.rejects(f.op(postSchoolFeeEntry,'head',{...payment,operationId:'PAY-002'}),failed);
+ f.data.set(feeAccount+'/controls/ledger',{...f.data.get(feeAccount+'/controls/ledger'),revision:9});
+ await assert.rejects(f.op(readSchoolFeeLedger,'head',lookup),failed);
 });

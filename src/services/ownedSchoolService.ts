@@ -306,3 +306,22 @@ export async function assignOwnedSchoolFeePlan(scope:OwnedSchoolProfileScope,pla
  if(!r||typeof r.changed!=='boolean'||!validSchoolFeePlan(r.assessment,scope)||r.assessment.planId!==planId||r.assessment.learnerPersonId!==scope.learnerPersonId)throw new Error('Invalid assessment result');
  return r;
 }
+
+export type SchoolFeePaymentMethod='cash'|'upi'|'bank-transfer';
+export type SchoolFeeLedgerEntry={operationId:string;itemId:string;amountPaise:number;entryDate:string;revision:number}&({kind:'payment';method:SchoolFeePaymentMethod;reference:string|null;receiptNumber:string}|{kind:'concession';reason:string});
+export type SchoolFeeLedgerCommand={operationId:string;itemId:string;amountPaise:number}&({kind:'payment';receivedDate:string;method:SchoolFeePaymentMethod;reference:string|null}|{kind:'concession';reason:string});
+export interface SchoolFeeLedger extends OwnedSchoolProfileScope {
+ yearOpen:boolean;admissionNumber:string;currency:'INR';asOf:string;totalPaise:number;paidPaise:number;concessionPaise:number;balancePaise:number;overduePaise:number;revision:number;
+ items:Array<SchoolFeeItem&{paidPaise:number;concessionPaise:number;balancePaise:number}>;
+ entries:SchoolFeeLedgerEntry[];
+}
+export async function readOwnedSchoolFeeLedger(scope:OwnedSchoolProfileScope):Promise<SchoolFeeLedger>{
+ const r=await callFunction<SchoolFeeLedger>('ownedSchoolManageFees',{action:'ledger',...scope});
+ if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.learnerPersonId!==scope.learnerPersonId||r.currency!=='INR'||!Array.isArray(r.items)||!Array.isArray(r.entries)||r.entries.length>200||r.entries.length!==r.revision||![r.totalPaise,r.paidPaise,r.concessionPaise,r.balancePaise,r.overduePaise].every(n=>Number.isSafeInteger(n)&&n>=0)||r.totalPaise!==r.paidPaise+r.concessionPaise+r.balancePaise||r.overduePaise>r.balancePaise)throw new Error('Invalid fee ledger');
+ return r;
+}
+export async function postOwnedSchoolFeeEntry(scope:OwnedSchoolProfileScope,input:SchoolFeeLedgerCommand){
+ const r=await callFunction<{entry:SchoolFeeLedgerEntry;changed:boolean}>('ownedSchoolManageFees',{action:'post',...scope,...input,reviewConfirmed:true});
+ if(!r||typeof r.changed!=='boolean'||r.entry?.operationId!==input.operationId||r.entry?.kind!==input.kind||r.entry?.itemId!==input.itemId||r.entry?.amountPaise!==input.amountPaise)throw new Error('Invalid financial entry response');
+ return r;
+}

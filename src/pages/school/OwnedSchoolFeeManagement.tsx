@@ -2,6 +2,7 @@ import {useRef,useState} from 'react';
 import type {FormEvent} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {Button} from '@components/ui/button';
+import OwnedSchoolFeeLedger from './OwnedSchoolFeeLedger';
 import {listOwnedSchoolFeePlans,createOwnedSchoolFeePlan,readOwnedSchoolFeeAssessment,assignOwnedSchoolFeePlan,type SchoolFeeItem,type SchoolFeePlan,type SchoolYearSummary,type SchoolSectionSummary,type OwnedSchoolMode,type OwnedSchoolProfileScope,type SchoolFeeAssessmentResult} from '../../services/ownedSchoolService';
 const field='w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
 const opts={staleTime:0,gcTime:0,retry:false as const,refetchOnMount:'always' as const,refetchOnWindowFocus:'always' as const};
@@ -63,7 +64,7 @@ function StudentFeeAccount({uid,mode,scope}:{uid:string;mode:OwnedSchoolMode;sco
  if(q.isFetching)return <p role="status" className="text-sm">Checking student fees…</p>;
  if(q.isError||!q.data)return <div role="alert" className="text-sm">Student fee record unavailable. <Button type="button" variant="outline" onClick={()=>void q.refetch()}>Retry</Button></div>;
  const r=q.data;
- return <div className="space-y-3 rounded border p-3"><h4 className="font-semibold">Student fee assessment</h4>{r.assessment?<><p className="text-sm">{r.assessment.label} · {r.assessment.admissionNumber} · Assessed {r.assessment.assessedDate}</p><FeeItems plan={r.assessment}/><p className="text-xs text-slate-500">Assessment only. Payment records, adjustments and actual outstanding balances are not yet available.</p></>:<><p className="text-sm">No fee structure assigned.</p>{r.yearOpen&&r.student.status==='registered'&&r.student.admissionNumber&&<AssignPlan uid={uid} mode={mode} scope={scope} record={r} onSaved={()=>void q.refetch()}/>}</>}</div>;
+ return <div className="space-y-3 rounded border p-3"><h4 className="font-semibold">Student fee assessment</h4>{r.assessment?<><p className="text-sm">{r.assessment.label} · {r.assessment.admissionNumber} · Assessed {r.assessment.assessedDate}</p><FeeItems plan={r.assessment}/><OwnedSchoolFeeLedger uid={uid} mode={mode} scope={scope}/></>:<><p className="text-sm">No fee structure assigned.</p>{r.yearOpen&&r.student.status==='registered'&&r.student.admissionNumber&&<AssignPlan uid={uid} mode={mode} scope={scope} record={r} onSaved={()=>void q.refetch()}/>}</>}</div>;
 }
 function AssignPlan({uid,mode,scope,record,onSaved}:{uid:string;mode:OwnedSchoolMode;scope:OwnedSchoolProfileScope;record:SchoolFeeAssessmentResult;onSaved:()=>void}){
  const [selected,setSelected]=useState(''),[confirmed,setConfirmed]=useState(false),[pending,setPending]=useState(false),[notice,setNotice]=useState('');
