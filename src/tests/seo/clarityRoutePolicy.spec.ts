@@ -49,7 +49,7 @@ describe('Microsoft Clarity route policy', () => {
       '/surya/analytics',
       '/Surya/login',
       '/teacher/teacher-1/students',
-      '/parent/profile',
+      '/parent/profile', '/parent/school',
       '/parents/payments',
       '/kids/games/phonics',
       '/student/dashboard',

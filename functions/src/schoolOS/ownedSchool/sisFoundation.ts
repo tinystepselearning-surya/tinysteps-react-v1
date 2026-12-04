@@ -1644,7 +1644,7 @@ export async function listSchoolParentChildren(tx:SisReadTransaction,authority:S
 export async function listSchoolParentApprovals(tx:SchoolProfileTransaction,authority:SchoolParentAuthority,uid:string,scope:SchoolProfileScope){
  await adminActor(tx,authority,uid,scope.organisationId);
  const registration=await tx.get(registrationPath(scope.organisationId,scope.yearId,scope.learnerPersonId));
- state(matches(registration,{schemaVersion:1,...scope}));
+ state(matches(registration,{schemaVersion:1,organisationId:scope.organisationId,yearId:scope.yearId,learnerPersonId:scope.learnerPersonId}));
  const links=await tx.listLearnerGuardianLinks(scope.learnerPersonId,51);state(links.length<=50);
  const approvals:Array<{guardianPersonId:string;relationshipType:'parent'|'guardian';displayName:string;eligible:boolean;approved:boolean;requiresReview:boolean}>=[];
  for(const {id,data} of links){

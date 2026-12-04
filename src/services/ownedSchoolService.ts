@@ -432,3 +432,31 @@ export async function reviewOwnedSchoolOpening(scope:OwnedSchoolProfileScope,inp
  if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.learnerPersonId!==scope.learnerPersonId||r.cutoffDate!==input.cutoffDate||r.sourceReference!==input.sourceReference||!Array.isArray(r.items)||r.items.length!==input.items.length||!input.items.every(i=>r.items.some(j=>i.itemId===j.itemId&&i.historicalPaidPaise===j.historicalPaidPaise&&i.historicalConcessionPaise===j.historicalConcessionPaise))||!(/^[a-f0-9]{64}$/.test(r.fingerprint))||(fingerprint&&r.fingerprint!==fingerprint)||typeof r.changed!=='boolean'||typeof r.alreadyRecorded!=='boolean'||(!fingerprint&&r.changed)||![r.totalPaise,r.historicalPaidPaise,r.historicalConcessionPaise,r.openingOutstandingPaise].every(n=>Number.isSafeInteger(n)&&n>=0)||r.totalPaise!==r.historicalPaidPaise+r.historicalConcessionPaise+r.openingOutstandingPaise||r.historicalPaidPaise!==input.items.reduce((s,i)=>s+i.historicalPaidPaise,0)||r.historicalConcessionPaise!==input.items.reduce((s,i)=>s+i.historicalConcessionPaise,0))throw new Error('Invalid opening balance response');
  return r;
 }
+
+export interface OwnedSchoolParentChild {
+ child:OwnedSchoolProfileScope&{displayName:string;admissionNumber:string;admissionDate:string;sectionId:string;className:string;sectionName:string};
+ schoolName:string;academicYearLabel:string;asOf:string;
+}
+function validParentChild(v:OwnedSchoolParentChild){
+ return !!v&&!!v.child&&[v.child.organisationId,v.child.yearId,v.child.learnerPersonId,v.child.displayName,v.child.admissionNumber,v.child.admissionDate,v.child.sectionId,v.child.className,v.child.sectionName,v.schoolName,v.academicYearLabel,v.asOf].every(s=>typeof s==='string'&&s.length>0)&&/^owned-school-[a-z0-9][a-z0-9-]{1,31}$/.test(v.child.organisationId)&&/^20\d{2}-\d{2}-\d{2}$/.test(v.asOf);
+}
+export async function listOwnedSchoolParentChildren():Promise<OwnedSchoolParentChild[]>{
+ const r=await callFunction<{children:OwnedSchoolParentChild[]}>('ownedSchoolParentWorkspace',{action:'list'});
+ if(!r||!Array.isArray(r.children)||r.children.length>50||!r.children.every(validParentChild)||new Set(r.children.map(v=>JSON.stringify([v.child.organisationId,v.child.yearId,v.child.learnerPersonId]))).size!==r.children.length)throw new Error('Invalid child directory');
+ return r.children;
+}
+export async function readOwnedSchoolParentChild(scope:OwnedSchoolProfileScope):Promise<OwnedSchoolParentChild>{
+ const r=await callFunction<OwnedSchoolParentChild>('ownedSchoolParentWorkspace',{action:'child',...scope});
+ if(!validParentChild(r)||r.child.organisationId!==scope.organisationId||r.child.yearId!==scope.yearId||r.child.learnerPersonId!==scope.learnerPersonId)throw new Error('Invalid child profile');
+ return r;
+}
+export type SchoolParentApproval=OwnedSchoolGuardianChoice&{displayName:string;eligible:boolean;approved:boolean;requiresReview:boolean};
+export async function listOwnedSchoolParentApprovals(scope:OwnedSchoolProfileScope):Promise<SchoolParentApproval[]>{
+ const r=await callFunction<{approvals:SchoolParentApproval[]}>('ownedSchoolParentWorkspace',{action:'approvals',...scope});
+ if(!r||!Array.isArray(r.approvals)||r.approvals.length>50||!r.approvals.every(a=>!!a&&typeof a.guardianPersonId==='string'&&typeof a.displayName==='string'&&(a.relationshipType==='parent'||a.relationshipType==='guardian')&&typeof a.eligible==='boolean'&&typeof a.approved==='boolean'&&typeof a.requiresReview==='boolean'))throw new Error('Invalid school access approvals');
+ return r.approvals;
+}
+export async function setOwnedSchoolParentAccess(scope:OwnedSchoolProfileScope,choice:OwnedSchoolGuardianChoice,active:boolean):Promise<void>{
+ const r=await callFunction<{changed:boolean}>('ownedSchoolParentWorkspace',{action:'set',...scope,guardianPersonId:choice.guardianPersonId,relationshipType:choice.relationshipType,active,reviewConfirmed:true});
+ if(!r||typeof r.changed!=='boolean')throw new Error('Invalid school access response');
+}

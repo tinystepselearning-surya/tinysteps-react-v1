@@ -93,6 +93,10 @@ jobs:
               functions/src/schoolOS/ownedSchool/parentCallable.ts|\
               functions/src/schoolOS/ownedSchool/parentRequest.ts|\
               scripts/test/owned-school-parent-request.node-test.mjs|\
+              src/pages/school/OwnedSchoolParentWorkspace.tsx|\
+              src/pages/school/OwnedSchoolParentApprovals.tsx|\
+              src/pages/parent/ParentDashboard.tsx|\
+              src/tests/components/OwnedSchoolParentWorkspace.spec.tsx|\
               src/pages/school/OwnedSchoolFeeLedger.tsx|\
               functions/src/schoolOS/ownedSchool/feeCallable.ts|\
               functions/src/schoolOS/ownedSchool/feeRequest.ts|\

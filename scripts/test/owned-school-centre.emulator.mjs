@@ -11,7 +11,7 @@ if (!/^(127\.0\.0\.1|localhost):[0-9]+$/.test(host)) {
 }
 const require = createRequire(new URL('../../functions/package.json', import.meta.url));
 const admin = require('firebase-admin');
-const { ownedCentreService, ownedSchoolSisService, ownedSchoolEnquiryService, ownedSchoolFeeService } = require('./lib/schoolOS/ownedSchool/centreFirestore.js');
+const { ownedCentreService, ownedSchoolSisService, ownedSchoolEnquiryService, ownedSchoolFeeService, ownedSchoolParentService } = require('./lib/schoolOS/ownedSchool/centreFirestore.js');
 const { refreshAuthAccessReadModelStrict } = require('./lib/schoolOS/identity/authAccessReadModelMaintenance.js');
 const { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId, buildGuardianRelationshipId } = require('./lib/schoolOS/identity/idStrategy.js');
 
@@ -134,6 +134,18 @@ test('real Firestore concurrent admissions allocate distinct sequential numbers 
   assert.equal(refundSummary.totals.grossValidCollectionsPaise,30000);assert.equal(refundSummary.totals.refundedPaise,10000);assert.equal(refundSummary.totals.paidPaise,20000);assert.equal(refundSummary.totals.balancePaise,80000);
   await assert.rejects(fees.summary(adminUid,feeScope,true,false),{code:'failed-precondition'});
   const refundedReceipt=await fees.receipt(adminUid,{...studentScope,operationId:newPayment.operationId},true,true,true);assert.equal(refundedReceipt.refundedPaise,10000);assert.equal(refundedReceipt.netRetainedPaise,20000);
+  const parentUid='parent-num-'+suffix,parentAuthId=buildAuthIdentityId('firebase',parentUid),parentRoleId=buildRoleAssignmentId({personId:guardianId,role:'parent',scopeType:'global',scopeId:null});
+  await db.doc('authIdentities/'+parentAuthId).create({schemaVersion:1,authIdentityId:parentAuthId,provider:'firebase',providerSubject:parentUid,personId:guardianId,status:'active'});
+  await db.doc('users/'+parentUid).create({uid:parentUid,canonicalPersonId:guardianId,role:'parent',status:'active'});
+  await db.doc('roleAssignments/'+parentRoleId).create({schemaVersion:1,roleAssignmentId:parentRoleId,personId:guardianId,role:'parent',scopeType:'global',scopeId:null,status:'active'});
+  const parents=ownedSchoolParentService(db),grant={...studentScope,guardianPersonId:guardianId,relationshipType:'parent',active:true,reviewConfirmed:true};
+  assert.deepEqual(await parents.list(parentUid),{children:[]});
+  await parents.set(adminUid,grant);
+  assert.equal((await parents.list(parentUid)).children.length,1);
+  assert.equal((await parents.child(parentUid,studentScope)).child.learnerPersonId,learners[0]);
+  await assert.rejects(parents.child(parentUid,{...studentScope,learnerPersonId:learners[1]}),{code:'permission-denied'});
+  await parents.set(adminUid,{...grant,active:false});
+  assert.deepEqual(await parents.list(parentUid),{children:[]});
   const next='2027-28';
   await sis.createYear(adminUid,{...year,yearId:next,label:next,startDate:'2027-06-01',endDate:'2028-03-31'});
   await sis.createSection(adminUid,{...section,yearId:next});
