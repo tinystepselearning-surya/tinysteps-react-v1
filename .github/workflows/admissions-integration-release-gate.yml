@@ -60,6 +60,10 @@ jobs:
               .github/workflows/owned-school-foundation.yml|\
               docs/architecture/OWNED_SCHOOL_SMS_R01B_CENTRE_ADMIN.md|\
               docs/architecture/OWNED_SCHOOL_SMS_02C3B_INTAKE.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_02D1_PARENT_ONBOARDING.md|\
+              src/pages/school/OwnedSchoolParentOnboarding.tsx|\
+              src/tests/components/OwnedSchoolParentOnboarding.spec.tsx|\
+              src/tests/services/ownedSchoolParentOnboarding.spec.ts|\
               functions/src/schoolOS/ownedSchool/sisIntakeCallable.ts|\
               functions/src/schoolOS/ownedSchool/sisIntakeRequest.ts|\
               scripts/test/owned-school-sis-intake-request.node-test.mjs|\

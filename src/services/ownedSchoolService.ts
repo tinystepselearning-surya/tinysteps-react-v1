@@ -124,3 +124,18 @@ export async function approveOwnedSchoolIntake(input:{organisationId:string;year
  if(result?.approvalId!==input.intakeId)throw new Error('Invalid intake approval response');
  return result.approvalId;
 }
+
+/** Reuse the existing central canonical writer, with no password or school-specific role. */
+export async function createReviewedSchoolParent(input:{email:string;displayName:string;phoneCountryCode?:string;phoneLocal?:string}):Promise<{email:string;resetLink:string|null}>{
+ const email=input.email.trim().toLowerCase();
+ const result=await callFunction<{success:boolean;code?:string;uid?:string;email?:string;role?:string;resetLink?:string|null}>('adminCreateUser',{
+  email,displayName:input.displayName.trim(),role:'parent',status:'active',
+  ...(input.phoneCountryCode&&input.phoneLocal?{phoneCountryCode:input.phoneCountryCode,phoneLocal:input.phoneLocal}:{})
+ });
+ if(result?.success===false){
+  const code=result.code==='already-exists'?'already-exists':result.code==='permission-denied'?'permission-denied':'unconfirmed';
+  throw Object.assign(new Error('Parent creation not confirmed'),{code});
+ }
+ if(result?.success!==true||typeof result.uid!=='string'||result.email!==email||result.role!=='parent')throw new Error('Parent creation not confirmed');
+ return {email,resetLink:typeof result.resetLink==='string'&&result.resetLink.startsWith('https://')?result.resetLink:null};
+}

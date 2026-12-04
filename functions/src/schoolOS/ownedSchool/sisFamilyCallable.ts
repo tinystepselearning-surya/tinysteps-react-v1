@@ -21,6 +21,14 @@ export const ownedSchoolReviewFamily = onCall({region:'asia-south1',memory:'256M
     if (family) {
       const target = await admin.auth().getUser(family.parent.accountUid);
       if (target.disabled || target.email?.trim().toLowerCase() !== input.email) throw new HttpsError('failed-precondition','The parent account requires review.');
+    } else {
+      // A missing compatibility record must not be mistaken for a new identity.
+      try {
+        await admin.auth().getUserByEmail(input.email);
+        throw new HttpsError('failed-precondition','An existing account requires central reconciliation.');
+      } catch(error) {
+        if ((error as {code?:string}|null)?.code !== 'auth/user-not-found') throw error;
+      }
     }
     return {family};
   } catch(error) {

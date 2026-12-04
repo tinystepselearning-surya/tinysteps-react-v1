@@ -91,7 +91,7 @@ function ReviewForm({row,onSaved,onClose}:{row:OwnedSchoolIntakeRow;onSaved:()=>
  return <div className="space-y-3 rounded-md border p-3"><div className="flex justify-between gap-2"><h5 className="font-medium">Review request for {row.learnerName}</h5><Button type="button" variant="outline" disabled={pending} onClick={onClose}>Close</Button></div>
   <p className="text-sm">Submitted guardian: {row.guardianName} · {row.guardianEmail}. Placement: {row.sectionId} · {row.admissionDate}.</p>
   <p className="text-xs text-slate-500">Compare the submitted details with the actual identities. Create a central account or learner only if none exists. Approval retains the requested section and date.</p>
-  {!pending&&<OwnedSchoolFamilyReview organisationId={row.organisationId} initialEmail={row.guardianEmail??''} onSelect={setSelection}/>}
+  {!pending&&<OwnedSchoolFamilyReview organisationId={row.organisationId} initialEmail={row.guardianEmail??''} initialGuardianName={row.guardianName??''} onSelect={setSelection}/>}
   {selection&&<form onSubmit={submit} className="space-y-3"><fieldset disabled={pending} className="space-y-3">
    <p className="text-sm">Selected: {selection.learnerName} · {selection.guardianName} ({selection.relationshipType})</p>
    <label className="block space-y-1 text-sm">Admission number<input name="admissionNumber" required maxLength={32} pattern="[A-Za-z0-9][A-Za-z0-9\\-]{0,31}" className={field} autoComplete="off"/></label>
