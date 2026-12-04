@@ -34,3 +34,8 @@ test('fee report accepts only canonical centre/year and nullable safe cursor',()
  for(const afterId of [null,'child-01']){const input={...scope,action:'report',afterId};assert.deepEqual(parseFeeRequest(input),input);}
  for(const input of [{...scope,action:'report'},{...scope,action:'report',afterId:'../bad'},{...scope,action:'report',afterId:null,role:'admin'},{...scope,action:'report',afterId:null,limit:500}])assert.equal(parseFeeRequest(input),null);
 });
+
+test('centre fee summary accepts only centre and academic year, not client amounts or filters',()=>{
+ const input={...scope,action:'summary'};assert.deepEqual(parseFeeRequest(input),input);
+ for(const extra of [{afterId:null},{role:'admin'},{paidPaise:0},{sectionId:'PRE-K-A'},{asOf:'2026-12-04'}])assert.equal(parseFeeRequest({...input,...extra}),null);
+});

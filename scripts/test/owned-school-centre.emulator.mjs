@@ -113,6 +113,9 @@ test('real Firestore concurrent admissions allocate distinct sequential numbers 
   assert.equal(report.students.length,2);assert.equal(report.nextCursor,null);
   assert.equal(report.students.find(s=>s.learnerPersonId===learners[0]).fees.balancePaise,100000);
   assert.equal(report.students.find(s=>s.learnerPersonId===learners[1]).fees,null);
+  const summary=await fees.summary(adminUid,feeScope);
+  assert.equal(summary.registrationCount,2);assert.equal(summary.assessedCount,1);assert.equal(summary.unassessedCount,1);
+  assert.equal(summary.totals.totalPaise,100000);assert.equal(summary.totals.balancePaise,100000);
   const next='2027-28';
   await sis.createYear(adminUid,{...year,yearId:next,label:next,startDate:'2027-06-01',endDate:'2028-03-31'});
   await sis.createSection(adminUid,{...section,yearId:next});

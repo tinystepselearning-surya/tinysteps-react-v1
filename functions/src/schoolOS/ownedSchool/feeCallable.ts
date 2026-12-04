@@ -22,6 +22,7 @@ export const ownedSchoolManageFees=onCall({region:'asia-south1',memory:'256MiB',
    case 'assign':return await service.assign(uid,input);
    case 'ledger':return await service.ledger(uid,input);
    case 'report':return await service.report(uid,input);
+   case 'summary':return await service.summary(uid,input);
    case 'post':return await service.post(uid,input);
    case 'reverse':return await service.reverse(uid,input);
    case 'receipt':return await service.receipt(uid,input);

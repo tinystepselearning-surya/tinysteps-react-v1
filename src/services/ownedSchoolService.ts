@@ -380,3 +380,14 @@ export async function readOwnedSchoolFeeReport(scope:SchoolAttendanceReportScope
  if(!r.students.every(s=>!!s&&typeof s.learnerPersonId==='string'&&s.learnerPersonId.length>0&&typeof s.displayName==='string'&&typeof s.className==='string'&&typeof s.sectionName==='string'&&typeof s.sectionId==='string'&&(s.status==='registered'||s.status==='withdrawn')&&(s.admissionNumber===null||typeof s.admissionNumber==='string')&&(s.fees===null||validFeeReportAmounts(s.fees)))||new Set(r.students.map(s=>s.learnerPersonId)).size!==r.students.length||(r.nextCursor!==null&&(r.students.length!==10||r.nextCursor!==r.students[9].learnerPersonId||r.nextCursor===afterId)))throw new Error('Invalid school fee report rows');
  return r;
 }
+
+export interface SchoolFeeSummary extends SchoolAttendanceReportScope {
+ yearOpen:boolean;currency:'INR';asOf:string;registrationCount:number;assessedCount:number;unassessedCount:number;settledCount:number;outstandingCount:number;overdueCount:number;totals:SchoolFeeReportAmounts;
+}
+export async function readOwnedSchoolFeeSummary(scope:SchoolAttendanceReportScope):Promise<SchoolFeeSummary>{
+ const r=await callFunction<SchoolFeeSummary>('ownedSchoolManageFees',{action:'summary',...scope});
+ if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.currency!=='INR'||typeof r.yearOpen!=='boolean'||typeof r.asOf!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(r.asOf)||!validFeeReportAmounts(r.totals))throw new Error('Invalid fee summary');
+ const counts=[r.registrationCount,r.assessedCount,r.unassessedCount,r.settledCount,r.outstandingCount,r.overdueCount];
+ if(!counts.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=100)||r.registrationCount!==r.assessedCount+r.unassessedCount||r.assessedCount!==r.settledCount+r.outstandingCount||r.overdueCount>r.outstandingCount||(r.outstandingCount===0)!==(r.totals.balancePaise===0)||(r.overdueCount===0)!==(r.totals.overduePaise===0)||(r.assessedCount===0)!==(r.totals.totalPaise===0))throw new Error('Invalid fee summary counts');
+ return r;
+}
