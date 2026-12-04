@@ -950,3 +950,54 @@ test('centre fee summary fails closed on inconsistent ledger records',async()=>{
  const path=feeAccount+'/entries/'+payment.operationId;f.data.set(path,{...f.data.get(path),amountPaise:999999});
  await assert.rejects(f.op(readSchoolFeeSummary,'head',feeScope),failed);
 });
+
+const allocatedPayment={...lookup,operationId:'ALLOC-001',kind:'payment',allocations:[{itemId:'F-02',amountPaise:100000},{itemId:'F-01',amountPaise:40000}],method:'upi',reference:'UPI-ALLOC-001',receivedDate:'2026-12-04',reviewConfirmed:true};
+test('allocated payment atomically applies two items with one operation, receipt, and reference',async()=>{
+ const f=await feeReady();
+ const result=await f.op(postSchoolFeeEntry,'head',allocatedPayment);
+ assert.equal(result.changed,true);assert.equal(result.entry.amountPaise,140000);assert.equal(result.entry.receiptNumber,'TS-C1-R-000001');
+ assert.deepEqual(result.entry.allocations,[{itemId:'F-01',amountPaise:40000},{itemId:'F-02',amountPaise:100000}]);
+ const ledger=await f.op(readSchoolFeeLedger,'head',lookup);
+ assert.equal(ledger.revision,1);assert.equal(ledger.paidPaise,140000);assert.equal(ledger.balancePaise,210050);
+ assert.equal(ledger.items[0].balancePaise,60000);assert.equal(ledger.items[1].balancePaise,150050);
+ const receipt=await f.op(readSchoolPaymentReceipt,'head',{...lookup,operationId:allocatedPayment.operationId});
+ assert.equal(receipt.itemLabel,'Multiple fee items');assert.deepEqual(receipt.allocationItems,[{itemId:'F-01',amountPaise:40000,label:'Admission'},{itemId:'F-02',amountPaise:100000,label:'Tuition instalment'}]);
+ const next=await f.op(postSchoolFeeEntry,'head',payment);assert.equal(next.entry.receiptNumber,'TS-C1-R-000002');
+});
+test('allocated payment canonical retry is idempotent; modified amounts and reused digital references are rejected',async()=>{
+ const f=await feeReady(),first=await f.op(postSchoolFeeEntry,'head',allocatedPayment),before=structuredClone([...f.data]);
+ assert.deepEqual(await f.op(postSchoolFeeEntry,'head',{...allocatedPayment,allocations:[...allocatedPayment.allocations].reverse()}),{entry:first.entry,changed:false});
+ await assert.rejects(f.op(postSchoolFeeEntry,'head',{...allocatedPayment,allocations:[{itemId:'F-01',amountPaise:40001},allocatedPayment.allocations[0]]}),duplicate);
+ await assert.rejects(f.op(postSchoolFeeEntry,'head',{...payment,method:'upi',reference:allocatedPayment.reference}),duplicate);
+ assert.deepEqual([...f.data],before);
+});
+test('allocated payment rejects invalid or duplicate items and over-allocation without partial writes',async()=>{
+ const f=await feeReady(),before=structuredClone([...f.data]);
+ for(const allocations of [[],[{itemId:'F-01',amountPaise:1}],[{itemId:'F-01',amountPaise:1},{itemId:'F-01',amountPaise:2}],[{itemId:'F-01',amountPaise:1.5},{itemId:'F-02',amountPaise:1}],[{itemId:'F-01',amountPaise:1},{itemId:'F-02',amountPaise:0}]])await assert.rejects(f.op(postSchoolFeeEntry,'head',{...allocatedPayment,allocations}),invalid);
+ for(const allocations of [[{itemId:'F-01',amountPaise:100001},{itemId:'F-02',amountPaise:1}],[{itemId:'F-01',amountPaise:1},{itemId:'F-99',amountPaise:1}]])await assert.rejects(f.op(postSchoolFeeEntry,'head',{...allocatedPayment,allocations}),failed);
+ await assert.rejects(f.op(postSchoolFeeEntry,'outsider',allocatedPayment),denied);
+ await assert.rejects(f.op(postSchoolFeeEntry,'head',{...allocatedPayment,organisationId:other}),denied);
+ assert.deepEqual([...f.data],before);
+});
+test('full allocated reversal restores every item, preserves original receipt and leaves digital reference reserved',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',allocatedPayment);await f.op(postSchoolFeeEntry,'admin',concession);
+ const receiptPath='ownedSchoolCentres/'+org+'/feeReceipts/TS-C1-R-000001',original=structuredClone(f.data.get(receiptPath));
+ const command={...reversal,originalOperationId:allocatedPayment.operationId};
+ await assert.rejects(f.op(reverseSchoolFeePayment,'head',command),denied);
+ const reversed=await f.op(reverseSchoolFeePayment,'admin',command);assert.equal(reversed.entry.amountPaise,140000);assert.equal(reversed.entry.allocations.length,2);
+ assert.deepEqual(f.data.get(receiptPath),original);
+ const ledger=await f.op(readSchoolFeeLedger,'head',lookup);assert.equal(ledger.paidPaise,0);assert.equal(ledger.balancePaise,300000);assert.equal(ledger.items[0].balancePaise,100000);assert.equal(ledger.items[1].balancePaise,200000);
+ const receipt=await f.op(readSchoolPaymentReceipt,'head',{...lookup,operationId:allocatedPayment.operationId});assert.equal(receipt.status,'void');
+ await assert.rejects(f.op(postSchoolFeeEntry,'head',{...allocatedPayment,operationId:'ALLOC-002'}),duplicate);
+ assert.equal((await f.op(readSchoolFeeSummary,'head',feeScope)).totals.balancePaise,300000);
+});
+test('allocated receipt and ledger fail closed if recorded allocation is corrupted',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',allocatedPayment);
+ const rp='ownedSchoolCentres/'+org+'/feeReceipts/TS-C1-R-000001',receipt=f.data.get(rp);
+ f.data.set(rp,{...receipt,allocations:[{itemId:'F-01',amountPaise:1},{itemId:'F-02',amountPaise:139999}]});
+ await assert.rejects(f.op(readSchoolPaymentReceipt,'head',{...lookup,operationId:allocatedPayment.operationId}),failed);
+ f.data.set(rp,receipt);
+ const ep=feeAccount+'/entries/'+allocatedPayment.operationId,entry=f.data.get(ep);
+ f.data.set(ep,{...entry,allocations:[{itemId:'F-01',amountPaise:1},{itemId:'F-02',amountPaise:1}]});
+ await assert.rejects(f.op(readSchoolFeeLedger,'head',lookup),failed);
+});
