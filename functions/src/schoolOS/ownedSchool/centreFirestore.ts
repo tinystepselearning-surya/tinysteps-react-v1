@@ -1,16 +1,16 @@
 import type * as admin from 'firebase-admin';
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue, FieldPath } from 'firebase-admin/firestore';
 import { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId, buildGuardianRelationshipId } from '../identity/idStrategy';
 import { createOwnedCentre, getOwnedCentre, setCentreHead, listOwnedCentres, requireAdmin, type CentreDirectoryMode, type CentreDirectoryTransaction, type IdentityKeys } from './centreFoundation';
 
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, type SisFamilyTransaction, type SisFamilyAuthority, type SisReadTransaction } from './sisFoundation';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, type SisIntakeTransaction, type SisFamilyTransaction, type SisFamilyAuthority, type SisReadTransaction } from './sisFoundation';
 
 const keys: IdentityKeys = {
   auth: uid => buildAuthIdentityId('firebase', uid),
   role: (personId, role, organisationId) => buildRoleAssignmentId({personId, role, scopeType: organisationId ? 'organisation' : 'global', scopeId: organisationId ?? null}),
   membership: (personId, organisationId) => buildOrganisationMembershipId({personId, organisationId, role: 'schoolAdmin'}),
 };
-function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirectoryTransaction & SisReadTransaction & SisFamilyTransaction) => Promise<T>): Promise<T> {
+function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirectoryTransaction & SisReadTransaction & SisFamilyTransaction & SisIntakeTransaction) => Promise<T>): Promise<T> {
   return db.runTransaction(async native => command({
     get: async path => {
       const snap = await native.get(db.doc(path));
@@ -23,6 +23,12 @@ function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirec
     listGuardianLinks: async (personId, limit) => {
       const snap = await native.get(db.collection('guardianRelationships').where('guardianPersonId','==',personId).limit(limit));
       return snap.docs.map(doc => ({id:doc.id,data:doc.data()}));
+    },
+    listIntakePage: async (path, afterId, limit) => {
+      const ordered=db.collection(path).orderBy(FieldPath.documentId());
+      const query=afterId===null?ordered:ordered.startAfter(afterId);
+      const snap=await native.get(query.limit(limit));
+      return snap.docs.map(doc=>({id:doc.id,data:doc.data()}));
     },
     listChildren: async (path, limit) => {
       const snap = await native.get(db.collection(path).limit(limit));
@@ -67,6 +73,10 @@ function schoolLocalDate(): string {
 /** Server-only: caller identity must originate from a current verified Firebase session. */
 export function ownedSchoolSisService(db: admin.firestore.Firestore) {
   return {
+    submitIntake: (uid:string,input:Parameters<typeof submitSchoolIntake>[3])=>transaction(db,tx=>submitSchoolIntake(tx,sisAuthority,uid,input)),
+    cancelIntake: (uid:string,input:Parameters<typeof cancelSchoolIntake>[3])=>transaction(db,tx=>cancelSchoolIntake(tx,sisAuthority,uid,input)),
+    approveIntake: (uid:string,input:Parameters<typeof approveSchoolIntake>[3])=>transaction(db,tx=>approveSchoolIntake(tx,sisAuthority,uid,input)),
+    listIntakes: (uid:string,input:Parameters<typeof listSchoolIntakes>[3])=>transaction(db,tx=>listSchoolIntakes(tx,sisAuthority,uid,input)),
     reviewFamily: (uid: string, input: Parameters<typeof reviewSchoolFamily>[3]) => transaction(db, tx => reviewSchoolFamily(tx, sisAuthority, uid, input)),
     listYears: (uid: string, organisationId: string) => transaction(db, tx => listSchoolYears(tx, sisAuthority, uid, organisationId)),
     listRoster: (uid: string, input: Parameters<typeof listSchoolRoster>[3]) => transaction(db, tx => listSchoolRoster(tx, sisAuthority, uid, input)),

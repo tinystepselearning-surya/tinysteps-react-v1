@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createOwnedCentre, setCentreHead, getOwnedCentre } from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
 
 import { parseSisReadRequest } from '../../functions/src/schoolOS/ownedSchool/sisReadRequest.ts';
 import { parseSisFamilyRequest } from '../../functions/src/schoolOS/ownedSchool/sisFamilyRequest.ts';
@@ -31,7 +31,7 @@ async function fixture() {
   const run=async fn=>{
     const draft=new Map(structuredClone([...data])); let written=false;
     const rows=(path,field,value,limit)=>{assert(!written,'read after write');return [...draft].filter(([key,data])=>key.startsWith(path+'/')&&!key.slice(path.length+1).includes('/')&&data[field]===value).slice(0,limit).map(([key,data])=>({id:key.slice(path.length+1),data}));};
-    const tx={findUsersByEmail:async(email,limit)=>rows('users','email',email,limit),listGuardianLinks:async(p,limit)=>rows('guardianRelationships','guardianPersonId',p,limit),listChildren:async(path,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).slice(0,limit).map(([key,data])=>({id:key.slice(prefix.length),data}));},get:async path=>{assert(!written,'read after write');return draft.get(path)??null;},create:(path,v)=>{written=true;assert(!draft.has(path));draft.set(path,v);},update:(path,v)=>{written=true;assert(draft.has(path));draft.set(path,{...draft.get(path),...v});},timestamp:()=> 'server-time'};
+    const tx={listIntakePage:async(path,afterId,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).map(([key,data])=>({id:key.slice(prefix.length),data})).filter(row=>afterId===null||row.id>afterId).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).slice(0,limit);},findUsersByEmail:async(email,limit)=>rows('users','email',email,limit),listGuardianLinks:async(p,limit)=>rows('guardianRelationships','guardianPersonId',p,limit),listChildren:async(path,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).slice(0,limit).map(([key,data])=>({id:key.slice(prefix.length),data}));},get:async path=>{assert(!written,'read after write');return draft.get(path)??null;},create:(path,v)=>{written=true;assert(!draft.has(path));draft.set(path,v);},update:(path,v)=>{written=true;assert(draft.has(path));draft.set(path,{...draft.get(path),...v});},timestamp:()=> 'server-time'};
     const result=await fn(tx);data.clear();for(const [k,v] of draft)data.set(k,v);return result;
   };
   for(const centreCode of ['TS01','TS02'])await run(tx=>createOwnedCentre(tx,keys,'admin',{centreCode,name:'Synthetic School'}));
@@ -188,4 +188,85 @@ test('forged guardian links and excessive family size fail closed',async()=>{
   await assert.rejects(f.op(reviewSchoolFamily,'admin',familyInput),failed);
   for(let i=0;i<50;i++)f.data.set('guardianRelationships/extra'+i,{guardianPersonId:'guardian'});
   await assert.rejects(f.op(reviewSchoolFamily,'admin',familyInput),failed);
+});
+
+const intake={organisationId:org,yearId,sectionId,intakeId:'INT-001',learnerName:'Synthetic Learner',guardianName:'Synthetic Guardian',guardianEmail:'guardian@example.test',admissionDate:'2026-12-04',contactPermissionConfirmed:true};
+const intakeKey=base+'/admissionIntakes/'+intake.intakeId;
+const intakeRef={organisationId:org,yearId,intakeId:intake.intakeId};
+const intakeList={organisationId:org,yearId,afterId:null};
+const intakeReview={...intakeRef,learnerPersonId:'child',guardianPersonId:'guardian',relationshipType:'parent',admissionNumber:'TS-001',reviewConfirmed:true};
+test('centre head can submit a family intake without creating canonical identities or a registration',async()=>{
+ const f=await ready();const before=structuredClone([...f.data].filter(([key])=>!key.startsWith('ownedSchoolCentres/')));
+ assert.deepEqual(await f.op(submitSchoolIntake,'head',intake),{intakeId:intake.intakeId,changed:true});
+ assert.deepEqual(await f.op(submitSchoolIntake,'head',intake),{intakeId:intake.intakeId,changed:false});
+ assert.deepEqual([...f.data].filter(([key])=>!key.startsWith('ownedSchoolCentres/')),before);
+ assert(!f.data.has(base+'/yearRegistrations/child'));
+ assert.equal(f.data.get(intakeKey).createdBy,'headP');
+ assert.equal((await f.op(listSchoolIntakes,'admin',intakeList)).rows[0].status,'submitted');
+});
+test('intake fails on changed duplicate retry, missing consent, invalid placement or closed year',async()=>{
+ const f=await ready();
+ await assert.rejects(f.op(submitSchoolIntake,'head',{...intake,contactPermissionConfirmed:false}),invalid);
+ await assert.rejects(f.op(submitSchoolIntake,'head',{...intake,sectionId:'MISSING'}),failed);
+ await assert.rejects(f.op(submitSchoolIntake,'head',{...intake,admissionDate:'2028-01-01'}),failed);
+ await f.op(submitSchoolIntake,'head',intake);
+ await assert.rejects(f.op(submitSchoolIntake,'head',{...intake,learnerName:'Other name'}),duplicate);
+ await f.close();
+ await assert.rejects(f.op(submitSchoolIntake,'head',{...intake,intakeId:'INT-002'}),failed);
+});
+test('intake read, create, cancel and approval enforce centre and current role scope',async()=>{
+ const f=await ready();await f.op(submitSchoolIntake,'head',intake);
+ for(const [fn,input] of [[submitSchoolIntake,intake],[listSchoolIntakes,intakeList],[cancelSchoolIntake,intakeRef],[approveSchoolIntake,intakeReview]])await assert.rejects(f.op(fn,'outsider',input),denied);
+ await assert.rejects(f.op(listSchoolIntakes,'head',{...intakeList,organisationId:other}),denied);
+ await assert.rejects(f.op(approveSchoolIntake,'head',intakeReview),denied);
+ const roleId=keys.role('headP','schoolAdmin',org);f.data.set('roleAssignments/'+roleId,{...f.data.get('roleAssignments/'+roleId),status:'inactive'});
+ await assert.rejects(f.op(listSchoolIntakes,'head',intakeList),denied);
+});
+test('approval links the submitted placement atomically to current canonical identities and redacts intake contact fields',async()=>{
+ const f=await ready();await f.op(submitSchoolIntake,'head',intake);
+ assert.deepEqual(await f.op(approveSchoolIntake,'admin',intakeReview),{approvalId:intake.intakeId});
+ const record=f.data.get(intakeKey);
+ assert.equal(record.status,'linked');assert.equal(record.guardianEmail,null);assert.equal(record.learnerName,null);assert.equal(record.guardianName,null);
+ const approval=f.data.get('ownedSchoolCentres/'+org+'/admissionApprovals/'+intake.intakeId);
+ assert.equal(approval.sectionId,sectionId);assert.equal(approval.admissionDate,intake.admissionDate);assert.equal(approval.learnerPersonId,'child');
+ assert.equal((await f.op(listSchoolIntakes,'head',intakeList)).rows[0].status,'approved');
+ await assert.rejects(f.op(approveSchoolIntake,'admin',intakeReview),failed);
+ await f.op(completeSchoolAdmission,'head',{organisationId:org,approvalId:intake.intakeId});
+ const row=(await f.op(listSchoolIntakes,'head',intakeList)).rows[0];
+ assert.equal(row.status,'consumed');assert(!('guardianEmail' in row));
+ assert.equal(f.data.get(base+'/yearRegistrations/child').admissionNumber,'TS-001');
+});
+test('intake approval rechecks guardian identity, review confirmation and current academic scope',async()=>{
+ const f=await ready();await f.op(submitSchoolIntake,'head',intake);
+ await assert.rejects(f.op(approveSchoolIntake,'admin',{...intakeReview,reviewConfirmed:false}),invalid);
+ f.data.set(f.guardianPath,{...f.data.get(f.guardianPath),status:'ended'});
+ await assert.rejects(f.op(approveSchoolIntake,'admin',intakeReview),failed);
+ assert.equal(f.data.get(intakeKey).status,'submitted');
+ assert(!f.data.has('ownedSchoolCentres/'+org+'/admissionApprovals/'+intake.intakeId));
+});
+test('cancellation is idempotent, redacts contact details and cannot cancel an approved request',async()=>{
+ const f=await ready();await f.op(submitSchoolIntake,'head',intake);
+ assert.deepEqual(await f.op(cancelSchoolIntake,'head',intakeRef),{changed:true});
+ assert.deepEqual(await f.op(cancelSchoolIntake,'head',intakeRef),{changed:false});
+ assert.equal(f.data.get(intakeKey).guardianEmail,null);
+ const cancelled=(await f.op(listSchoolIntakes,'head',intakeList)).rows[0];
+ assert.equal(cancelled.status,'cancelled');assert(!('learnerName' in cancelled));
+ await assert.rejects(f.op(approveSchoolIntake,'admin',intakeReview),failed);
+ const next={...intake,intakeId:'INT-002'};
+ await f.op(submitSchoolIntake,'head',next);
+ await f.op(approveSchoolIntake,'admin',{...intakeReview,intakeId:next.intakeId});
+ await assert.rejects(f.op(cancelSchoolIntake,'head',{...intakeRef,intakeId:next.intakeId}),failed);
+ await f.op(revokeSchoolAdmission,'admin',{organisationId:org,approvalId:next.intakeId});
+ assert.equal((await f.op(listSchoolIntakes,'head',intakeList)).rows[1].status,'revoked');
+});
+test('intake queue pages without silently truncating history and fails closed on forged scope',async()=>{
+ const f=await ready();
+ for(let i=0;i<28;i++)await f.op(submitSchoolIntake,'head',{...intake,intakeId:'INT-'+String(i).padStart(3,'0')});
+ const first=await f.op(listSchoolIntakes,'head',intakeList);
+ assert.equal(first.rows.length,25);assert.equal(first.nextCursor,'INT-024');
+ const second=await f.op(listSchoolIntakes,'head',{...intakeList,afterId:first.nextCursor});
+ assert.equal(second.rows.length,3);assert.equal(second.nextCursor,null);
+ const path=base+'/admissionIntakes/INT-000';
+ f.data.set(path,{...f.data.get(path),organisationId:other});
+ await assert.rejects(f.op(listSchoolIntakes,'head',intakeList),failed);
 });

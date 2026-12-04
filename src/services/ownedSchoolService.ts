@@ -99,3 +99,28 @@ export async function setOwnedSchoolHead(input:{organisationId:string;targetUid:
   if(typeof result?.changed!=='boolean' || typeof result.projectionSynced!=='boolean')throw new Error('Invalid head assignment response');
   return result;
 }
+
+export interface OwnedSchoolIntakeRow {
+  intakeId:string;organisationId:string;yearId:string;sectionId:string;admissionDate:string;
+  status:'submitted'|'cancelled'|'approved'|'consumed'|'revoked';
+  learnerName?:string;guardianName?:string;guardianEmail?:string;approvalId?:string;
+}
+export async function listOwnedSchoolIntakes(organisationId:string,yearId:string,afterId:string|null):Promise<{rows:OwnedSchoolIntakeRow[];nextCursor:string|null}>{
+ const response=await callFunction<{rows:OwnedSchoolIntakeRow[];nextCursor:string|null}>('ownedSchoolManageIntake',{action:'list',organisationId,yearId,afterId});
+ if(!response||!Array.isArray(response.rows)||response.rows.length>25||response.rows.some(row=>row.organisationId!==organisationId||row.yearId!==yearId)||(response.nextCursor!==null&&typeof response.nextCursor!=='string'))throw new Error('Invalid intake response');
+ return response;
+}
+export async function submitOwnedSchoolIntake(input:{organisationId:string;yearId:string;intakeId:string;sectionId:string;admissionDate:string;learnerName:string;guardianName:string;guardianEmail:string;contactPermissionConfirmed:true}):Promise<string>{
+ const result=await callFunction<{intakeId:string;changed:boolean}>('ownedSchoolManageIntake',{action:'submit',...input});
+ if(result?.intakeId!==input.intakeId||typeof result.changed!=='boolean')throw new Error('Invalid intake response');
+ return result.intakeId;
+}
+export async function cancelOwnedSchoolIntake(input:{organisationId:string;yearId:string;intakeId:string}):Promise<void>{
+ const result=await callFunction<{changed:boolean}>('ownedSchoolManageIntake',{action:'cancel',...input});
+ if(typeof result?.changed!=='boolean')throw new Error('Invalid intake response');
+}
+export async function approveOwnedSchoolIntake(input:{organisationId:string;yearId:string;intakeId:string;learnerPersonId:string;guardianPersonId:string;relationshipType:'parent'|'guardian';admissionNumber:string;reviewConfirmed:true}):Promise<string>{
+ const result=await callFunction<{approvalId:string}>('ownedSchoolManageIntake',{action:'approve',...input});
+ if(result?.approvalId!==input.intakeId)throw new Error('Invalid intake approval response');
+ return result.approvalId;
+}

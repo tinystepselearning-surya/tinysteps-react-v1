@@ -59,6 +59,11 @@ jobs:
               .github/workflows/admissions-integration-release-gate.yml|\
               .github/workflows/owned-school-foundation.yml|\
               docs/architecture/OWNED_SCHOOL_SMS_R01B_CENTRE_ADMIN.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_02C3B_INTAKE.md|\
+              functions/src/schoolOS/ownedSchool/sisIntakeCallable.ts|\
+              functions/src/schoolOS/ownedSchool/sisIntakeRequest.ts|\
+              scripts/test/owned-school-sis-intake-request.node-test.mjs|\
+              src/pages/school/OwnedSchoolIntake.tsx|\
               functions/src/schoolOS/identity/authAccessReadModelMaintenance.ts|\
               functions/src/schoolOS/ownedSchool/centreAdminCallable.ts|\
               functions/src/schoolOS/ownedSchool/centreAdminRequest.ts|\

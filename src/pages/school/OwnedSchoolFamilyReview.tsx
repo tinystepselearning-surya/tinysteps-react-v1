@@ -8,8 +8,8 @@ import type { OwnedSchoolFamily } from '../../services/ownedSchoolService';
 export type ReviewedFamilySelection = {learnerPersonId:string;guardianPersonId:string;relationshipType:'parent'|'guardian';learnerName:string;guardianName:string};
 const inputClass='w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
 
-export default function OwnedSchoolFamilyReview({organisationId,onSelect}: {organisationId:string;onSelect:(selection:ReviewedFamilySelection|null)=>void}) {
-  const [email,setEmail]=useState('');
+export default function OwnedSchoolFamilyReview({organisationId,onSelect,initialEmail=''}: {organisationId:string;onSelect:(selection:ReviewedFamilySelection|null)=>void;initialEmail?:string}) {
+  const [email,setEmail]=useState(initialEmail);
   const [family,setFamily]=useState<OwnedSchoolFamily|null>(null);
   const [reviewed,setReviewed]=useState(false);
   const [pending,setPending]=useState(false);

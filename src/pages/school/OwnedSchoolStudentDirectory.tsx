@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@components/ui/button';
 import OwnedSchoolAcademicSetup from './OwnedSchoolAcademicSetup';
+import OwnedSchoolIntake from './OwnedSchoolIntake';
 import { OwnedSchoolAdmissionForms, OwnedSchoolRegistrationForm } from './OwnedSchoolAdmissionForms';
 import { listOwnedSchoolYears, readOwnedSchoolRoster, type OwnedSchoolMode } from '../../services/ownedSchoolService';
 
@@ -50,6 +51,7 @@ function Roster({uid, mode, organisationId, yearId}: {uid: string; mode: OwnedSc
   return <div className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{students.filter(item => item.status === 'registered').length} registered · {students.filter(item => item.status === 'withdrawn').length} withdrawn{year.status === 'closed' ? ' · Closed year' : ''}</p><Button type="button" variant="outline" onClick={() => void roster.refetch()}>Refresh students</Button></div>
     {year.status === 'open' && <OwnedSchoolAcademicSetup kind="section" organisationId={organisationId} yearId={yearId} onSaved={() => void roster.refetch()}/>}
+    <OwnedSchoolIntake uid={uid} mode={mode} year={year} sections={sections} onRegistrationSaved={()=>void roster.refetch()}/>
     <OwnedSchoolAdmissionForms mode={mode} year={year} sections={sections} onSaved={() => void roster.refetch()}/>
     {year.status === 'open' && managedStudent && <OwnedSchoolRegistrationForm key={managedStudent.learnerPersonId+':'+(managedStudent.revision??0)} student={managedStudent} year={year} sections={sections} onSaved={() => {setManagedId(null);void roster.refetch();}} onClose={() => setManagedId(null)}/>}
     <div className="grid gap-3 sm:grid-cols-2">

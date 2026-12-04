@@ -401,3 +401,104 @@ export async function reviewSchoolFamily(tx: SisFamilyTransaction, authority: Si
   learners.sort((a,b)=>a.displayName.localeCompare(b.displayName) || a.personId.localeCompare(b.personId) || a.relationshipType.localeCompare(b.relationshipType));
   return {parent:{accountUid,personId,displayName:name(parent.displayName)},learners};
 }
+
+/** School-local intake is unverified contact data, not an identity or a guardian grant. */
+export interface SchoolIntakeInput {
+  organisationId:string; yearId:string; intakeId:string; sectionId:string; admissionDate:string;
+  learnerName:string; guardianName:string; guardianEmail:string; contactPermissionConfirmed:true;
+}
+export interface SchoolIntakeRow {
+  intakeId:string; organisationId:string; yearId:string; sectionId:string; admissionDate:string;
+  status:'submitted'|'cancelled'|'approved'|'consumed'|'revoked';
+  learnerName?:string; guardianName?:string; guardianEmail?:string; approvalId?:string;
+}
+export interface SisIntakeTransaction extends CentreTransaction {
+  listIntakePage(path:string, afterId:string|null, limit:number):Promise<Array<{id:string;data:RecordData}>>;
+}
+function intakePath(organisationId:string,yearId:string,intakeId:string){
+  return yearPath(organisationId,yearId)+'/admissionIntakes/'+code(intakeId);
+}
+function intakeEmail(value:unknown):string {
+  if(typeof value!=='string'||value.length>254||/[\u0000-\u001f\u007f]/.test(value))throw new SisError('invalid-argument');
+  const email=value.trim().toLowerCase();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new SisError('invalid-argument');
+  return email;
+}
+function intakeFields(raw:SchoolIntakeInput):SchoolIntakeInput {
+  if(raw.contactPermissionConfirmed!==true)throw new SisError('invalid-argument');
+  return {organisationId:requireId(raw.organisationId),yearId:code(raw.yearId),intakeId:code(raw.intakeId),sectionId:code(raw.sectionId),admissionDate:date(raw.admissionDate),learnerName:name(raw.learnerName),guardianName:name(raw.guardianName),guardianEmail:intakeEmail(raw.guardianEmail),contactPermissionConfirmed:true};
+}
+export async function submitSchoolIntake(tx:CentreTransaction,authority:SisAuthority,uid:string,raw:SchoolIntakeInput):Promise<{intakeId:string;changed:boolean}> {
+  const input=intakeFields(raw);
+  const actorId=await actor(tx,authority,uid,input.organisationId);
+  const path=intakePath(input.organisationId,input.yearId,input.intakeId);
+  const existing=await tx.get(path);
+  if(existing){
+    if(matches(existing,{schemaVersion:1,...input,status:'submitted',createdBy:actorId}))return {intakeId:input.intakeId,changed:false};
+    throw new SisError('already-exists');
+  }
+  const year=await readYear(tx,input.organisationId,input.yearId,true);
+  state(input.admissionDate>=year.startDate&&input.admissionDate<=year.endDate);
+  await readSection(tx,input.organisationId,input.yearId,input.sectionId);
+  // Reserve the intake ID against an already existing approval in this centre.
+  if(await tx.get(approvalPath(input.organisationId,input.intakeId)))throw new SisError('already-exists');
+  tx.create(path,{...audit(tx,actorId),...input,status:'submitted'});
+  return {intakeId:input.intakeId,changed:true};
+}
+export async function cancelSchoolIntake(tx:CentreTransaction,authority:SisAuthority,uid:string,input:{organisationId:string;yearId:string;intakeId:string}):Promise<{changed:boolean}>{
+  const actorId=await actor(tx,authority,uid,input.organisationId);
+  const path=intakePath(input.organisationId,input.yearId,input.intakeId);
+  const row=await tx.get(path);
+  state(matches(row,{schemaVersion:1,organisationId:input.organisationId,yearId:input.yearId,intakeId:input.intakeId}));
+  if(row.status==='cancelled')return {changed:false};
+  state(row.status==='submitted');
+  const now=tx.timestamp();
+  // No longer retain the unverified contact details in an operational cancelled record.
+  tx.update(path,{status:'cancelled',learnerName:null,guardianName:null,guardianEmail:null,contactPermissionConfirmed:null,updatedAt:now,updatedBy:actorId,cancelledAt:now,cancelledBy:actorId});
+  return {changed:true};
+}
+export async function approveSchoolIntake(tx:CentreTransaction,authority:SisAuthority,uid:string,input:{organisationId:string;yearId:string;intakeId:string;learnerPersonId:string;guardianPersonId:string;relationshipType:'parent'|'guardian';admissionNumber:string;reviewConfirmed:true}):Promise<{approvalId:string}>{
+  const actorId=await adminActor(tx,authority,uid,input.organisationId);
+  if(input.reviewConfirmed!==true)throw new SisError('invalid-argument');
+  const path=intakePath(input.organisationId,input.yearId,input.intakeId);
+  const row=await tx.get(path);
+  state(matches(row,{schemaVersion:1,organisationId:input.organisationId,yearId:input.yearId,intakeId:input.intakeId,status:'submitted',contactPermissionConfirmed:true}));
+  const intake=intakeFields(row as unknown as SchoolIntakeInput);
+  const approved=admissionFields({organisationId:intake.organisationId,yearId:intake.yearId,sectionId:intake.sectionId,admissionDate:intake.admissionDate,approvalId:intake.intakeId,learnerPersonId:input.learnerPersonId,guardianPersonId:input.guardianPersonId,relationshipType:input.relationshipType,admissionNumber:input.admissionNumber});
+  const approval=approvalPath(approved.organisationId,approved.approvalId);
+  if(await tx.get(approval))throw new SisError('already-exists');
+  await checkAdmission(tx,authority,approved);
+  const fields=audit(tx,actorId);
+  // One transaction links a reviewed identity and the exact requested placement.
+  tx.create(approval,{...fields,...approved,intakeId:intake.intakeId,status:'approved'});
+  tx.update(path,{status:'linked',approvalId:approved.approvalId,learnerName:null,guardianName:null,guardianEmail:null,contactPermissionConfirmed:null,updatedAt:fields.updatedAt,updatedBy:actorId,reviewedAt:fields.updatedAt,reviewedBy:actorId});
+  return {approvalId:approved.approvalId};
+}
+export async function listSchoolIntakes(tx:SisIntakeTransaction,authority:SisAuthority,uid:string,input:{organisationId:string;yearId:string;afterId:string|null}):Promise<{rows:SchoolIntakeRow[];nextCursor:string|null}>{
+  await actor(tx,authority,uid,input.organisationId);
+  const year=await readYear(tx,input.organisationId,input.yearId);
+  const afterId=input.afterId===null?null:code(input.afterId);
+  const page=await tx.listIntakePage(yearPath(input.organisationId,input.yearId)+'/admissionIntakes',afterId,26);
+  state(page.length<=26);
+  const rows:SchoolIntakeRow[]=[];
+  for(const {id,data} of page.slice(0,25)){
+    const intakeId=code(id);
+    state(matches(data,{schemaVersion:1,organisationId:input.organisationId,yearId:input.yearId,intakeId}));
+    const sectionId=code(data.sectionId),admissionDate=date(data.admissionDate);
+    state(admissionDate>=year.startDate&&admissionDate<=year.endDate);
+    const common={intakeId,organisationId:input.organisationId,yearId:input.yearId,sectionId,admissionDate};
+    if(data.status==='submitted'){
+      const intake=intakeFields(data as unknown as SchoolIntakeInput);
+      rows.push({...common,status:'submitted',learnerName:intake.learnerName,guardianName:intake.guardianName,guardianEmail:intake.guardianEmail});
+    }else if(data.status==='cancelled'){
+      rows.push({...common,status:'cancelled'});
+    }else{
+      state(data.status==='linked'&&data.approvalId===intakeId);
+      const approval=await tx.get(approvalPath(input.organisationId,intakeId));
+      state(matches(approval,{schemaVersion:1,organisationId:input.organisationId,yearId:input.yearId,approvalId:intakeId,intakeId,sectionId,admissionDate}));
+      state(approval.status==='approved'||approval.status==='consumed'||approval.status==='revoked');
+      rows.push({...common,status:approval.status,approvalId:intakeId});
+    }
+  }
+  return {rows,nextCursor:page.length>25?rows[24].intakeId:null};
+}

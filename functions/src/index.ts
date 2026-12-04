@@ -144,6 +144,7 @@ export { ownedSchoolListCentres } from './schoolOS/ownedSchool/directoryCallable
 export { ownedSchoolReadSis } from './schoolOS/ownedSchool/sisReadCallable';
 export { ownedSchoolSetupSis } from './schoolOS/ownedSchool/sisSetupCallable';
 export { ownedSchoolManageAdmission } from './schoolOS/ownedSchool/sisAdmissionCallable';
+export { ownedSchoolManageIntake } from './schoolOS/ownedSchool/sisIntakeCallable';
 export { ownedSchoolReviewFamily } from './schoolOS/ownedSchool/sisFamilyCallable';
 
 // Admin / school management
