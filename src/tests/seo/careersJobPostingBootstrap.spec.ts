@@ -39,6 +39,11 @@ describe('preschool recruitment open, online recruitment closed', () => {
     const preschool = read('src/pages/public/schools/PreschoolRecruitmentSection.tsx');
     const recruitment = read('src/lib/preschoolRecruitment.js');
     expect(preschool).toContain('buildPreschoolRecruitmentMailto(PUBLIC_CONTACT_EMAIL)');
+    expect(preschool).toContain('buildPublicWhatsAppUrl(PRESCHOOL_RECRUITMENT_MESSAGE)');
+    expect(preschool).toContain('job.monthlySalaryINR');
+    expect(preschool).toContain('job.workingHours');
+    expect(preschool).toContain('job.vacancyCount');
+    expect(preschool).toContain('PRESCHOOL_RECRUITMENT.qualification');
     expect(preschool).not.toContain("'@type': 'JobPosting'");
     expect(preschool).not.toContain('teacherInquiries');
     expect(recruitment).toContain("status: 'open'");
