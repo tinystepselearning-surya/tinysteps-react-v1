@@ -20,7 +20,8 @@ export type AuthAccessMaintenanceContext =
   | 'adminArchiveUser'
   | 'legacyUserSync'
   | 'legacySchoolUserSync'
-  | 'ownedSchoolHeadAssignment';
+  | 'ownedSchoolHeadAssignment'
+  | 'ownedSchoolTeacherAssignment';
 
 export interface AuthAccessMaintenanceResult {
   ok: boolean;

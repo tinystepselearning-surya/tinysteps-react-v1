@@ -186,3 +186,21 @@ export async function importOwnedSchoolIntakes(input:{organisationId:string;year
  if(!response||response.preview!==input.preview||!Array.isArray(response.rows)||response.rows.length!==input.rows.length||!Number.isInteger(response.newCount)||!Number.isInteger(response.existingCount)||response.newCount<0||response.existingCount<0||response.newCount+response.existingCount!==input.rows.length||response.rows.some((row,i)=>row.sourceReference!==input.rows[i].sourceReference||!/^M-[A-F0-9]{30}$/.test(row.intakeId)||(row.outcome!=='new'&&row.outcome!=='existing'))||response.newCount!==response.rows.filter(r=>r.outcome==='new').length)throw new Error('Invalid import result');
  return response;
 }
+
+export type SchoolClassroomScope={organisationId:string;yearId:string;sectionId:string};
+export type SchoolTeacherSummary={personId:string;displayName:string;active:boolean;assigned:boolean};
+export interface SchoolTeacherDirectory extends SchoolClassroomScope {yearOpen:boolean;teachers:SchoolTeacherSummary[]}
+export async function setOwnedSchoolTeacher(input:{organisationId:string;targetUid:string;active:boolean}):Promise<{changed:boolean;projectionSynced:boolean}>{
+ const response=await callFunction<{changed:boolean;projectionSynced:boolean}>('ownedSchoolManageStaff',{...input,action:'setStaff'});
+ if(typeof response?.changed!=='boolean'||typeof response.projectionSynced!=='boolean')throw new Error('Invalid staff response');
+ return response;
+}
+export async function listOwnedSchoolTeachers(scope:SchoolClassroomScope):Promise<SchoolTeacherDirectory>{
+ const response=await callFunction<SchoolTeacherDirectory>('ownedSchoolManageStaff',{...scope,action:'list'});
+ if(!response||response.organisationId!==scope.organisationId||response.yearId!==scope.yearId||response.sectionId!==scope.sectionId||typeof response.yearOpen!=='boolean'||!Array.isArray(response.teachers)||response.teachers.length>100||response.teachers.some(t=>typeof t.personId!=='string'||typeof t.displayName!=='string'||typeof t.active!=='boolean'||typeof t.assigned!=='boolean'||(t.assigned&&!t.active)))throw new Error('Invalid teacher directory response');
+ return response;
+}
+export async function assignOwnedSchoolClassroomTeacher(scope:SchoolClassroomScope,input:{teacherPersonId:string;active:boolean}):Promise<void>{
+ const response=await callFunction<{changed:boolean}>('ownedSchoolManageStaff',{...scope,...input,action:'assign'});
+ if(typeof response?.changed!=='boolean')throw new Error('Invalid classroom assignment response');
+}

@@ -1,14 +1,16 @@
 import type * as admin from 'firebase-admin';
 import { FieldValue, FieldPath } from 'firebase-admin/firestore';
 import { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId, buildGuardianRelationshipId } from '../identity/idStrategy';
-import { createOwnedCentre, getOwnedCentre, setCentreHead, listOwnedCentres, requireAdmin, type CentreDirectoryMode, type CentreDirectoryTransaction, type IdentityKeys } from './centreFoundation';
+import { createOwnedCentre, getOwnedCentre, setCentreHead, listOwnedCentres, requireAdmin, setSchoolTeacher, setClassroomTeacher, listSchoolTeachers, type StaffKeys, type CentreDirectoryMode, type CentreDirectoryTransaction } from './centreFoundation';
 
 import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, type AcademicEditTransaction, type SchoolProfileTransaction, type SisIntakeTransaction, type SisFamilyTransaction, type SisFamilyAuthority, type SisReadTransaction } from './sisFoundation';
 
-const keys: IdentityKeys = {
+const keys: StaffKeys = {
   auth: uid => buildAuthIdentityId('firebase', uid),
   role: (personId, role, organisationId) => buildRoleAssignmentId({personId, role, scopeType: organisationId ? 'organisation' : 'global', scopeId: organisationId ?? null}),
   membership: (personId, organisationId) => buildOrganisationMembershipId({personId, organisationId, role: 'schoolAdmin'}),
+  teacherRole:(personId,organisationId)=>buildRoleAssignmentId({personId,role:'teacher',scopeType:'organisation',scopeId:organisationId}),
+  teacherMembership:(personId,organisationId)=>buildOrganisationMembershipId({personId,organisationId,role:'teacher'}),
 };
 function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirectoryTransaction & SisReadTransaction & SisFamilyTransaction & SisIntakeTransaction & SchoolProfileTransaction & AcademicEditTransaction) => Promise<T>): Promise<T> {
   return db.runTransaction(async native => command({
@@ -54,6 +56,14 @@ function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirec
     update: (path, data) => { native.update(db.doc(path), data); },
     timestamp: () => FieldValue.serverTimestamp(),
   }));
+}
+export function ownedSchoolStaffService(db:admin.firestore.Firestore){
+ return {
+  verifyAdmin:(uid:string)=>transaction(db,tx=>requireAdmin(tx,keys,uid)),
+  setStaff:(uid:string,input:Parameters<typeof setSchoolTeacher>[3])=>transaction(db,tx=>setSchoolTeacher(tx,keys,uid,input)),
+  assign:(uid:string,input:Parameters<typeof setClassroomTeacher>[3])=>transaction(db,tx=>setClassroomTeacher(tx,keys,uid,input)),
+  list:(uid:string,input:Parameters<typeof listSchoolTeachers>[3])=>transaction(db,tx=>listSchoolTeachers(tx,keys,uid,input)),
+ };
 }
 /** Server-only service. Callables must supply callerUid exclusively from verified request.auth.uid. */
 export function ownedCentreService(db: admin.firestore.Firestore) {

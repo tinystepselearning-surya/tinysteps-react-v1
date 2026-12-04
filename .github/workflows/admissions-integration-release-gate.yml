@@ -66,6 +66,11 @@ jobs:
               docs/architecture/OWNED_SCHOOL_SMS_02D2_ROSTER_PAGINATION.md|\
               docs/architecture/OWNED_SCHOOL_SMS_02D3_ACADEMIC_CORRECTIONS.md|\
               docs/architecture/OWNED_SCHOOL_SMS_02E_EXISTING_STUDENT_IMPORT.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_03A_STAFF_ASSIGNMENT.md|\
+              functions/src/schoolOS/ownedSchool/staffCallable.ts|\
+              functions/src/schoolOS/ownedSchool/staffRequest.ts|\
+              src/pages/school/OwnedSchoolTeacherManagement.tsx|\
+              scripts/test/owned-school-staff.node-test.mjs|\
               src/pages/school/OwnedSchoolBulkImport.tsx|\
               src/pages/school/ownedSchoolImportCsv.ts|\
               src/tests/services/ownedSchoolImportCsv.spec.ts|\

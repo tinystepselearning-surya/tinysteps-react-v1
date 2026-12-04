@@ -174,3 +174,136 @@ export async function listOwnedCentres(tx: CentreDirectoryTransaction, keys: Ide
   }
   return results;
 }
+
+export interface StaffKeys extends IdentityKeys {
+ teacherRole(personId:string,organisationId:string):string;
+ teacherMembership(personId:string,organisationId:string):string;
+}
+export interface StaffTransaction extends CentreTransaction {
+ listChildren(path:string,limit:number):Promise<Array<{id:string;data:RecordData}>>;
+}
+function staffId(v:unknown):string{
+ if(typeof v!=='string'||!v||v.length>128||v!==v.trim()||v==='.'||v==='..'||/[\/\u0000-\u001f\u007f]/.test(v))throw new CentreError('invalid-argument');
+ return v;
+}
+function code(v:unknown):string{
+ if(typeof v!=='string'||!/^[A-Z0-9][A-Z0-9-]{0,31}$/.test(v))throw new CentreError('invalid-argument');
+ return v;
+}
+function staffValid(d:RecordData|null,fields:RecordData):d is RecordData{return d!==null&&Object.entries(fields).every(([k,v])=>d[k]===v);}
+function state(ok:boolean):asserts ok{if(!ok)throw new CentreError('failed-precondition');}
+function root(o:string){return 'ownedSchoolCentres/'+staffId(o);}
+function markerPath(o:string,p:string){return root(o)+'/teacherAccess/'+staffId(p);}
+function rolePaths(keys:StaffKeys,o:string,p:string){
+ const roleAssignmentId=staffId(keys.teacherRole(p,o)),organisationMembershipId=staffId(keys.teacherMembership(p,o));
+ return {rolePath:'roleAssignments/'+roleAssignmentId,memberPath:'organisationMemberships/'+organisationMembershipId,
+ roleFields:{schemaVersion:1,roleAssignmentId,personId:p,role:'teacher',scopeType:'organisation',scopeId:o},
+ memberFields:{schemaVersion:1,organisationMembershipId,personId:p,organisationId:o,role:'teacher'}};
+}
+async function readStaff(tx:CentreTransaction,keys:StaffKeys,o:string,p:string){
+ const paths=rolePaths(keys,o,p);
+ const [marker,role,member]=await Promise.all([tx.get(markerPath(o,p)),tx.get(paths.rolePath),tx.get(paths.memberPath)]);
+ if(!marker){state(role===null&&member===null);return null;}
+ state(staffValid(marker,{schemaVersion:1,organisationId:o,personId:p}));
+ const generation=marker.generation;
+ state(typeof generation==='number'&&Number.isSafeInteger(generation)&&generation>=1&&generation<Number.MAX_SAFE_INTEGER);
+ state(staffValid(role,paths.roleFields)&&staffValid(member,paths.memberFields));
+ state((role.status==='active'||role.status==='inactive')&&member.status===role.status);
+ return {paths,role,member,generation:generation as number,active:role.status==='active'};
+}
+async function activeStaff(tx:CentreTransaction,keys:StaffKeys,o:string,p:string){
+ const staff=await readStaff(tx,keys,o,p);
+ if(!staff?.active)throw new CentreError('permission-denied');
+ const person=await tx.get('people/'+staffId(p));
+ if(!staffValid(person,{schemaVersion:1,personId:p,kind:'adult',status:'active'}))throw new CentreError('permission-denied');
+ return staff;
+}
+export async function setSchoolTeacher(tx:CentreTransaction,keys:StaffKeys,uid:string,input:{organisationId:string;targetUid:string;active:boolean}){
+ const actor=await requireAdmin(tx,keys,uid);
+ const {organisationId:o,targetUid}=input;
+ if(typeof input.active!=='boolean')throw new CentreError('invalid-argument');
+ await readCentre(tx,o,!input.active);
+ const authId=keys.auth(staffId(targetUid));
+ const auth=await tx.get('authIdentities/'+staffId(authId));
+ state(staffValid(auth,{schemaVersion:1,authIdentityId:authId,provider:'firebase',providerSubject:targetUid}));
+ const p=staffId(auth.personId);
+ if(input.active)state(await activePerson(tx,keys,targetUid)===p);
+ const old=await readStaff(tx,keys,o,p);
+ if(!old&&!input.active)return {changed:false};
+ if(old?.active===input.active)return {changed:false};
+ const paths=rolePaths(keys,o,p),fields=audit(tx,actor),status=input.active?'active':'inactive';
+ const generation=old?old.generation+(input.active?1:0):1;
+ state(Number.isSafeInteger(generation)&&generation<Number.MAX_SAFE_INTEGER);
+ if(!old){
+  tx.create(paths.rolePath,{...fields,...paths.roleFields,status});
+  tx.create(paths.memberPath,{...fields,...paths.memberFields,status,isPrimary:false});
+  tx.create(markerPath(o,p),{...fields,organisationId:o,personId:p,generation});
+ }else{
+  const update={status,updatedAt:fields.updatedAt,updatedBy:actor};
+  tx.update(paths.rolePath,update);tx.update(paths.memberPath,update);
+  tx.update(markerPath(o,p),{generation,updatedAt:fields.updatedAt,updatedBy:actor});
+ }
+ return {changed:true};
+}
+function classroomPath(o:string,y:string,s:string){return root(o)+'/academicYears/'+code(y)+'/sections/'+code(s);}
+async function readClassroom(tx:CentreTransaction,o:string,y:string,s:string,writable:boolean){
+ const year=await tx.get(root(o)+'/academicYears/'+code(y));
+ state(staffValid(year,{schemaVersion:1,organisationId:o,yearId:y})&&(year.status==='open'||year.status==='closed'));
+ if(writable)state(year.status==='open');
+ const section=await tx.get(classroomPath(o,y,s));
+ state(staffValid(section,{schemaVersion:1,organisationId:o,yearId:y,sectionId:s,status:'active'}));
+ return {year,section};
+}
+export type ClassroomScope={organisationId:string;yearId:string;sectionId:string};
+function classroomAssignmentPath(scope:ClassroomScope,p:string){return classroomPath(scope.organisationId,scope.yearId,scope.sectionId)+'/classroomTeachers/'+staffId(p);}
+export async function setClassroomTeacher(tx:CentreTransaction,keys:StaffKeys,uid:string,input:ClassroomScope&{teacherPersonId:string;active:boolean}){
+ const {organisationId:o,yearId:y,sectionId:s,teacherPersonId:p}=input;
+ await getOwnedCentre(tx,keys,uid,o);
+ const actor=await activePerson(tx,keys,uid);
+ if(typeof input.active!=='boolean')throw new CentreError('invalid-argument');
+ await readClassroom(tx,o,y,s,true);
+ const staff=input.active?await activeStaff(tx,keys,o,staffId(p)):await readStaff(tx,keys,o,staffId(p));
+ state(staff!==null);
+ const path=classroomAssignmentPath(input,p),old=await tx.get(path);
+ const expected={schemaVersion:1,organisationId:o,yearId:y,sectionId:s,teacherPersonId:p};
+ state(old===null||(staffValid(old,expected)&&(old.status==='active'||old.status==='inactive')&&typeof old.generation==='number'&&Number.isSafeInteger(old.generation)&&old.generation>=1&&old.generation<=staff.generation));
+ if(!old&&!input.active)return {changed:false};
+ const status=input.active?'active':'inactive';
+ if(old?.status===status&&(!input.active||old.generation===staff.generation))return {changed:false};
+ const fields=audit(tx,actor);
+ if(old)tx.update(path,{status,generation:staff.generation,updatedAt:fields.updatedAt,updatedBy:actor});
+ else tx.create(path,{...fields,...expected,status,generation:staff.generation});
+ return {changed:true};
+}
+/** Administrative directory: only school-specific staff markers, never global user enumeration. */
+export async function listSchoolTeachers(tx:StaffTransaction,keys:StaffKeys,uid:string,scope:ClassroomScope){
+ const {organisationId:o,yearId:y,sectionId:s}=scope;
+ await getOwnedCentre(tx,keys,uid,o);
+ const {year}=await readClassroom(tx,o,y,s,false);
+ const [markers,assignments]=await Promise.all([tx.listChildren(root(o)+'/teacherAccess',101),tx.listChildren(classroomPath(o,y,s)+'/classroomTeachers',101)]);
+ state(markers.length<=100&&assignments.length<=100);
+ const assigned=new Map(assignments.map(row=>[row.id,row.data]));
+ const teachers=await Promise.all(markers.map(async({id:p,data:marker})=>{
+  staffId(p);state(staffValid(marker,{schemaVersion:1,organisationId:o,personId:p}));
+  const staff=await readStaff(tx,keys,o,p);state(staff!==null);
+  const person=await tx.get('people/'+p);
+  state(staffValid(person,{schemaVersion:1,personId:p,kind:'adult'}));
+  state(typeof person.displayName==='string'&&person.displayName.trim().length>0&&person.displayName.length<=160);
+  const row=assigned.get(p);
+  state(!row||(staffValid(row,{schemaVersion:1,organisationId:o,yearId:y,sectionId:s,teacherPersonId:p})&&(row.status==='active'||row.status==='inactive')&&typeof row.generation==='number'&&Number.isSafeInteger(row.generation)&&row.generation>=1&&row.generation<=staff.generation));
+  const active=staff.active&&person.status==='active';
+  return {personId:p,displayName:person.displayName.trim(),active,assigned:active&&row?.status==='active'&&row.generation===staff.generation};
+ }));
+ state(assignments.every(row=>teachers.some(t=>t.personId===row.id)));
+ return {organisationId:o,yearId:y,sectionId:s,yearOpen:year.status==='open',teachers:teachers.sort((a,b)=>a.displayName.localeCompare(b.displayName)||a.personId.localeCompare(b.personId))};
+}
+/** Future teacher roster/attendance handlers must call this within the resource transaction. */
+export async function requireClassroomTeacher(tx:CentreTransaction,keys:StaffKeys,uid:string,scope:ClassroomScope){
+ const p=await activePerson(tx,keys,uid);
+ await readCentre(tx,scope.organisationId);
+ const staff=await activeStaff(tx,keys,scope.organisationId,p);
+ await readClassroom(tx,scope.organisationId,scope.yearId,scope.sectionId,true);
+ const assignment=await tx.get(classroomAssignmentPath(scope,p));
+ if(!staffValid(assignment,{schemaVersion:1,organisationId:scope.organisationId,yearId:scope.yearId,sectionId:scope.sectionId,teacherPersonId:p,status:'active',generation:staff.generation}))throw new CentreError('permission-denied');
+ return p;
+}
