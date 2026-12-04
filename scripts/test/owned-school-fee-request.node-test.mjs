@@ -39,3 +39,11 @@ test('centre fee summary accepts only centre and academic year, not client amoun
  const input={...scope,action:'summary'};assert.deepEqual(parseFeeRequest(input),input);
  for(const extra of [{afterId:null},{role:'admin'},{paidPaise:0},{sectionId:'PRE-K-A'},{asOf:'2026-12-04'}])assert.equal(parseFeeRequest({...input,...extra}),null);
 });
+
+const allocate={...scope,action:'allocate-payment',learnerPersonId:'child',operationId:'ALLOC-01',kind:'payment',allocations:[{itemId:'F-01',amountPaise:100},{itemId:'F-02',amountPaise:200}],receivedDate:'2026-12-04',method:'upi',reference:'UPI-ABC123',reviewConfirmed:true};
+test('allocated payments and allocation-aware versioned requests accept only exact contracts',()=>{
+ for(const input of [allocate,{...payment,action:'post-v2'},{...receipt,action:'receipt-v2'},{...reversal,action:'reverse-v2'},{...scope,action:'ledger-v2',learnerPersonId:'child'}])assert.deepEqual(parseFeeRequest(input),input);
+});
+test('allocated request rejects duplicate items, client totals, invalid amount, extra fields and unconfirmed entry',()=>{
+ for(const input of [{...allocate,totalPaise:300},{...allocate,reviewConfirmed:false},{...allocate,role:'admin'},{...allocate,reference:null},{...allocate,action:'post'},{...allocate,allocations:[allocate.allocations[0]]},{...allocate,allocations:[allocate.allocations[0],allocate.allocations[0]]},{...allocate,allocations:[{itemId:'F-01',amountPaise:100000000},allocate.allocations[1]]},{...allocate,allocations:[{itemId:'F-01',amountPaise:0.5},allocate.allocations[1]]}])assert.equal(parseFeeRequest(input),null);
+});

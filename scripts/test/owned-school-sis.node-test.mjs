@@ -1001,3 +1001,12 @@ test('allocated receipt and ledger fail closed if recorded allocation is corrupt
  f.data.set(ep,{...entry,allocations:[{itemId:'F-01',amountPaise:1},{itemId:'F-02',amountPaise:1}]});
  await assert.rejects(f.op(readSchoolFeeLedger,'head',lookup),failed);
 });
+
+test('legacy finance clients fail closed on allocated payment records, with no writes',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',allocatedPayment);
+ const before=structuredClone([...f.data]);
+ for(const [fn,input] of [[readSchoolFeeLedger,lookup],[postSchoolFeeEntry,payment],[reverseSchoolFeePayment,{...reversal,originalOperationId:allocatedPayment.operationId}],[readSchoolPaymentReceipt,{...lookup,operationId:allocatedPayment.operationId}]]){
+  await assert.rejects(f.op((tx,authority,uid,command,today)=>fn(tx,authority,uid,command,today,false),'admin',input),failed);
+ }
+ assert.deepEqual([...f.data],before);
+});

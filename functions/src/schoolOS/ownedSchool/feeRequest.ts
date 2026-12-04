@@ -1,5 +1,5 @@
-import type {FeeScope,FeeStudentScope,FeePlanInput,FeeItem,FeeLedgerCommand,FeeReversalInput,FeeReportScope} from './sisFoundation';
-export type FeeRequest=(FeeScope&{action:'summary'})|(FeeReportScope&{action:'report'})|(FeeScope&{action:'list'})|(FeePlanInput&{action:'create'})|(FeeStudentScope&({action:'read'}|{action:'assign';planId:string;reviewConfirmed:true}|{action:'ledger'}))|(FeeLedgerCommand&{action:'post'})|(FeeReversalInput&{action:'reverse'})|(FeeStudentScope&{action:'receipt';operationId:string});
+import type {FeeScope,FeeStudentScope,FeePlanInput,FeeItem,FeeLedgerCommand,FeeReversalInput,FeeReportScope,FeeAllocatedPaymentCommand,FeeAllocation} from './sisFoundation';
+export type FeeRequest=(FeeAllocatedPaymentCommand&{action:'allocate-payment'})|(FeeScope&{action:'summary'})|(FeeReportScope&{action:'report'})|(FeeScope&{action:'list'})|(FeePlanInput&{action:'create'})|(FeeStudentScope&({action:'read'}|{action:'assign';planId:string;reviewConfirmed:true}|{action:'ledger'|'ledger-v2'}))|(FeeLedgerCommand&{action:'post'|'post-v2'})|(FeeReversalInput&{action:'reverse'|'reverse-v2'})|(FeeStudentScope&{action:'receipt'|'receipt-v2';operationId:string});
 function rec(v:unknown):v is Record<string,unknown>{return !!v&&typeof v==='object'&&!Array.isArray(v);}
 function exact(d:Record<string,unknown>,keys:string[]){return Object.keys(d).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(d,k));}
 function code(v:unknown):v is string{return typeof v==='string'&&/^[A-Z0-9][A-Z0-9-]{0,31}$/.test(v);}
@@ -24,11 +24,20 @@ export function parseFeeRequest(value:unknown):FeeRequest|null{
  }
  if(!id(d.learnerPersonId))return null;
  const student={...scope,learnerPersonId:d.learnerPersonId};
- if((action==='read'||action==='ledger')&&exact(d,[...base,'learnerPersonId']))return {...student,action};
- if(action==='receipt'&&exact(d,[...base,'learnerPersonId','operationId'])&&code(d.operationId))return {...student,action,operationId:d.operationId};
- if(action==='reverse'&&exact(d,[...base,'learnerPersonId','operationId','originalOperationId','reason','reviewConfirmed'])&&code(d.operationId)&&code(d.originalOperationId)&&d.operationId!==d.originalOperationId&&text(d.reason)&&d.reviewConfirmed===true)return {...student,action,operationId:d.operationId,originalOperationId:d.originalOperationId,reason:d.reason.trim(),reviewConfirmed:true};
- if(action==='post'&&code(d.operationId)&&code(d.itemId)&&typeof d.amountPaise==='number'&&Number.isSafeInteger(d.amountPaise)&&d.amountPaise>=1&&d.amountPaise<=100000000&&d.reviewConfirmed===true){
-  const common={...student,action:'post' as const,operationId:d.operationId,itemId:d.itemId,amountPaise:d.amountPaise,reviewConfirmed:true as const};
+ if((action==='read'||action==='ledger'||action==='ledger-v2')&&exact(d,[...base,'learnerPersonId']))return {...student,action};
+ if((action==='receipt'||action==='receipt-v2')&&exact(d,[...base,'learnerPersonId','operationId'])&&code(d.operationId))return {...student,action,operationId:d.operationId};
+ if((action==='reverse'||action==='reverse-v2')&&exact(d,[...base,'learnerPersonId','operationId','originalOperationId','reason','reviewConfirmed'])&&code(d.operationId)&&code(d.originalOperationId)&&d.operationId!==d.originalOperationId&&text(d.reason)&&d.reviewConfirmed===true)return {...student,action,operationId:d.operationId,originalOperationId:d.originalOperationId,reason:d.reason.trim(),reviewConfirmed:true};
+ if(action==='allocate-payment'&&exact(d,[...base,'learnerPersonId','operationId','kind','allocations','receivedDate','method','reference','reviewConfirmed'])&&code(d.operationId)&&d.kind==='payment'&&d.reviewConfirmed===true&&date(d.receivedDate)&&(d.method==='cash'||d.method==='upi'||d.method==='bank-transfer')&&(d.method==='cash'?d.reference===null:typeof d.reference==='string'&&/^[A-Z0-9][A-Z0-9-]{3,79}$/.test(d.reference))&&Array.isArray(d.allocations)&&d.allocations.length>=2&&d.allocations.length<=24){
+  const allocations:FeeAllocation[]=[],seen=new Set<string>();let total=0;
+  for(const a of d.allocations){
+   if(!rec(a)||!exact(a,['itemId','amountPaise'])||!code(a.itemId)||seen.has(a.itemId)||typeof a.amountPaise!=='number'||!Number.isSafeInteger(a.amountPaise)||a.amountPaise<1||a.amountPaise>100000000)return null;
+   seen.add(a.itemId);total+=a.amountPaise;if(total>100000000)return null;
+   allocations.push({itemId:a.itemId,amountPaise:a.amountPaise});
+  }
+  return {...student,action,operationId:d.operationId,kind:'payment',allocations,receivedDate:d.receivedDate,method:d.method,reference:d.reference as string|null,reviewConfirmed:true};
+ }
+ if((action==='post'||action==='post-v2')&&code(d.operationId)&&code(d.itemId)&&typeof d.amountPaise==='number'&&Number.isSafeInteger(d.amountPaise)&&d.amountPaise>=1&&d.amountPaise<=100000000&&d.reviewConfirmed===true){
+  const common={...student,action,operationId:d.operationId,itemId:d.itemId,amountPaise:d.amountPaise,reviewConfirmed:true as const};
   const keys=[...base,'learnerPersonId','operationId','itemId','amountPaise','reviewConfirmed','kind'];
   if(d.kind==='concession'&&exact(d,[...keys,'reason'])&&text(d.reason))return {...common,kind:'concession',reason:d.reason.trim()};
   if(d.kind==='payment'&&exact(d,[...keys,'receivedDate','method','reference'])&&date(d.receivedDate)&&(d.method==='cash'||d.method==='upi'||d.method==='bank-transfer')&&(d.method==='cash'?d.reference===null:typeof d.reference==='string'&&/^[A-Z0-9][A-Z0-9-]{3,79}$/.test(d.reference))){

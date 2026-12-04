@@ -143,12 +143,12 @@ export function ownedSchoolFeeService(db:admin.firestore.Firestore){
   list:(uid:string,input:Parameters<typeof listSchoolFeePlans>[3])=>transaction(db,tx=>listSchoolFeePlans(tx,sisAuthority,uid,input)),
   read:(uid:string,input:Parameters<typeof readSchoolFeeAssessment>[3])=>transaction(db,tx=>readSchoolFeeAssessment(tx,sisAuthority,uid,input)),
   assign:(uid:string,input:Parameters<typeof assignSchoolFeePlan>[3])=>transaction(db,tx=>assignSchoolFeePlan(tx,sisAuthority,uid,input,schoolLocalDate())),
-  ledger:(uid:string,input:Parameters<typeof readSchoolFeeLedger>[3])=>transaction(db,tx=>readSchoolFeeLedger(tx,sisAuthority,uid,input,schoolLocalDate())),
+  ledger:(uid:string,input:Parameters<typeof readSchoolFeeLedger>[3],allowAllocated=true)=>transaction(db,tx=>readSchoolFeeLedger(tx,sisAuthority,uid,input,schoolLocalDate(),allowAllocated)),
   report:(uid:string,input:Parameters<typeof readSchoolFeeReport>[3])=>transaction(db,tx=>readSchoolFeeReport(tx,sisAuthority,uid,input,schoolLocalDate())),
   summary:(uid:string,input:Parameters<typeof readSchoolFeeSummary>[3])=>transaction(db,tx=>readSchoolFeeSummary(tx,sisAuthority,uid,input,schoolLocalDate())),
-  post:(uid:string,input:Parameters<typeof postSchoolFeeEntry>[3])=>transaction(db,tx=>postSchoolFeeEntry(tx,sisAuthority,uid,input,schoolLocalDate())),
-  reverse:(uid:string,input:Parameters<typeof reverseSchoolFeePayment>[3])=>transaction(db,tx=>reverseSchoolFeePayment(tx,sisAuthority,uid,input,schoolLocalDate())),
-  receipt:(uid:string,input:Parameters<typeof readSchoolPaymentReceipt>[3])=>transaction(db,tx=>readSchoolPaymentReceipt(tx,sisAuthority,uid,input,schoolLocalDate())),
+  post:(uid:string,input:Parameters<typeof postSchoolFeeEntry>[3],allowAllocated=true)=>transaction(db,tx=>postSchoolFeeEntry(tx,sisAuthority,uid,input,schoolLocalDate(),allowAllocated)),
+  reverse:(uid:string,input:Parameters<typeof reverseSchoolFeePayment>[3],allowAllocated=true)=>transaction(db,tx=>reverseSchoolFeePayment(tx,sisAuthority,uid,input,schoolLocalDate(),allowAllocated)),
+  receipt:(uid:string,input:Parameters<typeof readSchoolPaymentReceipt>[3],allowAllocated=true)=>transaction(db,tx=>readSchoolPaymentReceipt(tx,sisAuthority,uid,input,schoolLocalDate(),allowAllocated)),
  };
 }
 /** Server-only: caller identity must originate from a current verified Firebase session. */

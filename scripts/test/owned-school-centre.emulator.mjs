@@ -107,7 +107,7 @@ test('real Firestore concurrent admissions allocate distinct sequential numbers 
   }
   // Real Firestore fee report reads a saved assessment and an unassessed sibling.
   const fees=ownedSchoolFeeService(db),feeScope={organisationId,yearId},studentScope={...feeScope,learnerPersonId:learners[0]};
-  await fees.create(adminUid,{...feeScope,sectionId,planId:'FEE-V1',label:'Synthetic fees',items:[{itemId:'F-01',kind:'tuition',label:'Tuition',dueDate:'2026-12-04',amountPaise:100000}]});
+  await fees.create(adminUid,{...feeScope,sectionId,planId:'FEE-V1',label:'Synthetic fees',items:[{itemId:'F-01',kind:'tuition',label:'Tuition',dueDate:'2026-12-04',amountPaise:60000},{itemId:'F-02',kind:'admission',label:'Admission',dueDate:'2026-12-04',amountPaise:40000}]});
   await fees.assign(adminUid,{...studentScope,planId:'FEE-V1',reviewConfirmed:true});
   const report=await fees.report(adminUid,{...feeScope,afterId:null});
   assert.equal(report.students.length,2);assert.equal(report.nextCursor,null);
@@ -116,6 +116,15 @@ test('real Firestore concurrent admissions allocate distinct sequential numbers 
   const summary=await fees.summary(adminUid,feeScope);
   assert.equal(summary.registrationCount,2);assert.equal(summary.assessedCount,1);assert.equal(summary.unassessedCount,1);
   assert.equal(summary.totals.totalPaise,100000);assert.equal(summary.totals.balancePaise,100000);
+  const allocated={...studentScope,operationId:'ALLOC-01',kind:'payment',allocations:[{itemId:'F-01',amountPaise:20000},{itemId:'F-02',amountPaise:10000}],receivedDate:'2026-12-04',method:'upi',reference:'UPI-'+suffix.toUpperCase(),reviewConfirmed:true};
+  const [first,retry]=await Promise.all([fees.post(adminUid,allocated),fees.post(adminUid,allocated)]);
+  assert.equal(first.entry.receiptNumber,retry.entry.receiptNumber);assert.equal(Number(first.changed)+Number(retry.changed),1);
+  const allocatedLedger=await fees.ledger(adminUid,studentScope,true);assert.equal(allocatedLedger.revision,1);assert.equal(allocatedLedger.paidPaise,30000);assert.equal(allocatedLedger.balancePaise,70000);
+  await assert.rejects(fees.ledger(adminUid,studentScope,false),{code:'failed-precondition'});
+  await assert.rejects(fees.receipt(adminUid,{...studentScope,operationId:allocated.operationId},false),{code:'failed-precondition'});
+  const consolidated=await fees.receipt(adminUid,{...studentScope,operationId:allocated.operationId},true);assert.equal(consolidated.allocationItems.length,2);
+  await fees.reverse(adminUid,{...studentScope,operationId:'REV-01',originalOperationId:allocated.operationId,reason:'Synthetic correction',reviewConfirmed:true},true);
+  assert.equal((await fees.summary(adminUid,feeScope)).totals.balancePaise,100000);
   const next='2027-28';
   await sis.createYear(adminUid,{...year,yearId:next,label:next,startDate:'2027-06-01',endDate:'2028-03-31'});
   await sis.createSection(adminUid,{...section,yearId:next});

@@ -1215,14 +1215,15 @@ async function ledgerFor(tx:SisReadTransaction,scope:FeeStudentScope,assessment:
  const paidPaise=items.reduce((s,i)=>s+i.paidPaise,0),concessionPaise=items.reduce((s,i)=>s+i.concessionPaise,0),balancePaise=items.reduce((s,i)=>s+i.balancePaise,0);
  return {entries,items,paidPaise,concessionPaise,balancePaise,overduePaise:items.filter(i=>i.dueDate<today).reduce((s,i)=>s+i.balancePaise,0),revision:rows.length,hasControl:control!==null};
 }
-export async function readSchoolFeeLedger(tx:SisReadTransaction,authority:SisAuthority,uid:string,scope:FeeStudentScope,today:string){
+export async function readSchoolFeeLedger(tx:SisReadTransaction,authority:SisAuthority,uid:string,scope:FeeStudentScope,today:string,allowAllocated=true){
  const r=await readSchoolFeeAssessment(tx,authority,uid,scope);
  state(r.assessment!==null);
  const year=await readYear(tx,scope.organisationId,scope.yearId);
  const {hasControl:_,...ledger}=await ledgerFor(tx,scope,r.assessment,year,date(today));
+ state(allowAllocated||!ledger.entries.some(e=>'allocations' in e&&e.allocations!==undefined));
  return {...feeIdentity(scope),yearOpen:r.yearOpen,admissionNumber:r.assessment.admissionNumber,currency:'INR',asOf:today,totalPaise:r.assessment.totalPaise,...ledger};
 }
-export async function postSchoolFeeEntry(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeLedgerCommand|FeeAllocatedPaymentCommand,today:string){
+export async function postSchoolFeeEntry(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeLedgerCommand|FeeAllocatedPaymentCommand,today:string,allowAllocated=true){
  const actorId=input.kind==='concession'?await adminActor(tx,authority,uid,input.organisationId):await actor(tx,authority,uid,input.organisationId);
  if(input.reviewConfirmed!==true)throw new SisError('invalid-argument');
  const year=await readYear(tx,input.organisationId,input.yearId,true);
@@ -1230,6 +1231,7 @@ export async function postSchoolFeeEntry(tx:SisReadTransaction,authority:SisAuth
  state(r.assessment!==null);
  const assessment=r.assessment,operationId=code(input.operationId),now=date(today);
  const allocations='allocations' in input?feeAllocations(input.allocations):undefined;
+ state(allowAllocated||!allocations);
  if(allocations&&input.kind!=='payment')throw new SisError('invalid-argument');
  const itemId='allocations' in input?allocations![0].itemId:code(input.itemId);
  const amountPaise='allocations' in input?allocations!.reduce((sum,a)=>sum+a.amountPaise,0):feeAmount(input.amountPaise);
@@ -1239,6 +1241,7 @@ export async function postSchoolFeeEntry(tx:SisReadTransaction,authority:SisAuth
  const fingerprint=createHash('sha256').update(JSON.stringify(allocations?[feeIdentity(input),operationId,'allocated-payment',allocations,details]:[feeIdentity(input),operationId,itemId,amountPaise,details])).digest('hex');
  const opPath=feeOperationPath(input,operationId),claim=await tx.get(opPath);
  const ledger=await ledgerFor(tx,input,assessment,year,now);
+ state(allowAllocated||!ledger.entries.some(e=>'allocations' in e&&e.allocations!==undefined));
  const prior=ledger.entries.find(e=>e.operationId===operationId);
  if(claim){
   if(!matches(claim,{schemaVersion:1,...feeIdentity(input),operationId,fingerprint}))throw new SisError('already-exists');
@@ -1288,7 +1291,7 @@ export async function postSchoolFeeEntry(tx:SisReadTransaction,authority:SisAuth
 
 /** Correct a wrongly recorded receipt, not a transfer of money or refund. */
 export type FeeReversalInput=FeeStudentScope&{operationId:string;originalOperationId:string;reason:string;reviewConfirmed:true};
-export async function reverseSchoolFeePayment(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeReversalInput,today:string){
+export async function reverseSchoolFeePayment(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeReversalInput,today:string,allowAllocated=true){
  const actorId=await adminActor(tx,authority,uid,input.organisationId);
  if(input.reviewConfirmed!==true)throw new SisError('invalid-argument');
  const year=await readYear(tx,input.organisationId,input.yearId,true),r=await readSchoolFeeAssessment(tx,authority,uid,input);
@@ -1296,6 +1299,7 @@ export async function reverseSchoolFeePayment(tx:SisReadTransaction,authority:Si
  const operationId=code(input.operationId),originalOperationId=code(input.originalOperationId),reason=name(input.reason),now=date(today);
  if(operationId===originalOperationId)throw new SisError('invalid-argument');
  const ledger=await ledgerFor(tx,input,r.assessment,year,now);
+ state(allowAllocated||!ledger.entries.some(e=>'allocations' in e&&e.allocations!==undefined));
  const original=ledger.entries.find(e=>e.operationId===originalOperationId);
  state(original?.kind==='payment');
  const identity={...feeIdentity(input),operationId,admissionNumber:r.assessment.admissionNumber,currency:'INR'};
@@ -1319,7 +1323,7 @@ export async function reverseSchoolFeePayment(tx:SisReadTransaction,authority:Si
  tx.update(ledgerStatePath(input),{revision,updatedAt:fields.updatedAt,updatedBy:actorId});
  return {entry,changed:true};
 }
-export async function readSchoolPaymentReceipt(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeStudentScope&{operationId:string},today:string){
+export async function readSchoolPaymentReceipt(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeStudentScope&{operationId:string},today:string,allowAllocated=true){
  const r=await readSchoolFeeAssessment(tx,authority,uid,input);
  state(r.assessment!==null);
  const centre=await authority.authorize(tx,authority.keys,uid,input.organisationId);
@@ -1327,6 +1331,7 @@ export async function readSchoolPaymentReceipt(tx:SisReadTransaction,authority:S
  const ledger=await ledgerFor(tx,input,r.assessment,year,date(today));
  const payment=ledger.entries.find(e=>e.operationId===code(input.operationId));
  if(payment?.kind!=='payment')throw new SisError('not-found');
+ state(allowAllocated||!payment.allocations);
  const receipt=await tx.get(receiptPath(input.organisationId,payment.receiptNumber));
  state(matches(receipt,{schemaVersion:1,...feeIdentity(input),operationId:payment.operationId,receiptNumber:payment.receiptNumber,admissionNumber:r.assessment.admissionNumber,currency:'INR',itemId:payment.itemId,amountPaise:payment.amountPaise,receivedDate:payment.entryDate})&&sameFeeAllocations(receipt.allocations,payment.allocations));
  const reversal=ledger.entries.find(e=>e.kind==='reversal'&&e.originalOperationId===payment.operationId);

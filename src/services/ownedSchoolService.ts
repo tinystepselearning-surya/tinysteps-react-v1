@@ -308,7 +308,9 @@ export async function assignOwnedSchoolFeePlan(scope:OwnedSchoolProfileScope,pla
 }
 
 export type SchoolFeePaymentMethod='cash'|'upi'|'bank-transfer';
-export type SchoolFeeLedgerEntry={operationId:string;itemId:string;amountPaise:number;entryDate:string;revision:number}&({kind:'payment';method:SchoolFeePaymentMethod;reference:string|null;receiptNumber:string}|{kind:'concession';reason:string}|{kind:'reversal';originalOperationId:string;receiptNumber:string;reason:string});
+export type SchoolFeeAllocation={itemId:string;amountPaise:number};
+export type SchoolFeeAllocatedCommand={operationId:string;kind:'payment';allocations:SchoolFeeAllocation[];receivedDate:string;method:SchoolFeePaymentMethod;reference:string|null};
+export type SchoolFeeLedgerEntry={allocations?:SchoolFeeAllocation[];operationId:string;itemId:string;amountPaise:number;entryDate:string;revision:number}&({kind:'payment';method:SchoolFeePaymentMethod;reference:string|null;receiptNumber:string}|{kind:'concession';reason:string}|{kind:'reversal';originalOperationId:string;receiptNumber:string;reason:string});
 export type SchoolFeeLedgerCommand={operationId:string;itemId:string;amountPaise:number}&({kind:'payment';receivedDate:string;method:SchoolFeePaymentMethod;reference:string|null}|{kind:'concession';reason:string});
 export interface SchoolFeeLedger extends OwnedSchoolProfileScope {
  yearOpen:boolean;admissionNumber:string;currency:'INR';asOf:string;totalPaise:number;paidPaise:number;concessionPaise:number;balancePaise:number;overduePaise:number;revision:number;
@@ -316,28 +318,41 @@ export interface SchoolFeeLedger extends OwnedSchoolProfileScope {
  entries:SchoolFeeLedgerEntry[];
 }
 export async function readOwnedSchoolFeeLedger(scope:OwnedSchoolProfileScope):Promise<SchoolFeeLedger>{
- const r=await callFunction<SchoolFeeLedger>('ownedSchoolManageFees',{action:'ledger',...scope});
- if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.learnerPersonId!==scope.learnerPersonId||r.currency!=='INR'||!Array.isArray(r.items)||!Array.isArray(r.entries)||r.entries.length>200||r.entries.length!==r.revision||![r.totalPaise,r.paidPaise,r.concessionPaise,r.balancePaise,r.overduePaise].every(n=>Number.isSafeInteger(n)&&n>=0)||r.totalPaise!==r.paidPaise+r.concessionPaise+r.balancePaise||r.overduePaise>r.balancePaise)throw new Error('Invalid fee ledger');
+ const r=await callFunction<SchoolFeeLedger>('ownedSchoolManageFees',{action:'ledger-v2',...scope});
+ if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.learnerPersonId!==scope.learnerPersonId||r.currency!=='INR'||!Array.isArray(r.items)||!Array.isArray(r.entries)||r.entries.length>200||r.entries.length!==r.revision||!r.entries.every(validLedgerAllocations)||![r.totalPaise,r.paidPaise,r.concessionPaise,r.balancePaise,r.overduePaise].every(n=>Number.isSafeInteger(n)&&n>=0)||r.totalPaise!==r.paidPaise+r.concessionPaise+r.balancePaise||r.overduePaise>r.balancePaise)throw new Error('Invalid fee ledger');
  return r;
 }
 export async function postOwnedSchoolFeeEntry(scope:OwnedSchoolProfileScope,input:SchoolFeeLedgerCommand){
- const r=await callFunction<{entry:SchoolFeeLedgerEntry;changed:boolean}>('ownedSchoolManageFees',{action:'post',...scope,...input,reviewConfirmed:true});
+ const r=await callFunction<{entry:SchoolFeeLedgerEntry;changed:boolean}>('ownedSchoolManageFees',{action:'post-v2',...scope,...input,reviewConfirmed:true});
  if(!r||typeof r.changed!=='boolean'||r.entry?.operationId!==input.operationId||r.entry?.kind!==input.kind||r.entry?.itemId!==input.itemId||r.entry?.amountPaise!==input.amountPaise)throw new Error('Invalid financial entry response');
  return r;
 }
 
+export async function postOwnedSchoolAllocatedPayment(scope:OwnedSchoolProfileScope,input:SchoolFeeAllocatedCommand){
+ const r=await callFunction<{entry:SchoolFeeLedgerEntry;changed:boolean}>('ownedSchoolManageFees',{action:'allocate-payment',...scope,...input,reviewConfirmed:true});
+ const expected=[...input.allocations].sort((a,b)=>a.itemId<b.itemId?-1:a.itemId>b.itemId?1:0);
+ if(!r||typeof r.changed!=='boolean'||r.entry?.kind!=='payment'||r.entry.operationId!==input.operationId||r.entry.amountPaise!==expected.reduce((sum,a)=>sum+a.amountPaise,0)||!validLedgerAllocations(r.entry)||r.entry.allocations?.length!==expected.length||!expected.every((a,i)=>a.itemId===r.entry.allocations?.[i]?.itemId&&a.amountPaise===r.entry.allocations?.[i]?.amountPaise))throw new Error('Invalid allocated payment response');
+ return r;
+}
+function validLedgerAllocations(e:SchoolFeeLedgerEntry){
+ if(!e)return false;
+ if(e.allocations===undefined)return true;
+ const a=e.allocations;
+ return e.kind!=='concession'&&Array.isArray(a)&&a.length>=2&&a.length<=24&&a[0]?.itemId===e.itemId&&a.every((v,i)=>!!v&&typeof v.itemId==='string'&&Number.isSafeInteger(v.amountPaise)&&v.amountPaise>0&&(i===0||a[i-1].itemId<v.itemId))&&a.reduce((sum,v)=>sum+v.amountPaise,0)===e.amountPaise;
+}
 export type SchoolFeeReversalCommand={operationId:string;originalOperationId:string;reason:string};
 export interface SchoolPaymentReceipt extends OwnedSchoolProfileScope {
- centreName:string;yearLabel:string;studentName:string;admissionNumber:string;itemLabel:string;currency:'INR';payment:Extract<SchoolFeeLedgerEntry,{kind:'payment'}>;status:'void'|'recorded';reversalDate:string|null;asOf:string;
+ centreName:string;yearLabel:string;studentName:string;admissionNumber:string;itemLabel:string;allocationItems?:Array<SchoolFeeAllocation&{label:string}>;currency:'INR';payment:Extract<SchoolFeeLedgerEntry,{kind:'payment'}>;status:'void'|'recorded';reversalDate:string|null;asOf:string;
 }
 export async function reverseOwnedSchoolPayment(scope:OwnedSchoolProfileScope,input:SchoolFeeReversalCommand){
- const r=await callFunction<{entry:SchoolFeeLedgerEntry;changed:boolean}>('ownedSchoolManageFees',{action:'reverse',...scope,...input,reviewConfirmed:true});
+ const r=await callFunction<{entry:SchoolFeeLedgerEntry;changed:boolean}>('ownedSchoolManageFees',{action:'reverse-v2',...scope,...input,reviewConfirmed:true});
  if(!r||typeof r.changed!=='boolean'||r.entry?.kind!=='reversal'||r.entry.operationId!==input.operationId||r.entry.originalOperationId!==input.originalOperationId||r.entry.reason!==input.reason.trim())throw new Error('Invalid reversal response');
  return r;
 }
 export async function readOwnedSchoolReceipt(scope:OwnedSchoolProfileScope,operationId:string):Promise<SchoolPaymentReceipt>{
- const r=await callFunction<SchoolPaymentReceipt>('ownedSchoolManageFees',{action:'receipt',...scope,operationId});
+ const r=await callFunction<SchoolPaymentReceipt>('ownedSchoolManageFees',{action:'receipt-v2',...scope,operationId});
  if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.learnerPersonId!==scope.learnerPersonId||r.currency!=='INR'||r.payment?.kind!=='payment'||r.payment.operationId!==operationId||!Number.isSafeInteger(r.payment.amountPaise)||r.payment.amountPaise<=0||(r.status!=='recorded'&&r.status!=='void')||(r.status==='void'?typeof r.reversalDate!=='string':r.reversalDate!==null))throw new Error('Invalid receipt response');
+ if(!validLedgerAllocations(r.payment)||(r.payment.allocations?(!Array.isArray(r.allocationItems)||r.allocationItems.length!==r.payment.allocations.length||!r.allocationItems.every((a,i)=>!!a&&typeof a.label==='string'&&a.label.trim().length>0&&a.itemId===r.payment.allocations?.[i]?.itemId&&a.amountPaise===r.payment.allocations?.[i]?.amountPaise)):r.allocationItems!==undefined))throw new Error('Invalid receipt allocations');
  return r;
 }
 
