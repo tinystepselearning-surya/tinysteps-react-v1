@@ -3,14 +3,14 @@ import { FieldValue, FieldPath } from 'firebase-admin/firestore';
 import { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId, buildGuardianRelationshipId } from '../identity/idStrategy';
 import { createOwnedCentre, getOwnedCentre, setCentreHead, listOwnedCentres, requireAdmin, type CentreDirectoryMode, type CentreDirectoryTransaction, type IdentityKeys } from './centreFoundation';
 
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, type SisIntakeTransaction, type SisFamilyTransaction, type SisFamilyAuthority, type SisReadTransaction } from './sisFoundation';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, type SchoolProfileTransaction, type SisIntakeTransaction, type SisFamilyTransaction, type SisFamilyAuthority, type SisReadTransaction } from './sisFoundation';
 
 const keys: IdentityKeys = {
   auth: uid => buildAuthIdentityId('firebase', uid),
   role: (personId, role, organisationId) => buildRoleAssignmentId({personId, role, scopeType: organisationId ? 'organisation' : 'global', scopeId: organisationId ?? null}),
   membership: (personId, organisationId) => buildOrganisationMembershipId({personId, organisationId, role: 'schoolAdmin'}),
 };
-function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirectoryTransaction & SisReadTransaction & SisFamilyTransaction & SisIntakeTransaction) => Promise<T>): Promise<T> {
+function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirectoryTransaction & SisReadTransaction & SisFamilyTransaction & SisIntakeTransaction & SchoolProfileTransaction) => Promise<T>): Promise<T> {
   return db.runTransaction(async native => command({
     get: async path => {
       const snap = await native.get(db.doc(path));
@@ -19,6 +19,10 @@ function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirec
     findUsersByEmail: async (email, limit) => {
       const snap = await native.get(db.collection('users').where('email','==',email).limit(limit));
       return snap.docs.map(doc => ({id:doc.id,data:doc.data()}));
+    },
+    listLearnerGuardianLinks: async (learnerId, limit) => {
+      const snap=await native.get(db.collection('guardianRelationships').where('learnerPersonId','==',learnerId).limit(limit));
+      return snap.docs.map(doc=>({id:doc.id,data:doc.data()}));
     },
     listGuardianLinks: async (personId, limit) => {
       const snap = await native.get(db.collection('guardianRelationships').where('guardianPersonId','==',personId).limit(limit));
@@ -73,6 +77,9 @@ function schoolLocalDate(): string {
 /** Server-only: caller identity must originate from a current verified Firebase session. */
 export function ownedSchoolSisService(db: admin.firestore.Firestore) {
   return {
+    readProfile: (uid:string,input:Parameters<typeof readSchoolStudentProfile>[3])=>transaction(db,tx=>readSchoolStudentProfile(tx,sisAuthority,uid,input)),
+    updateProfile: (uid:string,input:Parameters<typeof updateSchoolStudentDetails>[3])=>transaction(db,tx=>updateSchoolStudentDetails(tx,sisAuthority,uid,input)),
+    nominateGuardian: (uid:string,input:Parameters<typeof nominateSchoolGuardian>[3])=>transaction(db,tx=>nominateSchoolGuardian(tx,sisAuthority,uid,input)),
     submitIntake: (uid:string,input:Parameters<typeof submitSchoolIntake>[3])=>transaction(db,tx=>submitSchoolIntake(tx,sisAuthority,uid,input)),
     cancelIntake: (uid:string,input:Parameters<typeof cancelSchoolIntake>[3])=>transaction(db,tx=>cancelSchoolIntake(tx,sisAuthority,uid,input)),
     approveIntake: (uid:string,input:Parameters<typeof approveSchoolIntake>[3])=>transaction(db,tx=>approveSchoolIntake(tx,sisAuthority,uid,input)),

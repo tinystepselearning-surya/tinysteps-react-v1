@@ -139,3 +139,29 @@ export async function createReviewedSchoolParent(input:{email:string;displayName
  if(result?.success!==true||typeof result.uid!=='string'||result.email!==email||result.role!=='parent')throw new Error('Parent creation not confirmed');
  return {email,resetLink:typeof result.resetLink==='string'&&result.resetLink.startsWith('https://')?result.resetLink:null};
 }
+
+export type OwnedSchoolProfileScope={organisationId:string;yearId:string;learnerPersonId:string};
+export type OwnedSchoolEmergencyContact={name:string;phone:string;relationship:string};
+export type OwnedSchoolGuardianChoice={guardianPersonId:string;relationshipType:'parent'|'guardian'};
+export type OwnedSchoolGuardianDisplay=OwnedSchoolGuardianChoice&{displayName:string};
+export interface OwnedSchoolStudentProfile {
+ student:SchoolStudentSummary;
+ details:{revision:number;preferredLanguage:string|null;emergencyContact:OwnedSchoolEmergencyContact|null}|null;
+ contactGuardian:OwnedSchoolGuardianDisplay|null;
+ guardianNeedsReview:boolean;
+ eligibleGuardians:OwnedSchoolGuardianDisplay[];
+ canNominate:boolean;
+}
+export async function readOwnedSchoolProfile(scope:OwnedSchoolProfileScope):Promise<OwnedSchoolStudentProfile>{
+ const response=await callFunction<OwnedSchoolStudentProfile>('ownedSchoolManageProfile',{...scope,action:'read'});
+ if(!response?.student||response.student.organisationId!==scope.organisationId||response.student.yearId!==scope.yearId||response.student.learnerPersonId!==scope.learnerPersonId||!Array.isArray(response.eligibleGuardians)||typeof response.canNominate!=='boolean'||typeof response.guardianNeedsReview!=='boolean')throw new Error('Invalid profile response');
+ return response;
+}
+export async function updateOwnedSchoolProfile(scope:OwnedSchoolProfileScope,input:{expectedRevision:number;preferredLanguage:string|null;emergencyContact:OwnedSchoolEmergencyContact|null;contactPermissionConfirmed:true}):Promise<void>{
+ const result=await callFunction<{revision:number}>('ownedSchoolManageProfile',{...scope,...input,action:'update'});
+ if(result?.revision!==input.expectedRevision+1)throw new Error('Invalid profile revision');
+}
+export async function nominateOwnedSchoolGuardian(scope:OwnedSchoolProfileScope,input:{expectedRevision:number;contactGuardian:OwnedSchoolGuardianChoice|null;reviewConfirmed:true}):Promise<void>{
+ const result=await callFunction<{revision:number}>('ownedSchoolManageProfile',{...scope,...input,action:'nominate'});
+ if(result?.revision!==input.expectedRevision+1)throw new Error('Invalid profile revision');
+}

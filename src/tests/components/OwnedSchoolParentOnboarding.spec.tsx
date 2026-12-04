@@ -27,7 +27,7 @@ describe('School parent onboarding UI',()=>{
   expect(create).toHaveBeenCalledExactlyOnceWith({email:'parent@example.test',displayName:'Synthetic Parent'});
  });
  it('blocks duplicate retry until central records have been reviewed again',async()=>{
-  create.mockRejectedValue(Object.assign(new Error('duplicate'),{code:'already-exists'}));
+  create.mockImplementation(async()=>{throw Object.assign(new Error('duplicate'),{code:'already-exists'});});
   const {onCreated}=mount();submit();
   await waitFor(()=>expect(screen.getByText(/An account or phone number already exists/)).toBeInTheDocument());
   expect(screen.getByRole('button',{name:'Create parent account'})).toBeDisabled();

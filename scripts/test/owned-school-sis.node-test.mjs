@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createOwnedCentre, setCentreHead, getOwnedCentre } from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
 
 import { parseSisReadRequest } from '../../functions/src/schoolOS/ownedSchool/sisReadRequest.ts';
 import { parseSisFamilyRequest } from '../../functions/src/schoolOS/ownedSchool/sisFamilyRequest.ts';
@@ -31,7 +31,7 @@ async function fixture() {
   const run=async fn=>{
     const draft=new Map(structuredClone([...data])); let written=false;
     const rows=(path,field,value,limit)=>{assert(!written,'read after write');return [...draft].filter(([key,data])=>key.startsWith(path+'/')&&!key.slice(path.length+1).includes('/')&&data[field]===value).slice(0,limit).map(([key,data])=>({id:key.slice(path.length+1),data}));};
-    const tx={listIntakePage:async(path,afterId,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).map(([key,data])=>({id:key.slice(prefix.length),data})).filter(row=>afterId===null||row.id>afterId).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).slice(0,limit);},findUsersByEmail:async(email,limit)=>rows('users','email',email,limit),listGuardianLinks:async(p,limit)=>rows('guardianRelationships','guardianPersonId',p,limit),listChildren:async(path,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).slice(0,limit).map(([key,data])=>({id:key.slice(prefix.length),data}));},get:async path=>{assert(!written,'read after write');return draft.get(path)??null;},create:(path,v)=>{written=true;assert(!draft.has(path));draft.set(path,v);},update:(path,v)=>{written=true;assert(draft.has(path));draft.set(path,{...draft.get(path),...v});},timestamp:()=> 'server-time'};
+    const tx={listLearnerGuardianLinks:async(p,limit)=>rows('guardianRelationships','learnerPersonId',p,limit),listIntakePage:async(path,afterId,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).map(([key,data])=>({id:key.slice(prefix.length),data})).filter(row=>afterId===null||row.id>afterId).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).slice(0,limit);},findUsersByEmail:async(email,limit)=>rows('users','email',email,limit),listGuardianLinks:async(p,limit)=>rows('guardianRelationships','guardianPersonId',p,limit),listChildren:async(path,limit)=>{assert(!written,'read after write');const prefix=path+'/';return [...draft].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).slice(0,limit).map(([key,data])=>({id:key.slice(prefix.length),data}));},get:async path=>{assert(!written,'read after write');return draft.get(path)??null;},create:(path,v)=>{written=true;assert(!draft.has(path));draft.set(path,v);},update:(path,v)=>{written=true;assert(draft.has(path));draft.set(path,{...draft.get(path),...v});},timestamp:()=> 'server-time'};
     const result=await fn(tx);data.clear();for(const [k,v] of draft)data.set(k,v);return result;
   };
   for(const centreCode of ['TS01','TS02'])await run(tx=>createOwnedCentre(tx,keys,'admin',{centreCode,name:'Synthetic School'}));
@@ -269,4 +269,67 @@ test('intake queue pages without silently truncating history and fails closed on
  const path=base+'/admissionIntakes/INT-000';
  f.data.set(path,{...f.data.get(path),organisationId:other});
  await assert.rejects(f.op(listSchoolIntakes,'head',intakeList),failed);
+});
+
+const schoolProfileScope={organisationId:org,yearId,learnerPersonId:'child'};
+const schoolDetailsUpdate={...schoolProfileScope,expectedRevision:0,preferredLanguage:'Telugu',emergencyContact:{name:'Synthetic Contact',phone:'+919876543210',relationship:'Aunt'},contactPermissionConfirmed:true};
+const schoolGuardianNomination={...schoolProfileScope,expectedRevision:0,contactGuardian:{guardianPersonId:'guardian',relationshipType:'parent'},reviewConfirmed:true};
+async function profileReady(){
+ const f=await ready();await f.register();f.data.set('people/guardian',{...f.data.get('people/guardian'),displayName:'Synthetic Guardian'});return f;
+}
+test('head can save year-local contact details without modifying canonical identity or granting access',async()=>{
+ const f=await profileReady();const before=structuredClone([...f.data].filter(([key])=>!key.startsWith('ownedSchoolCentres/')));
+ assert.equal((await f.op(readSchoolStudentProfile,'head',schoolProfileScope)).details.revision,0);
+ assert.deepEqual(await f.op(updateSchoolStudentDetails,'head',schoolDetailsUpdate),{revision:1});
+ const profile=await f.op(readSchoolStudentProfile,'head',schoolProfileScope);
+ assert.equal(profile.details.preferredLanguage,'Telugu');assert.deepEqual(profile.details.emergencyContact,schoolDetailsUpdate.emergencyContact);
+ assert.deepEqual(profile.eligibleGuardians,[]);assert.equal(profile.canNominate,false);
+ assert.deepEqual([...f.data].filter(([key])=>!key.startsWith('ownedSchoolCentres/')),before);
+ await assert.rejects(f.op(updateSchoolStudentDetails,'head',schoolDetailsUpdate),failed);
+ assert.deepEqual(await f.op(updateSchoolStudentDetails,'head',{...schoolDetailsUpdate,expectedRevision:1,emergencyContact:null,preferredLanguage:null}),{revision:2});
+ assert.equal((await f.op(readSchoolStudentProfile,'head',schoolProfileScope)).details.emergencyContact,null);
+});
+test('central admin alone can nominate an existing active canonical guardian; head sees only nomination',async()=>{
+ const f=await profileReady();
+ assert.deepEqual((await f.op(readSchoolStudentProfile,'admin',schoolProfileScope)).eligibleGuardians,[{guardianPersonId:'guardian',relationshipType:'parent',displayName:'Synthetic Guardian'}]);
+ await assert.rejects(f.op(nominateSchoolGuardian,'head',schoolGuardianNomination),denied);
+ await assert.rejects(f.op(nominateSchoolGuardian,'admin',{...schoolGuardianNomination,contactGuardian:{guardianPersonId:'outsiderP',relationshipType:'parent'}}),failed);
+ assert.deepEqual(await f.op(nominateSchoolGuardian,'admin',schoolGuardianNomination),{revision:1});
+ const profile=await f.op(readSchoolStudentProfile,'head',schoolProfileScope);
+ assert.equal(profile.contactGuardian.displayName,'Synthetic Guardian');
+ assert.deepEqual(profile.eligibleGuardians,[]);
+ assert(!('contactGuardian' in profile.details));
+ assert.deepEqual(await f.op(nominateSchoolGuardian,'admin',{...schoolGuardianNomination,expectedRevision:1,contactGuardian:null}),{revision:2});
+ assert.equal((await f.op(readSchoolStudentProfile,'head',schoolProfileScope)).contactGuardian,null);
+});
+test('ended guardian relationship invalidates the nomination on read without exposing stale identity',async()=>{
+ const f=await profileReady();await f.op(nominateSchoolGuardian,'admin',schoolGuardianNomination);
+ f.data.set(f.guardianPath,{...f.data.get(f.guardianPath),status:'ended'});
+ const profile=await f.op(readSchoolStudentProfile,'head',schoolProfileScope);
+ assert.equal(profile.contactGuardian,null);assert.equal(profile.guardianNeedsReview,true);
+ assert.deepEqual((await f.op(readSchoolStudentProfile,'admin',schoolProfileScope)).eligibleGuardians,[]);
+});
+test('profile requires centre membership and existing registration before contact access',async()=>{
+ const f=await ready();
+ await assert.rejects(f.op(readSchoolStudentProfile,'head',schoolProfileScope),{code:'not-found'});
+ await f.register();
+ await assert.rejects(f.op(readSchoolStudentProfile,'outsider',schoolProfileScope),denied);
+ await assert.rejects(f.op(readSchoolStudentProfile,'head',{...schoolProfileScope,organisationId:other}),denied);
+ const role=keys.role('headP','schoolAdmin',org);f.data.set('roleAssignments/'+role,{...f.data.get('roleAssignments/'+role),status:'inactive'});
+ await assert.rejects(f.op(updateSchoolStudentDetails,'head',schoolDetailsUpdate),denied);
+});
+test('closed year keeps registration summary but suppresses operational contacts and edits',async()=>{
+ const f=await profileReady();await f.op(updateSchoolStudentDetails,'head',schoolDetailsUpdate);await f.close();
+ const profile=await f.op(readSchoolStudentProfile,'head',schoolProfileScope);
+ assert.equal(profile.details,null);assert.equal(profile.contactGuardian,null);
+ await assert.rejects(f.op(updateSchoolStudentDetails,'head',{...schoolDetailsUpdate,expectedRevision:1}),failed);
+});
+test('profile validates confirmation, phone, and shared optimistic revision across contact and guardian operations',async()=>{
+ const f=await profileReady();
+ await assert.rejects(f.op(updateSchoolStudentDetails,'head',{...schoolDetailsUpdate,contactPermissionConfirmed:false}),invalid);
+ await assert.rejects(f.op(updateSchoolStudentDetails,'head',{...schoolDetailsUpdate,emergencyContact:{...schoolDetailsUpdate.emergencyContact,phone:'123'}}),invalid);
+ await f.op(updateSchoolStudentDetails,'head',schoolDetailsUpdate);
+ await assert.rejects(f.op(nominateSchoolGuardian,'admin',schoolGuardianNomination),failed);
+ assert.deepEqual(await f.op(nominateSchoolGuardian,'admin',{...schoolGuardianNomination,expectedRevision:1}),{revision:2});
+ assert.equal((await f.op(readSchoolStudentProfile,'head',schoolProfileScope)).details.preferredLanguage,'Telugu');
 });

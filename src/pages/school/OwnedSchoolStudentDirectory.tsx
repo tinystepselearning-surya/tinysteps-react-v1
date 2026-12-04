@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Button } from '@components/ui/button';
 import OwnedSchoolAcademicSetup from './OwnedSchoolAcademicSetup';
 import OwnedSchoolIntake from './OwnedSchoolIntake';
+import OwnedSchoolStudentProfile from './OwnedSchoolStudentProfile';
 import { OwnedSchoolAdmissionForms, OwnedSchoolRegistrationForm } from './OwnedSchoolAdmissionForms';
 import { listOwnedSchoolYears, readOwnedSchoolRoster, type OwnedSchoolMode } from '../../services/ownedSchoolService';
 
@@ -37,6 +38,7 @@ export default function OwnedSchoolStudentDirectory({uid, mode, organisationId}:
 
 function Roster({uid, mode, organisationId, yearId}: {uid: string; mode: OwnedSchoolMode; organisationId: string; yearId: string}) {
   const [managedId, setManagedId] = useState<string | null>(null);
+  const [profileId,setProfileId]=useState<string|null>(null);
   const [search, setSearch] = useState('');
   const [section, setSection] = useState('');
   const [status, setStatus] = useState<'all' | 'registered' | 'withdrawn'>('all');
@@ -54,6 +56,7 @@ function Roster({uid, mode, organisationId, yearId}: {uid: string; mode: OwnedSc
     <OwnedSchoolIntake uid={uid} mode={mode} year={year} sections={sections} onRegistrationSaved={()=>void roster.refetch()}/>
     <OwnedSchoolAdmissionForms mode={mode} year={year} sections={sections} onSaved={() => void roster.refetch()}/>
     {year.status === 'open' && managedStudent && <OwnedSchoolRegistrationForm key={managedStudent.learnerPersonId+':'+(managedStudent.revision??0)} student={managedStudent} year={year} sections={sections} onSaved={() => {setManagedId(null);void roster.refetch();}} onClose={() => setManagedId(null)}/>}
+    {profileId&&students.some(item=>item.learnerPersonId===profileId)&&<OwnedSchoolStudentProfile key={profileId} uid={uid} mode={mode} scope={{organisationId,yearId,learnerPersonId:profileId}} onClose={()=>setProfileId(null)}/>}
     <div className="grid gap-3 sm:grid-cols-2">
       <label className="block space-y-1 text-sm font-medium sm:col-span-2">Search students
         <input type="search" className={inputClass} placeholder="Name or admission number" value={search} onChange={event => setSearch(event.target.value)} autoComplete="off"/>
@@ -67,7 +70,7 @@ function Roster({uid, mode, organisationId, yearId}: {uid: string; mode: OwnedSc
     </div>
     <p className="text-xs text-slate-500" role="status">Showing {filtered.length} of {students.length} students in this academic year.</p>
     {filtered.length === 0 ? <p className="rounded-md border p-4 text-sm text-slate-500">{students.length === 0 ? 'No student registrations in this academic year.' : 'No matching students.'}</p>
-      : <ul className="divide-y rounded-md border">{filtered.map(item => <li key={item.learnerPersonId} className="flex flex-wrap items-start justify-between gap-2 p-3"><div className="min-w-0"><p className="break-words font-medium">{item.displayName}</p><p className="break-words text-sm text-slate-500">{item.admissionNumber ?? 'Admission number not assigned'} · {item.className} · {item.sectionName}</p></div><div className="flex flex-wrap items-center gap-2"><span className="rounded-md bg-slate-100 px-2 py-1 text-xs capitalize text-slate-700">{item.status}</span>{year.status === 'open' && item.status === 'registered' && <Button type="button" variant="outline" onClick={() => setManagedId(item.learnerPersonId)}>Manage</Button>}</div></li>)}</ul>}
-    <p className="text-xs text-slate-500">Central administrators can review families, reuse existing student identities or create a central learner profile. Parent account creation and global profile editing remain in central User Management and Students & Enrollments.</p>
+      : <ul className="divide-y rounded-md border">{filtered.map(item => <li key={item.learnerPersonId} className="flex flex-wrap items-start justify-between gap-2 p-3"><div className="min-w-0"><p className="break-words font-medium">{item.displayName}</p><p className="break-words text-sm text-slate-500">{item.admissionNumber ?? 'Admission number not assigned'} · {item.className} · {item.sectionName}</p></div><div className="flex flex-wrap items-center gap-2"><span className="rounded-md bg-slate-100 px-2 py-1 text-xs capitalize text-slate-700">{item.status}</span><Button type="button" variant="outline" onClick={()=>{setManagedId(null);setProfileId(item.learnerPersonId);}}>Profile</Button>{year.status === 'open' && item.status === 'registered' && <Button type="button" variant="outline" onClick={() => {setProfileId(null);setManagedId(item.learnerPersonId);}}>Manage</Button>}</div></li>)}</ul>}
+    <p className="text-xs text-slate-500">Central administrators can review families, reuse existing student identities or create a central learner profile. Parent account creation is available during family review; global profile editing remains in central Students & Enrollments.</p>
   </div>;
 }

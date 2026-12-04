@@ -502,3 +502,112 @@ export async function listSchoolIntakes(tx:SisIntakeTransaction,authority:SisAut
   }
   return {rows,nextCursor:page.length>25?rows[24].intakeId:null};
 }
+
+/** SMS-02D1B: year-local school contacts, never canonical access grants. */
+export type SchoolProfileScope={organisationId:string;yearId:string;learnerPersonId:string};
+export type EmergencyContact={name:string;phone:string;relationship:string};
+export type SchoolGuardianChoice={guardianPersonId:string;relationshipType:'parent'|'guardian'};
+export interface SchoolProfileDetails {
+  revision:number;
+  preferredLanguage:string|null;
+  emergencyContact:EmergencyContact|null;
+  contactGuardian:SchoolGuardianChoice|null;
+}
+export interface SchoolProfileTransaction extends CentreTransaction {
+  listLearnerGuardianLinks(learnerId:string,limit:number):Promise<Array<{id:string;data:RecordData}>>;
+}
+type GuardianDisplay=SchoolGuardianChoice & {displayName:string};
+function profilePath(input:SchoolProfileScope){return registrationPath(input.organisationId,input.yearId,input.learnerPersonId)+'/schoolDetails/current';}
+function language(value:unknown):string|null {
+  if(value===null)return null;
+  if(typeof value!=='string'||value.trim().length>60)throw new SisError('invalid-argument');
+  return name(value);
+}
+function emergency(value:unknown):EmergencyContact|null {
+  if(value===null)return null;
+  if(typeof value!=='object'||Array.isArray(value)||!value)throw new SisError('invalid-argument');
+  const d=value as RecordData;
+  if(Object.keys(d).length!==3||typeof d.phone!=='string'||!/^\+[1-9]\d{7,14}$/.test(d.phone))throw new SisError('invalid-argument');
+  return {name:name(d.name),phone:d.phone,relationship:name(d.relationship)};
+}
+function guardianChoice(value:unknown):SchoolGuardianChoice|null{
+  if(value===null)return null;
+  if(typeof value!=='object'||!value||Array.isArray(value))throw new SisError('invalid-argument');
+  const d=value as RecordData;
+  if(Object.keys(d).length!==2||(d.relationshipType!=='parent'&&d.relationshipType!=='guardian'))throw new SisError('invalid-argument');
+  return {guardianPersonId:requireId(d.guardianPersonId),relationshipType:d.relationshipType};
+}
+async function readProfileDetails(tx:CentreTransaction,input:SchoolProfileScope):Promise<SchoolProfileDetails>{
+  const raw=await tx.get(profilePath(input));
+  if(!raw)return {revision:0,preferredLanguage:null,emergencyContact:null,contactGuardian:null};
+  state(matches(raw,{schemaVersion:1,organisationId:input.organisationId,yearId:input.yearId,learnerPersonId:input.learnerPersonId}));
+  state(typeof raw.revision==='number'&&Number.isSafeInteger(raw.revision)&&raw.revision>0);
+  return {revision:raw.revision as number,preferredLanguage:language(raw.preferredLanguage),emergencyContact:emergency(raw.emergencyContact),contactGuardian:guardianChoice(raw.contactGuardian)};
+}
+async function displayCurrentGuardian(tx:CentreTransaction,authority:SisAuthority,learnerPersonId:string,choice:SchoolGuardianChoice):Promise<GuardianDisplay|null>{
+  const relationshipId=authority.guardianKey(choice.guardianPersonId,learnerPersonId,choice.relationshipType);
+  const relationship=await tx.get('guardianRelationships/'+requireId(relationshipId));
+  if(!matches(relationship,{schemaVersion:1,guardianRelationshipId:relationshipId,learnerPersonId,guardianPersonId:choice.guardianPersonId,relationshipType:choice.relationshipType,status:'active'}))return null;
+  const guardian=await tx.get('people/'+choice.guardianPersonId);
+  if(!matches(guardian,{schemaVersion:1,personId:choice.guardianPersonId,kind:'adult',status:'active'}))return null;
+  return {...choice,displayName:name(guardian.displayName)};
+}
+export async function readSchoolStudentProfile(tx:SchoolProfileTransaction,authority:SisAuthority,uid:string,input:SchoolProfileScope){
+  const actorId=await actor(tx,authority,uid,input.organisationId);
+  const student=await getRegisteredLearner(tx,authority,uid,input);
+  const year=await readYear(tx,input.organisationId,input.yearId);
+  // Historical directory remains available, but operational contact details are not returned.
+  if(year.status!=='open'||student.status!=='registered')return {student,details:null,contactGuardian:null,guardianNeedsReview:false,eligibleGuardians:[],canNominate:false};
+  const person=await tx.get('people/'+input.learnerPersonId);
+  if(!matches(person,{schemaVersion:1,personId:input.learnerPersonId,kind:'learner',status:'active'}))return {student,details:null,contactGuardian:null,guardianNeedsReview:false,eligibleGuardians:[],canNominate:false};
+  const details=await readProfileDetails(tx,input);
+  const current=details.contactGuardian?await displayCurrentGuardian(tx,authority,input.learnerPersonId,details.contactGuardian):null;
+  const roleId=authority.keys.role(actorId,'admin');
+  const canNominate=matches(await tx.get('roleAssignments/'+roleId),{schemaVersion:1,roleAssignmentId:roleId,personId:actorId,role:'admin',scopeType:'global',scopeId:null,status:'active'});
+  const eligibleGuardians:GuardianDisplay[]=[];
+  if(canNominate){
+    const links=await tx.listLearnerGuardianLinks(input.learnerPersonId,51);
+    state(links.length<=50);
+    for(const {id,data:link} of links){
+      state(matches(link,{schemaVersion:1,guardianRelationshipId:id,learnerPersonId:input.learnerPersonId}));
+      if(link.status==='ended'||link.relationshipType==='other')continue;
+      state(link.status==='active'&&(link.relationshipType==='parent'||link.relationshipType==='guardian'));
+      const choice=guardianChoice({guardianPersonId:link.guardianPersonId,relationshipType:link.relationshipType});
+      state(choice!==null&&choice.guardianPersonId!==input.learnerPersonId&&authority.guardianKey(choice.guardianPersonId,input.learnerPersonId,choice.relationshipType)===id);
+      const display=await displayCurrentGuardian(tx,authority,input.learnerPersonId,choice);
+      if(display)eligibleGuardians.push(display);
+    }
+  }
+  // Never return stale nomination identity or details to the browser.
+  return {student,details:{revision:details.revision,preferredLanguage:details.preferredLanguage,emergencyContact:details.emergencyContact},contactGuardian:current,guardianNeedsReview:details.contactGuardian!==null&&current===null,eligibleGuardians,canNominate};
+}
+async function writableProfile(tx:CentreTransaction,authority:SisAuthority,uid:string,input:SchoolProfileScope,expectedRevision:number,centralOnly:boolean){
+  const actorId=await (centralOnly?adminActor:actor)(tx,authority,uid,input.organisationId);
+  const student=await getRegisteredLearner(tx,authority,uid,input);
+  await readYear(tx,input.organisationId,input.yearId,true);
+  state(student.status==='registered');
+  await activeLearner(tx,input.learnerPersonId);
+  const details=await readProfileDetails(tx,input);
+  state(Number.isSafeInteger(expectedRevision)&&expectedRevision>=0&&expectedRevision<Number.MAX_SAFE_INTEGER&&expectedRevision===details.revision);
+  return {actorId,details};
+}
+function saveProfile(tx:CentreTransaction,input:SchoolProfileScope,actorId:string,prior:SchoolProfileDetails,next:SchoolProfileDetails){
+  const path=profilePath(input);
+  const fields={organisationId:input.organisationId,yearId:input.yearId,learnerPersonId:input.learnerPersonId,...next};
+  if(prior.revision===0)tx.create(path,{...audit(tx,actorId),...fields});
+  else tx.update(path,{...fields,updatedAt:tx.timestamp(),updatedBy:actorId});
+  return {revision:next.revision};
+}
+export async function updateSchoolStudentDetails(tx:CentreTransaction,authority:SisAuthority,uid:string,input:SchoolProfileScope&{expectedRevision:number;preferredLanguage:string|null;emergencyContact:EmergencyContact|null;contactPermissionConfirmed:true}){
+  if(input.contactPermissionConfirmed!==true)throw new SisError('invalid-argument');
+  const preferredLanguage=language(input.preferredLanguage),emergencyContact=emergency(input.emergencyContact);
+  const {actorId,details}=await writableProfile(tx,authority,uid,input,input.expectedRevision,false);
+  return saveProfile(tx,input,actorId,details,{...details,preferredLanguage,emergencyContact,revision:details.revision+1});
+}
+export async function nominateSchoolGuardian(tx:CentreTransaction,authority:SisAuthority,uid:string,input:SchoolProfileScope&{expectedRevision:number;contactGuardian:SchoolGuardianChoice|null;reviewConfirmed:true}){
+  if(input.reviewConfirmed!==true)throw new SisError('invalid-argument');
+  const choice=guardianChoice(input.contactGuardian);
+  const {actorId,details}=await writableProfile(tx,authority,uid,input,input.expectedRevision,true);
+  if(choice)await requireGuardian(tx,authority,input.learnerPersonId,choice.guardianPersonId,choice.relationshipType);
+  return saveProfile(tx,input,actorId,details,{...details,contactGuardian:choice,revision:details.revision+1});
+}
