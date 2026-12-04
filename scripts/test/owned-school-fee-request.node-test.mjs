@@ -54,3 +54,9 @@ test('historical opening API requires exact manual amounts and preview fingerpri
  const committed={...input,action:'opening-commit',fingerprint:'a'.repeat(64)};assert.deepEqual(parseFeeRequest(committed),committed);
  for(const invalid of [{...input,action:'opening-commit'},{...input,totalPaise:100},{...input,items:[{...input.items[0],historicalPaidPaise:-1}]},{...input,items:[input.items[0],input.items[0]]},{...input,reviewConfirmed:false}])assert.equal(parseFeeRequest(invalid),null);
 });
+
+test('refund-v4 parser accepts exact verified refund and rejects supplied totals or actor identity',()=>{
+ const input={...scope,action:'refund-v4',learnerPersonId:'child',operationId:'REF-01',originalOperationId:'PAY-01',allocations:[{itemId:'F-01',amountPaise:100}],refundedDate:'2026-12-04',method:'upi',reference:'REF-ABC123',reason:'Verified refund',reviewConfirmed:true};
+ assert.deepEqual(parseFeeRequest(input),input);
+ for(const invalid of [{...input,amountPaise:100},{...input,role:'admin'},{...input,reference:null},{...input,reviewConfirmed:false},{...input,allocations:[]},{...input,allocations:[input.allocations[0],input.allocations[0]]},{...input,originalOperationId:'REF-01'}])assert.equal(parseFeeRequest(invalid),null);
+});

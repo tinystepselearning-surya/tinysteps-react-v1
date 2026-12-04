@@ -1118,3 +1118,20 @@ test('refund ledger detects tampered allocation exceeding original receipt',asyn
  const path=feeAccount+'/entries/'+refundInput.operationId;f.data.set(path,{...f.data.get(path),amountPaise:40001});
  await assert.rejects(f.op(refundAwareLedger,'head',lookup),failed);
 });
+
+test('v4 fee register and summary reconcile gross, refunded and net with no historical double counting',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',payment);await f.op(recordSchoolFeeRefund,'admin',refundInput);
+ const summary=await f.op((tx,a,u,i,t)=>readSchoolFeeSummary(tx,a,u,i,t,true,true),'head',feeScope);
+ assert.equal(summary.totals.grossValidCollectionsPaise,40000);assert.equal(summary.totals.refundedPaise,15000);assert.equal(summary.totals.paidPaise,25000);assert.equal(summary.totals.balancePaise,325050);
+ const report=await f.op((tx,a,u,i,t)=>readSchoolFeeReport(tx,a,u,i,t,true,true),'head',feeReportScope);
+ assert.deepEqual(report.students[0].fees,summary.totals);
+ await assert.rejects(f.op((tx,a,u,i,t)=>readSchoolFeeSummary(tx,a,u,i,t,true,false),'head',feeScope),failed);
+});
+test('v4 refund-aware ledger can accept new payments without altering historical credits or refund receipt',async()=>{
+ const f=await feeReady();await f.op((tx,a,u,i,t)=>prepareSchoolFeeOpening(tx,a,u,i,t,true),'admin',openingInput);
+ const post=i=>f.op((tx,a,u,i,t)=>postSchoolFeeEntry(tx,a,u,i,t,true,true,true),'head',i);
+ await post(payment);await f.op(recordSchoolFeeRefund,'admin',refundInput);
+ await post({...payment,operationId:'PAY-003',amountPaise:15000});
+ const ledger=await f.op(refundAwareLedger,'head',lookup);
+ assert.equal(ledger.historicalPaidPaise,160000);assert.equal(ledger.historicalConcessionPaise,50050);assert.equal(ledger.grossValidCollectionsPaise,55000);assert.equal(ledger.refundedPaise,15000);assert.equal(ledger.paidPaise,40000);assert.equal(ledger.balancePaise,100000);
+});

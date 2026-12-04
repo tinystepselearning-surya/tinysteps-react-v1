@@ -125,6 +125,15 @@ test('real Firestore concurrent admissions allocate distinct sequential numbers 
   const consolidated=await fees.receipt(adminUid,{...studentScope,operationId:allocated.operationId},true);assert.equal(consolidated.allocationItems.length,2);
   await fees.reverse(adminUid,{...studentScope,operationId:'REV-01',originalOperationId:allocated.operationId,reason:'Synthetic correction',reviewConfirmed:true},true);
   assert.equal((await fees.summary(adminUid,feeScope)).totals.balancePaise,100000);
+  const newPayment={...allocated,operationId:'ALLOC-02',reference:'UPI2-'+suffix.toUpperCase()};
+  await fees.post(adminUid,newPayment,true,true,true);
+  const refund={...studentScope,operationId:'REF-01',originalOperationId:newPayment.operationId,allocations:[{itemId:'F-01',amountPaise:10000}],refundedDate:'2026-12-04',method:'upi',reference:'REF-'+suffix.toUpperCase(),reason:'Synthetic completed refund',reviewConfirmed:true};
+  const refunds=await Promise.all([fees.refund(adminUid,refund),fees.refund(adminUid,refund)]);
+  assert.equal(refunds.filter(r=>r.changed).length,1);
+  const refundSummary=await fees.summary(adminUid,feeScope,true,true);
+  assert.equal(refundSummary.totals.grossValidCollectionsPaise,30000);assert.equal(refundSummary.totals.refundedPaise,10000);assert.equal(refundSummary.totals.paidPaise,20000);assert.equal(refundSummary.totals.balancePaise,80000);
+  await assert.rejects(fees.summary(adminUid,feeScope,true,false),{code:'failed-precondition'});
+  const refundedReceipt=await fees.receipt(adminUid,{...studentScope,operationId:newPayment.operationId},true,true,true);assert.equal(refundedReceipt.refundedPaise,10000);assert.equal(refundedReceipt.netRetainedPaise,20000);
   const next='2027-28';
   await sis.createYear(adminUid,{...year,yearId:next,label:next,startDate:'2027-06-01',endDate:'2028-03-31'});
   await sis.createSection(adminUid,{...section,yearId:next});

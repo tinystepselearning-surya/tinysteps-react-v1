@@ -1494,7 +1494,7 @@ export async function readSchoolFeeReport(tx:SisReadTransaction,authority:SisAut
   const ledger=await ledgerFor(tx,scope,assessment,year,asOf);
   state(allowOpening||ledger.openingCutoffDate===null);
  state(allowRefund||ledger.refundedPaise===0);
-  return {...summary,fees:{totalPaise:assessment.totalPaise,paidPaise:ledger.paidPaise,concessionPaise:ledger.concessionPaise,balancePaise:ledger.balancePaise,overduePaise:ledger.overduePaise,...(allowOpening?{historicalPaidPaise:ledger.historicalPaidPaise,historicalConcessionPaise:ledger.historicalConcessionPaise}:{})}};
+  return {...summary,fees:{totalPaise:assessment.totalPaise,paidPaise:ledger.paidPaise,concessionPaise:ledger.concessionPaise,balancePaise:ledger.balancePaise,overduePaise:ledger.overduePaise,...(allowOpening?{historicalPaidPaise:ledger.historicalPaidPaise,historicalConcessionPaise:ledger.historicalConcessionPaise}:{}),...(allowRefund?{refundedPaise:ledger.refundedPaise,grossValidCollectionsPaise:ledger.grossValidCollectionsPaise}:{})}};
  }));
  return {organisationId,yearId,yearOpen:year.status==='open',currency:'INR' as const,asOf,students,nextCursor:registrations.length>pageSize?page[page.length-1].id:null};
 }
@@ -1507,7 +1507,7 @@ export async function readSchoolFeeSummary(tx:SisReadTransaction,authority:SisAu
  await actor(tx,authority,uid,organisationId);
  const year=await readYear(tx,organisationId,yearId);
  const registrations=await boundedChildren(tx,yearPath(organisationId,yearId)+'/yearRegistrations',100);
- const totals={totalPaise:0,paidPaise:0,concessionPaise:0,balancePaise:0,overduePaise:0,historicalPaidPaise:0,historicalConcessionPaise:0};
+ const totals={totalPaise:0,paidPaise:0,concessionPaise:0,balancePaise:0,overduePaise:0,historicalPaidPaise:0,historicalConcessionPaise:0,refundedPaise:0,grossValidCollectionsPaise:0};
  let assessedCount=0,settledCount=0,overdueCount=0,entryCount=0;
  // Limit fan-out and total ledger work; existing per-account integrity checks apply.
  for(let offset=0;offset<registrations.length;offset+=5){
@@ -1518,7 +1518,7 @@ export async function readSchoolFeeSummary(tx:SisReadTransaction,authority:SisAu
    const ledger=await ledgerFor(tx,studentScope,assessment,year,asOf);
    state(allowOpening||ledger.openingCutoffDate===null);
  state(allowRefund||ledger.refundedPaise===0);
-   return {totalPaise:assessment.totalPaise,paidPaise:ledger.paidPaise,concessionPaise:ledger.concessionPaise,balancePaise:ledger.balancePaise,overduePaise:ledger.overduePaise,historicalPaidPaise:ledger.historicalPaidPaise,historicalConcessionPaise:ledger.historicalConcessionPaise,revision:ledger.revision};
+   return {totalPaise:assessment.totalPaise,paidPaise:ledger.paidPaise,concessionPaise:ledger.concessionPaise,balancePaise:ledger.balancePaise,overduePaise:ledger.overduePaise,historicalPaidPaise:ledger.historicalPaidPaise,historicalConcessionPaise:ledger.historicalConcessionPaise,refundedPaise:ledger.refundedPaise,grossValidCollectionsPaise:ledger.grossValidCollectionsPaise,revision:ledger.revision};
   }));
   for(const account of accounts){
    if(!account)continue;
@@ -1532,8 +1532,9 @@ export async function readSchoolFeeSummary(tx:SisReadTransaction,authority:SisAu
    totals.balancePaise+=account.balancePaise;
    totals.overduePaise+=account.overduePaise;
    totals.historicalPaidPaise+=account.historicalPaidPaise;totals.historicalConcessionPaise+=account.historicalConcessionPaise;
+   totals.refundedPaise+=account.refundedPaise;totals.grossValidCollectionsPaise+=account.grossValidCollectionsPaise;
   }
  }
- state(Object.values(totals).every(v=>Number.isSafeInteger(v)&&v>=0)&&totals.totalPaise===totals.paidPaise+totals.concessionPaise+totals.historicalPaidPaise+totals.historicalConcessionPaise+totals.balancePaise&&totals.overduePaise<=totals.balancePaise);
- return {organisationId,yearId,yearOpen:year.status==='open',currency:'INR' as const,asOf,registrationCount:registrations.length,assessedCount,unassessedCount:registrations.length-assessedCount,settledCount,outstandingCount:assessedCount-settledCount,overdueCount,totals:allowOpening?totals:{totalPaise:totals.totalPaise,paidPaise:totals.paidPaise,concessionPaise:totals.concessionPaise,balancePaise:totals.balancePaise,overduePaise:totals.overduePaise}};
+ state(Object.values(totals).every(v=>Number.isSafeInteger(v)&&v>=0)&&totals.totalPaise===totals.paidPaise+totals.concessionPaise+totals.historicalPaidPaise+totals.historicalConcessionPaise+totals.balancePaise&&totals.overduePaise<=totals.balancePaise&&totals.grossValidCollectionsPaise===totals.paidPaise+totals.refundedPaise);
+ return {organisationId,yearId,yearOpen:year.status==='open',currency:'INR' as const,asOf,registrationCount:registrations.length,assessedCount,unassessedCount:registrations.length-assessedCount,settledCount,outstandingCount:assessedCount-settledCount,overdueCount,totals:{totalPaise:totals.totalPaise,paidPaise:totals.paidPaise,concessionPaise:totals.concessionPaise,balancePaise:totals.balancePaise,overduePaise:totals.overduePaise,...(allowOpening?{historicalPaidPaise:totals.historicalPaidPaise,historicalConcessionPaise:totals.historicalConcessionPaise}:{}),...(allowRefund?{refundedPaise:totals.refundedPaise,grossValidCollectionsPaise:totals.grossValidCollectionsPaise}:{})}};
 }
