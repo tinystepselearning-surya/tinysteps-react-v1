@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { getPublicSchoolCampus } from '../../src/lib/publicSchoolCampuses.js';
 import { getSchoolPreview } from '../../src/lib/publicSchoolPreviewModel.js';
 import { PUBLIC_SCHOOL_INDEXABLE_PATHS, schoolCampusFaq } from '../../src/lib/publicSchoolSeo.js';
-import { getSchoolCitationReview, getSchoolSearchIntents, schoolVisitGuidance } from '../../src/lib/publicSchoolLocalDiscovery.js';
+import { getSchoolCitationReview, getSchoolSearchIntents, schoolVisitGuidance, getSchoolBusinessProfileDraft } from '../../src/lib/publicSchoolLocalDiscovery.js';
 import { readFileSync } from 'node:fs';
 
 const campus=getPublicSchoolCampus('dundigal');
@@ -48,4 +48,33 @@ test('parent visit guidance is factual without inventing catchment or travel tim
   assert.match(page,/schoolVisitGuidance\(campus\)/);
   assert.match(page,/getSchoolDetailPage\(campus, 'contact'\)/);
   assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,[]);
+});
+
+test('Business Profile handoff preserves the existing identity and uses only current offerings',()=>{
+  const draft=getSchoolBusinessProfileDraft(campus);
+  assert.equal(draft.existingListingName,campus.listedBusinessName);
+  assert.equal(draft.preserveExistingProfile,true);
+  assert.equal(draft.primaryCategoryCandidate,'Preschool');
+  assert.deepEqual(draft.categoryCandidates,['Preschool','Day care center']);
+  assert.ok(draft.proposedDescription.length<=750);
+  assert.match(draft.proposedDescription,/Little Champs.*Dundigal.*Tiny Steps.*preschool and pre-primary education and daycare/);
+  assert.doesNotMatch(draft.proposedDescription,/https?:|₹|best preschool|primary school|guarantee/i);
+  assert.equal(draft.businessHours,null);
+  assert.equal(draft.reviewRequestLink,null);
+  assert.equal(draft.approvedPhone,null);
+  assert.deepEqual(draft.approvedCampusPhotos,[]);
+  assert.equal(getSchoolBusinessProfileDraft({...campus,offerings:campus.offerings.filter(item=>item.key!=='daycare')}).categoryCandidates.includes('Day care center'),false);
+});
+test('profile website handoff cannot infer ownership or live verification',()=>{
+  const draft=getSchoolBusinessProfileDraft(campus,{publishedPaths:PUBLIC_SCHOOL_INDEXABLE_PATHS});
+  assert.equal(draft.websiteLinkStatus,'blocked');
+  assert.deepEqual(draft.websiteBlockers,['business-profile-ownership-unverified','website-not-published','live-page-not-verified']);
+  assert.equal(draft.canonicalWebsite,'https://tinystepslearning.com/schools/dundigal');
+  const url=new URL(draft.campaignWebsite);
+  assert.equal(url.pathname,preview.path);
+  assert.equal(url.searchParams.get('utm_source'),'google');
+  assert.equal(getSchoolBusinessProfileDraft(campus,{publishedPaths:[preview.path],ownershipVerified:true}).websiteLinkStatus,'blocked');
+  const reviewed=getSchoolBusinessProfileDraft(campus,{publishedPaths:[preview.path],ownershipVerified:true,livePageVerified:true});
+  assert.equal(reviewed.websiteLinkStatus,'ready-for-owner-review');
+  assert.ok(reviewed.identityBlockers.includes('postal-address-unapproved'));
 });

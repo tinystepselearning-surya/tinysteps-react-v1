@@ -1,6 +1,7 @@
 import { SCHOOL_SITE_ORIGIN, schoolCampusPath } from './publicSchoolCampuses.js';
 import { getSchoolDetailPage } from './publicSchoolDetailPages.js';
-import { normalizeSchoolContactNumber } from './publicSchoolAdmissions.js';
+import { buildSchoolCampaignUrl, normalizeSchoolContactNumber } from './publicSchoolAdmissions.js';
+import { toSchoolPreview } from './publicSchoolPreviewModel.js';
 
 // Editorial intent ownership, not keyword volumes or measured rankings.
 export function getSchoolSearchIntents(campus) {
@@ -55,4 +56,44 @@ export function schoolVisitGuidance(campus) {
     ['Ask about the right programme', 'Discuss the available educational or childcare offerings and which arrangements fit your child’s needs and your family’s schedule.'],
     ['Confirm before you travel', 'Ask the school about admission availability, actual hours, fees and visit arrangements. A directions link does not confirm an appointment.'],
   ];
+}
+
+/** Offline editorial handoff only. No profile access, mutation or automated submission. */
+export function getSchoolBusinessProfileDraft(campus, { publishedPaths = [], ownershipVerified = false, livePageVerified = false } = {}) {
+  const preview = toSchoolPreview(campus);
+  if (!preview) return null;
+  const citation = getSchoolCitationReview(campus, { publishedPaths, ownershipVerified });
+  const offerings = preview.offerings.map(item => item.key);
+  const prePrimary = offerings.includes('pre-primary');
+  const daycare = offerings.includes('daycare');
+  const services = [prePrimary && 'preschool and pre-primary education', daycare && 'daycare'].filter(Boolean);
+  const description = preview.brandName + ' is located in ' + preview.locality + ', ' + preview.region +
+    ' and is managed by ' + preview.managementName + '. ' +
+    (services.length ? 'The campus offers ' + services.join(' and ') + '. ' : '') +
+    (prePrimary ? 'Our educational vision is to encourage curiosity, communication, independence and purposeful play in the early years. ' : '') +
+    'Families can contact the school to discuss programme eligibility, arrangements and campus visits.';
+  const websiteBlockers = [];
+  if (ownershipVerified !== true) websiteBlockers.push('business-profile-ownership-unverified');
+  if (!publishedPaths.includes(preview.path)) websiteBlockers.push('website-not-published');
+  if (livePageVerified !== true) websiteBlockers.push('live-page-not-verified');
+  return {
+    campus: preview.slug,
+    mode: 'manual-owner-review',
+    existingListingName: citation.observedListingName,
+    mapsShareUrl: preview.mapsShareUrl,
+    preserveExistingProfile: true,
+    proposedDescription: description,
+    categoryCandidates: [prePrimary && 'Preschool', daycare && 'Day care center'].filter(Boolean),
+    primaryCategoryCandidate: prePrimary ? 'Preschool' : daycare ? 'Day care center' : null,
+    approvedAddress: citation.approvedAddress,
+    approvedPhone: citation.approvedPhone,
+    businessHours: null,
+    canonicalWebsite: citation.officialWebsite,
+    campaignWebsite: buildSchoolCampaignUrl(preview, 'google-business-profile'),
+    websiteLinkStatus: websiteBlockers.length ? 'blocked' : 'ready-for-owner-review',
+    websiteBlockers,
+    reviewRequestLink: null,
+    approvedCampusPhotos: preview.media,
+    identityBlockers: citation.blockers,
+  };
 }
