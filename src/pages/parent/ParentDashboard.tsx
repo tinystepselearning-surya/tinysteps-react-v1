@@ -5108,6 +5108,7 @@ export default function ParentDashboard() {
             }`}>
               {!isNativeMessagesThreadFocus && <PortalTimeZoneClocks zoneSource="device" />}
               {/* Content */}
+              {activeTab === "dashboard" && <button type="button" className="text-sm font-medium underline underline-offset-4" onClick={()=>navigate("/parent/school")}>School parent portal</button>}
               {activeTab === "dashboard" && renderDashboardHome()}
 
         {activeTab === "messages" && (

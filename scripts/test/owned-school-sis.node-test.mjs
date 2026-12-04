@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createOwnedCentre, setCentreHead, getOwnedCentre, setSchoolTeacher, setClassroomTeacher, listTeacherCentres, requireSchoolTeacher, hasCurrentClassroomAssignment, requireClassroomTeacher } from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance, createSchoolFeePlan, listSchoolFeePlans, readSchoolFeeAssessment, assignSchoolFeePlan, readSchoolFeeLedger, postSchoolFeeEntry, reverseSchoolFeePayment, readSchoolPaymentReceipt } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
+import { createOwnedCentre, setCentreHead, getOwnedCentre, setSchoolTeacher, setClassroomTeacher, listTeacherCentres, requireSchoolTeacher, hasCurrentClassroomAssignment, requireClassroomTeacher, resolvePublicOwnedCentre } from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance, createSchoolFeePlan, listSchoolFeePlans, readSchoolFeeAssessment, assignSchoolFeePlan, readSchoolFeeLedger, postSchoolFeeEntry, reverseSchoolFeePayment, readSchoolPaymentReceipt, readSchoolFeeReport, readSchoolFeeSummary, prepareSchoolFeeOpening, recordSchoolFeeRefund, setSchoolParentAccess, readSchoolParentChild, listSchoolParentChildren, listSchoolParentApprovals, readSchoolParentAttendance, readSchoolParentFees, readSchoolParentReceipt } from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
 
 import { parseSisReadRequest } from '../../functions/src/schoolOS/ownedSchool/sisReadRequest.ts';
 import { parseSisFamilyRequest } from '../../functions/src/schoolOS/ownedSchool/sisFamilyRequest.ts';
 
 const keys = {auth: uid=>`auth_${uid}`, role:(p,r,o)=>`role_${p}_${r}_${o??'global'}`,membership:(p,o)=>`member_${p}_${o}`,teacherRole:(p,o)=>`teacher_${p}_${o}`,teacherMembership:(p,o)=>`teacher_member_${p}_${o}`};
 const teacherAuthority={...keys,requireSchoolTeacher,hasCurrentClassroomAssignment,requireClassroomTeacher,authorize:getOwnedCentre};
-const authority={keys,authorize:getOwnedCentre,guardianKey:(g,l,t)=>`guardian_${g}_${l}_${t}`,parentRoleKey:p=>keys.role(p,'parent')};
+const authority={keys,authorize:getOwnedCentre,guardianKey:(g,l,t)=>`guardian_${g}_${l}_${t}`,parentRoleKey:p=>keys.role(p,'parent'),resolveCentre:resolvePublicOwnedCentre};
 const org='owned-school-c1', other='owned-school-c2', yearId='2026-27', sectionId='NUR-A';
 const base=`ownedSchoolCentres/${org}/academicYears/${yearId}`;
 const year={organisationId:org,yearId,label:'2026–27',startDate:'2026-06-01',endDate:'2027-03-31'};
@@ -37,7 +37,7 @@ async function fixture() {
   };
   for(const centreCode of ['C1','C2'])await run(tx=>createOwnedCentre(tx,keys,'admin',{centreCode,name:'Synthetic School'}));
   await run(tx=>setCentreHead(tx,keys,'admin',{organisationId:org,targetUid:'head',active:true}));
-  const op=(fn,uid,input)=>run(tx=>fn(tx,authority,uid,input,'2026-12-04'));
+  const op=(fn,uid,input,today='2026-12-04')=>run(tx=>fn(tx,authority,uid,input,today));
   return {data,guardianPath,op,staff:(fn,uid,input,today='2026-12-04')=>run(tx=>fn(tx,teacherAuthority,uid,input,today)),createYear:(uid='head',input=year)=>op(createSchoolYear,uid,input),createSection:(uid='head',input=section)=>op(createSchoolSection,uid,input),register:(uid='admin',input=admission)=>op(registerExistingLearner,uid,input),get:(uid='head',input=lookup)=>op(getRegisteredLearner,uid,input),close:(uid='head')=>op(closeSchoolYear,uid,{organisationId:org,yearId})};
 }
 async function ready(){const f=await fixture();await f.createYear();await f.createSection();return f;}
@@ -885,4 +885,376 @@ test('ledger rejects a tampered reversal that does not match the original paymen
  const path=feeAccount+'/entries/'+reversal.operationId;
  f.data.set(path,{...f.data.get(path),amountPaise:1});
  await assert.rejects(f.op(readSchoolFeeLedger,'head',lookup),failed);
+});
+
+const feeReportScope={organisationId:org,yearId,afterId:null};
+test('fee report derives net paid, concessions and balance from the same ledger without writes or payment details',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',payment);await f.op(postSchoolFeeEntry,'admin',concession);await f.op(reverseSchoolFeePayment,'admin',reversal);
+ const before=structuredClone([...f.data]),r=await f.op(readSchoolFeeReport,'head',feeReportScope);
+ assert.equal(r.currency,'INR');assert.equal(r.asOf,'2026-12-04');assert.equal(r.nextCursor,null);assert.equal(r.students.length,1);
+ assert.deepEqual(r.students[0].fees,{totalPaise:350050,paidPaise:0,concessionPaise:50050,balancePaise:300000,overduePaise:0});
+ assert.equal(r.students[0].admissionNumber,'TS-C1-0001');assert(!('entries' in r.students[0]));assert(!('privateNote' in r.students[0]));assert.deepEqual([...f.data],before);
+});
+test('fee report is centre-scoped and keeps unassessed and withdrawn registrations distinct in closed years',async()=>{
+ const f=await admitted();await assert.rejects(f.op(readSchoolFeeReport,'outsider',feeReportScope),denied);
+ await assert.rejects(f.op(readSchoolFeeReport,'head',{...feeReportScope,organisationId:other}),denied);
+ const path=base+'/yearRegistrations/child';
+ f.data.set(path,{...f.data.get(path),status:'withdrawn'});await f.close();
+ const r=await f.op(readSchoolFeeReport,'head',feeReportScope);
+ assert.equal(r.yearOpen,false);assert.equal(r.students[0].status,'withdrawn');assert.equal(r.students[0].fees,null);
+});
+test('fee report paginates by registration ID without dropping unassessed students',async()=>{
+ const f=await admitted(),reg=f.data.get(base+'/yearRegistrations/child');
+ for(let i=0;i<11;i++){const id='synthetic-'+String(i).padStart(2,'0');f.data.set(base+'/yearRegistrations/'+id,{...reg,learnerPersonId:id,admissionNumber:undefined});f.data.set('people/'+id,{schemaVersion:1,personId:id,kind:'learner',status:'active',displayName:id});}
+ const first=await f.op(readSchoolFeeReport,'head',feeReportScope),next=await f.op(readSchoolFeeReport,'head',{...feeReportScope,afterId:first.nextCursor});
+ assert.equal(first.students.length,10);assert.equal(next.students.length,2);assert.equal(next.nextCursor,null);assert.equal(new Set([...first.students,...next.students].map(s=>s.learnerPersonId)).size,12);
+});
+test('fee report fails closed for invalid ledger rather than showing a misleading balance',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',payment);
+ const path=feeAccount+'/entries/'+payment.operationId;
+ f.data.set(path,{...f.data.get(path),amountPaise:999999});
+ await assert.rejects(f.op(readSchoolFeeReport,'head',feeReportScope),failed);
+});
+
+test('centre fee summary includes all registrations and derives net totals with no writes or personal details',async()=>{
+ const f=await feeReady(),reg=f.data.get(base+'/yearRegistrations/child');
+ f.data.set(base+'/yearRegistrations/unassessed',{...reg,learnerPersonId:'unassessed',admissionNumber:undefined});
+ f.data.set('people/unassessed',{schemaVersion:1,personId:'unassessed',kind:'learner',status:'active',displayName:'Unassessed'});
+ await f.op(postSchoolFeeEntry,'head',payment);await f.op(postSchoolFeeEntry,'admin',concession);
+ const before=structuredClone([...f.data]),r=await f.op(readSchoolFeeSummary,'head',feeScope);
+ assert.deepEqual(r.totals,{totalPaise:350050,paidPaise:40000,concessionPaise:50050,balancePaise:260000,overduePaise:0});
+ assert.equal(r.registrationCount,2);assert.equal(r.assessedCount,1);assert.equal(r.unassessedCount,1);assert.equal(r.outstandingCount,1);assert.equal(r.settledCount,0);assert.equal(r.overdueCount,0);assert(!('students' in r));assert.deepEqual([...f.data],before);
+ await f.op(reverseSchoolFeePayment,'admin',reversal);
+ const reversed=await f.op(readSchoolFeeSummary,'admin',feeScope);
+ assert.equal(reversed.totals.paidPaise,0);assert.equal(reversed.totals.balancePaise,300000);
+});
+test('centre fee summary distinguishes overdue and settled accounts and includes withdrawals in closed years',async()=>{
+ const f=await admitted();
+ await f.op(createSchoolFeePlan,'admin',{...feePlan,items:[{...feePlan.items[0],dueDate:'2026-12-03'}]});
+ await f.op(assignSchoolFeePlan,'head',feeAssignment);
+ let r=await f.op(readSchoolFeeSummary,'head',feeScope);assert.equal(r.overdueCount,1);assert.equal(r.totals.overduePaise,100000);
+ await f.op(postSchoolFeeEntry,'head',{...payment,amountPaise:100000});
+ const path=base+'/yearRegistrations/child';f.data.set(path,{...f.data.get(path),status:'withdrawn'});await f.close();
+ r=await f.op(readSchoolFeeSummary,'head',feeScope);assert.equal(r.yearOpen,false);assert.equal(r.registrationCount,1);assert.equal(r.settledCount,1);assert.equal(r.outstandingCount,0);assert.equal(r.overdueCount,0);assert.equal(r.totals.balancePaise,0);
+});
+test('centre fee summary requires current centre authority and refuses incomplete oversized totals',async()=>{
+ const f=await ready();
+ await assert.rejects(f.op(readSchoolFeeSummary,'outsider',feeScope),denied);
+ await assert.rejects(f.op(readSchoolFeeSummary,'head',{...feeScope,organisationId:other}),denied);
+ const r=await f.op(readSchoolFeeSummary,'head',feeScope);assert.equal(r.registrationCount,0);assert.equal(r.totals.totalPaise,0);
+ for(let i=0;i<101;i++)f.data.set(base+'/yearRegistrations/overflow-'+i,{});
+ await assert.rejects(f.op(readSchoolFeeSummary,'head',feeScope),failed);
+});
+test('centre fee summary fails closed on inconsistent ledger records',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',payment);
+ const path=feeAccount+'/entries/'+payment.operationId;f.data.set(path,{...f.data.get(path),amountPaise:999999});
+ await assert.rejects(f.op(readSchoolFeeSummary,'head',feeScope),failed);
+});
+
+const allocatedPayment={...lookup,operationId:'ALLOC-001',kind:'payment',allocations:[{itemId:'F-02',amountPaise:100000},{itemId:'F-01',amountPaise:40000}],method:'upi',reference:'UPI-ALLOC-001',receivedDate:'2026-12-04',reviewConfirmed:true};
+test('allocated payment atomically applies two items with one operation, receipt, and reference',async()=>{
+ const f=await feeReady();
+ const result=await f.op(postSchoolFeeEntry,'head',allocatedPayment);
+ assert.equal(result.changed,true);assert.equal(result.entry.amountPaise,140000);assert.equal(result.entry.receiptNumber,'TS-C1-R-000001');
+ assert.deepEqual(result.entry.allocations,[{itemId:'F-01',amountPaise:40000},{itemId:'F-02',amountPaise:100000}]);
+ const ledger=await f.op(readSchoolFeeLedger,'head',lookup);
+ assert.equal(ledger.revision,1);assert.equal(ledger.paidPaise,140000);assert.equal(ledger.balancePaise,210050);
+ assert.equal(ledger.items[0].balancePaise,60000);assert.equal(ledger.items[1].balancePaise,150050);
+ const receipt=await f.op(readSchoolPaymentReceipt,'head',{...lookup,operationId:allocatedPayment.operationId});
+ assert.equal(receipt.itemLabel,'Multiple fee items');assert.deepEqual(receipt.allocationItems,[{itemId:'F-01',amountPaise:40000,label:'Admission'},{itemId:'F-02',amountPaise:100000,label:'Tuition instalment'}]);
+ const next=await f.op(postSchoolFeeEntry,'head',payment);assert.equal(next.entry.receiptNumber,'TS-C1-R-000002');
+});
+test('allocated payment canonical retry is idempotent; modified amounts and reused digital references are rejected',async()=>{
+ const f=await feeReady(),first=await f.op(postSchoolFeeEntry,'head',allocatedPayment),before=structuredClone([...f.data]);
+ assert.deepEqual(await f.op(postSchoolFeeEntry,'head',{...allocatedPayment,allocations:[...allocatedPayment.allocations].reverse()}),{entry:first.entry,changed:false});
+ await assert.rejects(f.op(postSchoolFeeEntry,'head',{...allocatedPayment,allocations:[{itemId:'F-01',amountPaise:40001},allocatedPayment.allocations[0]]}),duplicate);
+ await assert.rejects(f.op(postSchoolFeeEntry,'head',{...payment,method:'upi',reference:allocatedPayment.reference}),duplicate);
+ assert.deepEqual([...f.data],before);
+});
+test('allocated payment rejects invalid or duplicate items and over-allocation without partial writes',async()=>{
+ const f=await feeReady(),before=structuredClone([...f.data]);
+ for(const allocations of [[],[{itemId:'F-01',amountPaise:1}],[{itemId:'F-01',amountPaise:1},{itemId:'F-01',amountPaise:2}],[{itemId:'F-01',amountPaise:1.5},{itemId:'F-02',amountPaise:1}],[{itemId:'F-01',amountPaise:1},{itemId:'F-02',amountPaise:0}]])await assert.rejects(f.op(postSchoolFeeEntry,'head',{...allocatedPayment,allocations}),invalid);
+ for(const allocations of [[{itemId:'F-01',amountPaise:100001},{itemId:'F-02',amountPaise:1}],[{itemId:'F-01',amountPaise:1},{itemId:'F-99',amountPaise:1}]])await assert.rejects(f.op(postSchoolFeeEntry,'head',{...allocatedPayment,allocations}),failed);
+ await assert.rejects(f.op(postSchoolFeeEntry,'outsider',allocatedPayment),denied);
+ await assert.rejects(f.op(postSchoolFeeEntry,'head',{...allocatedPayment,organisationId:other}),denied);
+ assert.deepEqual([...f.data],before);
+});
+test('full allocated reversal restores every item, preserves original receipt and leaves digital reference reserved',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',allocatedPayment);await f.op(postSchoolFeeEntry,'admin',concession);
+ const receiptPath='ownedSchoolCentres/'+org+'/feeReceipts/TS-C1-R-000001',original=structuredClone(f.data.get(receiptPath));
+ const command={...reversal,originalOperationId:allocatedPayment.operationId};
+ await assert.rejects(f.op(reverseSchoolFeePayment,'head',command),denied);
+ const reversed=await f.op(reverseSchoolFeePayment,'admin',command);assert.equal(reversed.entry.amountPaise,140000);assert.equal(reversed.entry.allocations.length,2);
+ assert.deepEqual(f.data.get(receiptPath),original);
+ const ledger=await f.op(readSchoolFeeLedger,'head',lookup);assert.equal(ledger.paidPaise,0);assert.equal(ledger.balancePaise,300000);assert.equal(ledger.items[0].balancePaise,100000);assert.equal(ledger.items[1].balancePaise,200000);
+ const receipt=await f.op(readSchoolPaymentReceipt,'head',{...lookup,operationId:allocatedPayment.operationId});assert.equal(receipt.status,'void');
+ await assert.rejects(f.op(postSchoolFeeEntry,'head',{...allocatedPayment,operationId:'ALLOC-002'}),duplicate);
+ assert.equal((await f.op(readSchoolFeeSummary,'head',feeScope)).totals.balancePaise,300000);
+});
+test('allocated receipt and ledger fail closed if recorded allocation is corrupted',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',allocatedPayment);
+ const rp='ownedSchoolCentres/'+org+'/feeReceipts/TS-C1-R-000001',receipt=f.data.get(rp);
+ f.data.set(rp,{...receipt,allocations:[{itemId:'F-01',amountPaise:1},{itemId:'F-02',amountPaise:139999}]});
+ await assert.rejects(f.op(readSchoolPaymentReceipt,'head',{...lookup,operationId:allocatedPayment.operationId}),failed);
+ f.data.set(rp,receipt);
+ const ep=feeAccount+'/entries/'+allocatedPayment.operationId,entry=f.data.get(ep);
+ f.data.set(ep,{...entry,allocations:[{itemId:'F-01',amountPaise:1},{itemId:'F-02',amountPaise:1}]});
+ await assert.rejects(f.op(readSchoolFeeLedger,'head',lookup),failed);
+});
+
+test('legacy finance clients fail closed on allocated payment records, with no writes',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',allocatedPayment);
+ const before=structuredClone([...f.data]);
+ for(const [fn,input] of [[readSchoolFeeLedger,lookup],[postSchoolFeeEntry,payment],[reverseSchoolFeePayment,{...reversal,originalOperationId:allocatedPayment.operationId}],[readSchoolPaymentReceipt,{...lookup,operationId:allocatedPayment.operationId}]]){
+  await assert.rejects(f.op((tx,authority,uid,command,today)=>fn(tx,authority,uid,command,today,false),'admin',input),failed);
+ }
+ assert.deepEqual([...f.data],before);
+});
+
+const openingInput={...lookup,cutoffDate:'2026-12-03',sourceReference:'HANDOVER-001',reviewConfirmed:true,items:[{itemId:'F-02',historicalPaidPaise:100000,historicalConcessionPaise:50050},{itemId:'F-01',historicalPaidPaise:60000,historicalConcessionPaise:0}]};
+test('opening migration preview reconciles historical amounts and never writes or issues a receipt',async()=>{
+ const f=await feeReady(),before=structuredClone([...f.data]);
+ const r=await f.op(prepareSchoolFeeOpening,'admin',openingInput);
+ assert.equal(r.totalPaise,350050);assert.equal(r.historicalPaidPaise,160000);assert.equal(r.historicalConcessionPaise,50050);assert.equal(r.openingOutstandingPaise,140000);
+ assert.equal(r.changed,false);assert.equal(r.alreadyRecorded,false);assert.equal(r.items[0].itemId,'F-01');assert.deepEqual([...f.data],before);
+});
+test('opening migration rejects unreviewed, unauthorized, invalid date and mismatched item amounts',async()=>{
+ const f=await feeReady(),before=structuredClone([...f.data]);
+ await assert.rejects(f.op(prepareSchoolFeeOpening,'head',openingInput),denied);
+ await assert.rejects(f.op(prepareSchoolFeeOpening,'outsider',openingInput),denied);
+ for(const input of [{...openingInput,reviewConfirmed:false},{...openingInput,cutoffDate:'2026-12-05'},{...openingInput,cutoffDate:'2026-05-31'},{...openingInput,sourceReference:'../bad'},{...openingInput,items:[openingInput.items[0]]},{...openingInput,items:[openingInput.items[0],openingInput.items[0]]},{...openingInput,items:[openingInput.items[0],{...openingInput.items[1],historicalPaidPaise:100001}]},{...openingInput,items:[openingInput.items[0],{...openingInput.items[1],historicalConcessionPaise:40001}]},{...openingInput,items:[openingInput.items[0],{...openingInput.items[1],historicalPaidPaise:1.5}]}])await assert.rejects(f.op(prepareSchoolFeeOpening,'admin',input),invalid);
+ assert.deepEqual([...f.data],before);
+});
+test('opening migration cannot be prepared after live ledger postings or for a closed year',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',payment);
+ await assert.rejects(f.op(prepareSchoolFeeOpening,'admin',openingInput),failed);
+ const g=await feeReady();await g.close();await assert.rejects(g.op(prepareSchoolFeeOpening,'admin',openingInput),failed);
+});
+test('opening snapshot commit is immutable, canonical and idempotent; legacy finance fails closed',async()=>{
+ const f=await feeReady(),commit=(tx,authority,uid,input,today)=>prepareSchoolFeeOpening(tx,authority,uid,input,today,true);
+ const before=structuredClone([...f.data]);
+ const r=await f.op(commit,'admin',openingInput);assert.equal(r.changed,true);
+ const snapshotPath=registrationDoc+'/finance/openingBalance';
+ const persisted=f.data.get(snapshotPath);assert.equal(persisted.sourceReference,'HANDOVER-001');assert.equal(persisted.fingerprint,r.fingerprint);
+ assert.deepEqual([...f.data].filter(([k])=>k!==snapshotPath),before);
+ const retry=await f.op(commit,'admin',{...openingInput,items:[...openingInput.items].reverse()});assert.equal(retry.changed,false);assert.equal(retry.alreadyRecorded,true);assert.equal(retry.fingerprint,r.fingerprint);
+ await assert.rejects(f.op(commit,'admin',{...openingInput,sourceReference:'HANDOVER-002'}),duplicate);
+ await assert.rejects(f.op(readSchoolFeeLedger,'head',lookup),failed);
+ await assert.rejects(f.op(postSchoolFeeEntry,'head',payment),failed);
+ await assert.rejects(f.op(readSchoolFeeReport,'head',feeReportScope),failed);
+ await assert.rejects(f.op(readSchoolFeeSummary,'head',feeScope),failed);
+ assert.deepEqual(f.data.get(snapshotPath),persisted);
+});
+
+test('opening-aware ledger and reports keep historic collections separate from new payments and reversals',async()=>{
+ const f=await feeReady(),commit=(tx,authority,uid,input,today)=>prepareSchoolFeeOpening(tx,authority,uid,input,today,true);
+ await f.op(commit,'admin',openingInput);
+ const ledger=()=>f.op((tx,a,u,i,t)=>readSchoolFeeLedger(tx,a,u,i,t,true,true),'head',lookup);
+ const post=(input)=>f.op((tx,a,u,i,t)=>postSchoolFeeEntry(tx,a,u,i,t,true,true),'head',input);
+ const r=await ledger();assert.equal(r.historicalPaidPaise,160000);assert.equal(r.historicalConcessionPaise,50050);assert.equal(r.paidPaise,0);assert.equal(r.balancePaise,140000);
+ await assert.rejects(post({...payment,receivedDate:'2026-12-03'}),failed);
+ await assert.rejects(post({...payment,amountPaise:40001}),failed);
+ const p=await post(payment);assert.equal(p.entry.receiptNumber,'TS-C1-R-000001');
+ const current=await ledger();assert.equal(current.paidPaise,40000);assert.equal(current.historicalPaidPaise,160000);assert.equal(current.balancePaise,100000);
+ const summary=await f.op((tx,a,u,i,t)=>readSchoolFeeSummary(tx,a,u,i,t,true),'head',feeScope);assert.equal(summary.totals.paidPaise,40000);assert.equal(summary.totals.historicalPaidPaise,160000);assert.equal(summary.totals.balancePaise,100000);
+ await f.op((tx,a,u,i,t)=>reverseSchoolFeePayment(tx,a,u,i,t,true,true),'admin',reversal);
+ assert.equal((await ledger()).balancePaise,140000);assert.equal((await ledger()).historicalPaidPaise,160000);
+});
+test('opening commit rejects a stale preview fingerprint without any write',async()=>{
+ const f=await feeReady(),before=structuredClone([...f.data]);
+ await assert.rejects(f.op((tx,a,u,i,t)=>prepareSchoolFeeOpening(tx,a,u,i,t,true,'0'.repeat(64)),'admin',openingInput),failed);
+ assert.deepEqual([...f.data],before);
+});
+
+const refundInput={...lookup,operationId:'REF-001',originalOperationId:payment.operationId,allocations:[{itemId:'F-01',amountPaise:15000}],refundedDate:'2026-12-04',method:'upi',reference:'REFUND-001',reason:'Verified refund to family',reviewConfirmed:true};
+const refundAwareLedger=(tx,a,u,i,t)=>readSchoolFeeLedger(tx,a,u,i,t,true,true,true);
+const refundAwareReceipt=(tx,a,u,i,t)=>readSchoolPaymentReceipt(tx,a,u,i,t,true,true,true);
+test('partial external refund restores assessed balance and preserves original receipt without issuing a new receipt',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',payment);
+ const receiptPath='ownedSchoolCentres/'+org+'/feeReceipts/TS-C1-R-000001',before=structuredClone(f.data.get(receiptPath));
+ const r=await f.op(recordSchoolFeeRefund,'admin',refundInput);assert.equal(r.changed,true);assert.equal(r.entry.kind,'refund');assert.equal(r.entry.amountPaise,15000);
+ const ledger=await f.op(refundAwareLedger,'head',lookup);assert.equal(ledger.paidPaise,25000);assert.equal(ledger.refundedPaise,15000);assert.equal(ledger.grossValidCollectionsPaise,40000);assert.equal(ledger.balancePaise,325050);
+ assert.deepEqual(f.data.get(receiptPath),before);
+ const receipt=await f.op(refundAwareReceipt,'head',{...lookup,operationId:payment.operationId});assert.equal(receipt.status,'recorded');assert.equal(receipt.netRetainedPaise,25000);assert.equal(receipt.refundedPaise,15000);
+ await assert.rejects(f.op(readSchoolFeeLedger,'head',lookup),failed);
+ await assert.rejects(f.op(readSchoolFeeSummary,'head',feeScope),failed);
+ await assert.rejects(f.op(readSchoolFeeReport,'head',feeReportScope),failed);
+});
+test('refund retries are idempotent; conflicting requests and reused references cannot create duplicates',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',payment);const first=await f.op(recordSchoolFeeRefund,'admin',refundInput),before=structuredClone([...f.data]);
+ assert.deepEqual(await f.op(recordSchoolFeeRefund,'admin',refundInput),{entry:first.entry,changed:false});
+ await assert.rejects(f.op(recordSchoolFeeRefund,'admin',{...refundInput,reason:'Changed request'}),duplicate);
+ await assert.rejects(f.op(recordSchoolFeeRefund,'admin',{...refundInput,operationId:'REF-002'}),duplicate);
+ assert.deepEqual([...f.data],before);
+});
+test('receipt-specific refund caps prevent using collections from other payments or historical balances',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',payment);await f.op(postSchoolFeeEntry,'head',{...payment,operationId:'PAY-002'});
+ const before=structuredClone([...f.data]);
+ await assert.rejects(f.op(recordSchoolFeeRefund,'head',refundInput),denied);
+ await assert.rejects(f.op(recordSchoolFeeRefund,'admin',{...refundInput,allocations:[{itemId:'F-01',amountPaise:40001}]}),failed);
+ await assert.rejects(f.op(recordSchoolFeeRefund,'admin',{...refundInput,allocations:[{itemId:'F-02',amountPaise:1}]}),failed);
+ await assert.rejects(f.op(recordSchoolFeeRefund,'admin',{...refundInput,refundedDate:'2026-12-05'}),invalid);
+ await assert.rejects(f.op(recordSchoolFeeRefund,'admin',{...refundInput,reviewConfirmed:false}),invalid);
+ assert.deepEqual([...f.data],before);
+ await f.op(recordSchoolFeeRefund,'admin',refundInput);
+ await assert.rejects(f.op(recordSchoolFeeRefund,'admin',{...refundInput,operationId:'REF-002',reference:'REFUND-002',allocations:[{itemId:'F-01',amountPaise:25001}]}),failed);
+ const full=await f.op(recordSchoolFeeRefund,'admin',{...refundInput,operationId:'REF-003',reference:'REFUND-003',allocations:[{itemId:'F-01',amountPaise:25000}]});assert.equal(full.changed,true);
+ assert.equal((await f.op(refundAwareLedger,'head',lookup)).paidPaise,40000);
+});
+test('multi-item refund is atomic and a refunded receipt cannot also be reversed',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',allocatedPayment);
+ const input={...refundInput,originalOperationId:allocatedPayment.operationId,allocations:[{itemId:'F-02',amountPaise:100000},{itemId:'F-01',amountPaise:40000}]};
+ await f.op(recordSchoolFeeRefund,'admin',input);
+ const ledger=await f.op(refundAwareLedger,'head',lookup);assert.equal(ledger.paidPaise,0);assert.equal(ledger.refundedPaise,140000);assert.equal(ledger.balancePaise,350050);
+ await assert.rejects(f.op((tx,a,u,i,t)=>reverseSchoolFeePayment(tx,a,u,i,t,true,true,true),'admin',{...reversal,originalOperationId:allocatedPayment.operationId}),duplicate);
+});
+test('refund rejects void receipts and closed years without modifying the ledger',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',payment);await f.op(reverseSchoolFeePayment,'admin',reversal);
+ const before=structuredClone([...f.data]);await assert.rejects(f.op(recordSchoolFeeRefund,'admin',refundInput),duplicate);assert.deepEqual([...f.data],before);
+ const g=await feeReady();await g.op(postSchoolFeeEntry,'head',payment);await g.close();await assert.rejects(g.op(recordSchoolFeeRefund,'admin',refundInput),failed);
+});
+test('refund ledger detects tampered allocation exceeding original receipt',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',payment);await f.op(recordSchoolFeeRefund,'admin',refundInput);
+ const path=feeAccount+'/entries/'+refundInput.operationId;f.data.set(path,{...f.data.get(path),amountPaise:40001});
+ await assert.rejects(f.op(refundAwareLedger,'head',lookup),failed);
+});
+
+test('v4 fee register and summary reconcile gross, refunded and net with no historical double counting',async()=>{
+ const f=await feeReady();await f.op(postSchoolFeeEntry,'head',payment);await f.op(recordSchoolFeeRefund,'admin',refundInput);
+ const summary=await f.op((tx,a,u,i,t)=>readSchoolFeeSummary(tx,a,u,i,t,true,true),'head',feeScope);
+ assert.equal(summary.totals.grossValidCollectionsPaise,40000);assert.equal(summary.totals.refundedPaise,15000);assert.equal(summary.totals.paidPaise,25000);assert.equal(summary.totals.balancePaise,325050);
+ const report=await f.op((tx,a,u,i,t)=>readSchoolFeeReport(tx,a,u,i,t,true,true),'head',feeReportScope);
+ assert.deepEqual(report.students[0].fees,summary.totals);
+ await assert.rejects(f.op((tx,a,u,i,t)=>readSchoolFeeSummary(tx,a,u,i,t,true,false),'head',feeScope),failed);
+});
+test('v4 refund-aware ledger can accept new payments without altering historical credits or refund receipt',async()=>{
+ const f=await feeReady();await f.op((tx,a,u,i,t)=>prepareSchoolFeeOpening(tx,a,u,i,t,true),'admin',openingInput);
+ const post=i=>f.op((tx,a,u,i,t)=>postSchoolFeeEntry(tx,a,u,i,t,true,true,true),'head',i);
+ await post(payment);await f.op(recordSchoolFeeRefund,'admin',refundInput);
+ await post({...payment,operationId:'PAY-003',amountPaise:15000});
+ const ledger=await f.op(refundAwareLedger,'head',lookup);
+ assert.equal(ledger.historicalPaidPaise,160000);assert.equal(ledger.historicalConcessionPaise,50050);assert.equal(ledger.grossValidCollectionsPaise,55000);assert.equal(ledger.refundedPaise,15000);assert.equal(ledger.paidPaise,40000);assert.equal(ledger.balancePaise,100000);
+});
+
+const parentGrant={...lookup,guardianPersonId:'guardian',relationshipType:'parent',active:true,reviewConfirmed:true};
+async function parentReady(){
+ const f=await admitted();
+ f.data.set(f.guardianPath,{...f.data.get(f.guardianPath),updatedAt:{seconds:1796400000,nanoseconds:0}});
+ const authId=keys.auth('parent'),roleId=authority.parentRoleKey('guardian');
+ f.data.set('authIdentities/'+authId,{schemaVersion:1,authIdentityId:authId,provider:'firebase',providerSubject:'parent',personId:'guardian',status:'active'});
+ f.data.set('users/parent',{uid:'parent',canonicalPersonId:'guardian',role:'parent',status:'active'});
+ f.data.set('roleAssignments/'+roleId,{schemaVersion:1,roleAssignmentId:roleId,personId:'guardian',role:'parent',scopeType:'global',scopeId:null,status:'active'});
+ return f;
+}
+test('school parent requires explicit scoped grant and current canonical guardian evidence',async()=>{
+ const f=await parentReady();
+ await assert.rejects(f.op(readSchoolParentChild,'parent',lookup),denied);
+ await assert.rejects(f.op(setSchoolParentAccess,'head',parentGrant),denied);
+ await assert.rejects(f.op(setSchoolParentAccess,'admin',{...parentGrant,reviewConfirmed:false}),invalid);
+ assert.equal((await f.op(setSchoolParentAccess,'admin',parentGrant)).changed,true);
+ assert.equal((await f.op(setSchoolParentAccess,'admin',parentGrant)).changed,false);
+ const before=structuredClone([...f.data]),r=await f.op(readSchoolParentChild,'parent',lookup);
+ assert.equal(r.child.displayName,'Synthetic Learner');assert.equal(r.child.admissionNumber,'TS-C1-0001');assert.equal(r.child.className,'Nursery');
+ assert.deepEqual(Object.keys(r.child).sort(),['organisationId','yearId','learnerPersonId','displayName','admissionDate','admissionNumber','sectionId','className','sectionName'].sort());
+ assert(!JSON.stringify(r).includes('must not leak'));assert.deepEqual([...f.data],before);
+ for(const uid of ['admin','head','outsider'])await assert.rejects(f.op(readSchoolParentChild,uid,lookup),denied);
+ await assert.rejects(f.op(readSchoolParentChild,'parent',{...lookup,learnerPersonId:'different'}),denied);
+ await assert.rejects(f.op(readSchoolParentChild,'parent',{...lookup,organisationId:other}),denied);
+});
+test('school parent loses access immediately after relationship, account, identity or role revocation',async()=>{
+ const f=await parentReady();await f.op(setSchoolParentAccess,'admin',parentGrant);
+ for(const [path,update] of [[f.guardianPath,{status:'ended'}],['users/parent',{status:'inactive'}],['authIdentities/'+keys.auth('parent'),{status:'inactive'}],['roleAssignments/'+authority.parentRoleKey('guardian'),{status:'inactive'}],['people/guardian',{status:'suspended'}]]){
+  const prior=f.data.get(path);f.data.set(path,{...prior,...update});await assert.rejects(f.op(readSchoolParentChild,'parent',lookup),denied);f.data.set(path,prior);
+ }
+ assert.equal((await f.op(setSchoolParentAccess,'admin',{...parentGrant,active:false})).changed,true);
+ await assert.rejects(f.op(readSchoolParentChild,'parent',lookup),denied);
+ assert.equal((await f.op(setSchoolParentAccess,'admin',{...parentGrant,active:false})).changed,false);
+});
+test('closed year, withdrawn registration and paused centre deny parent reads; approval does not create a second identity',async()=>{
+ const f=await parentReady(),identities=structuredClone([...f.data].filter(([k])=>!k.startsWith('ownedSchoolCentres/')&&!k.startsWith('ownedSchoolParentAccess/')));
+ await f.op(setSchoolParentAccess,'admin',parentGrant);
+ assert.deepEqual([...f.data].filter(([k])=>!k.startsWith('ownedSchoolCentres/')&&!k.startsWith('ownedSchoolParentAccess/')),identities);
+ const reg=f.data.get(registrationDoc);f.data.set(registrationDoc,{...reg,status:'withdrawn'});await assert.rejects(f.op(readSchoolParentChild,'parent',lookup),denied);f.data.set(registrationDoc,reg);
+ const centre=f.data.get('organisations/'+org);f.data.set('organisations/'+org,{...centre,status:'paused'});await assert.rejects(f.op(readSchoolParentChild,'parent',lookup),denied);f.data.set('organisations/'+org,centre);
+ await f.close();await assert.rejects(f.op(readSchoolParentChild,'parent',lookup),denied);
+ assert.equal((await f.op(setSchoolParentAccess,'admin',{...parentGrant,active:false})).changed,true);
+});
+test('parent grant cannot approve unrelated guardian or bypass an inactive canonical role',async()=>{
+ const f=await parentReady(),before=structuredClone([...f.data]);
+ await assert.rejects(f.op(setSchoolParentAccess,'admin',{...parentGrant,guardianPersonId:'outsiderP'}),failed);
+ assert.deepEqual([...f.data],before);
+ const path='roleAssignments/'+authority.parentRoleKey('guardian');f.data.set(path,{...f.data.get(path),status:'inactive'});
+ await assert.rejects(f.op(setSchoolParentAccess,'admin',parentGrant),failed);
+});
+
+const discover=(tx,a,u,_i,t)=>listSchoolParentChildren(tx,a,u,t);
+test('guardian-scoped discovery respects review, revocation and updated relationship version',async()=>{
+ const f=await parentReady();assert.deepEqual(await f.op(discover,'parent'),{children:[]});
+ await f.op(setSchoolParentAccess,'admin',parentGrant);
+ assert.equal((await f.op(discover,'parent')).children.length,1);
+ await assert.rejects(f.op(discover,'outsider'),denied);
+ f.data.set(f.guardianPath,{...f.data.get(f.guardianPath),updatedAt:{seconds:1796400001,nanoseconds:0}});
+ assert.deepEqual(await f.op(discover,'parent'),{children:[]});await assert.rejects(f.op(readSchoolParentChild,'parent',lookup),denied);
+ assert.equal((await f.op(listSchoolParentApprovals,'admin',lookup)).approvals[0].requiresReview,true);
+ await f.op(setSchoolParentAccess,'admin',parentGrant);assert.equal((await f.op(discover,'parent')).children.length,1);
+ await f.op(setSchoolParentAccess,'admin',{...parentGrant,active:false});assert.deepEqual(await f.op(discover,'parent'),{children:[]});
+});
+test('only central admin can inspect parent approvals',async()=>{
+ const f=await parentReady();assert.equal((await f.op(listSchoolParentApprovals,'admin',lookup)).approvals[0].approved,false);
+ await f.op(setSchoolParentAccess,'admin',parentGrant);assert.equal((await f.op(listSchoolParentApprovals,'admin',lookup)).approvals[0].approved,true);
+ await assert.rejects(f.op(listSchoolParentApprovals,'head',lookup),denied);await assert.rejects(f.op(listSchoolParentApprovals,'parent',lookup),denied);
+});
+
+test('parent monthly attendance uses existing marks only, omits pre-admission and future days, and hides staff metadata',async()=>{
+ const f=await parentReady(),input={...lookup,month:'2026-12'};
+ await assert.rejects(f.op(readSchoolParentAttendance,'parent',input),denied);
+ await f.op(setSchoolParentAccess,'admin',parentGrant);
+ await f.staff(saveDailyAttendance,'head',{...attendanceSave,mode:'management'});
+ await f.staff(saveDailyAttendance,'head',{...attendanceSave,mode:'management',day:'2026-12-05',changes:[{learnerPersonId:'child',status:'absent',expectedRevision:0}]},'2026-12-05');
+ const before=structuredClone([...f.data]);
+ const r=await f.op(readSchoolParentAttendance,'parent',input,'2026-12-06');
+ assert.equal(r.present,1);assert.equal(r.absent,1);assert.equal(r.recordedDays,2);assert.deepEqual(r.days,[{day:'2026-12-04',status:'present'},{day:'2026-12-05',status:'absent'},{day:'2026-12-06',status:null}]);
+ assert.deepEqual([...f.data],before);
+ await f.staff(correctHistoricalAttendance,'head',{...reportHistoryInput,status:'absent',expectedRevision:1,reason:'Confirmed correction'},'2026-12-06');
+ assert.equal((await f.op(readSchoolParentAttendance,'parent',input,'2026-12-06')).absent,2);
+});
+test('parent attendance rejects unrelated scope, invalid month and revoked approval',async()=>{
+ const f=await parentReady(),input={...lookup,month:'2026-12'};
+ await f.op(setSchoolParentAccess,'admin',parentGrant);
+ for(const v of [{...input,month:'2026-11'},{...input,month:'2027-01'},{...input,month:'2026-13'}])await assert.rejects(f.op(readSchoolParentAttendance,'parent',v),invalid);
+ await assert.rejects(f.op(readSchoolParentAttendance,'parent',{...input,learnerPersonId:'unapproved'}),denied);
+ await assert.rejects(f.op(readSchoolParentAttendance,'parent',{...input,organisationId:other}),denied);
+ await assert.rejects(f.op(readSchoolParentAttendance,'head',input),denied);
+ await f.op(setSchoolParentAccess,'admin',{...parentGrant,active:false});
+ await assert.rejects(f.op(readSchoolParentAttendance,'parent',input),denied);
+});
+
+test('approved parent fee statement separates historical, new, refunded and outstanding amounts and excludes internal details',async()=>{
+ const f=await parentReady();await f.op(setSchoolParentAccess,'admin',parentGrant);
+ assert.equal((await f.op(readSchoolParentFees,'parent',lookup)).statement,null);
+ await f.op(createSchoolFeePlan,'admin',feePlan);await f.op(assignSchoolFeePlan,'head',feeAssignment);
+ await f.op((tx,a,u,i,t)=>prepareSchoolFeeOpening(tx,a,u,i,t,true),'admin',openingInput);
+ await f.op((tx,a,u,i,t)=>postSchoolFeeEntry(tx,a,u,i,t,true,true,true),'head',payment);
+ await f.op(recordSchoolFeeRefund,'admin',refundInput);
+ const before=structuredClone([...f.data]),s=(await f.op(readSchoolParentFees,'parent',lookup)).statement;
+ assert.equal(s.historicalPaidPaise,160000);assert.equal(s.grossValidCollectionsPaise,40000);assert.equal(s.refundedPaise,15000);assert.equal(s.paidPaise,25000);assert.equal(s.balancePaise,115000);
+ assert.equal(s.payments.length,1);assert.equal(s.payments[0].netRetainedPaise,25000);
+ const r=await f.op(readSchoolParentReceipt,'parent',{...lookup,operationId:payment.operationId});
+ assert.equal(r.payment.refundedPaise,15000);assert.deepEqual(r.allocations,[{label:'Admission',amountPaise:40000}]);
+ for(const privateField of ['REFUND-001','HANDOVER-001','Verified refund to family','updatedBy','createdBy'])assert(!JSON.stringify([s,r]).includes(privateField));
+ assert.deepEqual([...f.data],before);
+});
+test('parent fee and receipt access fails closed for unrelated child, revoked grant and tampered receipt',async()=>{
+ const f=await parentReady();await f.op(createSchoolFeePlan,'admin',feePlan);await f.op(assignSchoolFeePlan,'head',feeAssignment);await f.op(postSchoolFeeEntry,'head',payment);
+ const receipt={...lookup,operationId:payment.operationId};
+ await assert.rejects(f.op(readSchoolParentFees,'parent',lookup),denied);
+ await f.op(setSchoolParentAccess,'admin',parentGrant);
+ await assert.rejects(f.op(readSchoolParentReceipt,'parent',{...receipt,learnerPersonId:'unapproved'}),denied);
+ await assert.rejects(f.op(readSchoolParentFees,'head',lookup),denied);
+ const path='ownedSchoolCentres/'+org+'/feeReceipts/TS-C1-R-000001',prior=f.data.get(path);
+ f.data.set(path,{...prior,amountPaise:1});await assert.rejects(f.op(readSchoolParentReceipt,'parent',receipt),failed);f.data.set(path,prior);
+ await f.op(reverseSchoolFeePayment,'admin',reversal);
+ const voided=await f.op(readSchoolParentReceipt,'parent',receipt);assert.equal(voided.payment.status,'void');assert.equal(voided.payment.netRetainedPaise,0);
+ await f.op(setSchoolParentAccess,'admin',{...parentGrant,active:false});
+ await assert.rejects(f.op(readSchoolParentFees,'parent',lookup),denied);await assert.rejects(f.op(readSchoolParentReceipt,'parent',receipt),denied);
 });

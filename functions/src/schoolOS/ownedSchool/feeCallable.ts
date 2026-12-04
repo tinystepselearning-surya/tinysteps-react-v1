@@ -20,10 +20,34 @@ export const ownedSchoolManageFees=onCall({region:'asia-south1',memory:'256MiB',
    case 'list':return await service.list(uid,input);
    case 'read':return await service.read(uid,input);
    case 'assign':return await service.assign(uid,input);
-   case 'ledger':return await service.ledger(uid,input);
-   case 'post':return await service.post(uid,input);
-   case 'reverse':return await service.reverse(uid,input);
-   case 'receipt':return await service.receipt(uid,input);
+   case 'ledger':return await service.ledger(uid,input,false);
+   case 'ledger-v2':return await service.ledger(uid,input,true,false);
+   case 'ledger-v3':return await service.ledger(uid,input,true,true,false);
+   case 'ledger-v4':return await service.ledger(uid,input,true,true,true);
+   case 'report':return await service.report(uid,input,false);
+   case 'report-v3':return await service.report(uid,input,true,false);
+   case 'report-v4':return await service.report(uid,input,true,true);
+   case 'summary':return await service.summary(uid,input,false);
+   case 'summary-v3':return await service.summary(uid,input,true,false);
+   case 'summary-v4':return await service.summary(uid,input,true,true);
+   case 'post':return await service.post(uid,input,false);
+   case 'post-v2':return await service.post(uid,input,true,false);
+   case 'post-v3':return await service.post(uid,input,true,true,false);
+   case 'post-v4':return await service.post(uid,input,true,true,true);
+   case 'allocate-payment':return await service.post(uid,input,true,false);
+   case 'allocate-payment-v3':return await service.post(uid,input,true,true,false);
+   case 'allocate-payment-v4':return await service.post(uid,input,true,true,true);
+   case 'refund-v4':return await service.refund(uid,input);
+   case 'opening-preview':return await service.opening(uid,input,false);
+   case 'opening-commit':return await service.opening(uid,input,true,input.fingerprint);
+   case 'reverse':return await service.reverse(uid,input,false);
+   case 'reverse-v2':return await service.reverse(uid,input,true,false);
+   case 'reverse-v3':return await service.reverse(uid,input,true,true,false);
+   case 'reverse-v4':return await service.reverse(uid,input,true,true,true);
+   case 'receipt':return await service.receipt(uid,input,false);
+   case 'receipt-v2':return await service.receipt(uid,input,true,false);
+   case 'receipt-v3':return await service.receipt(uid,input,true,true,false);
+   case 'receipt-v4':return await service.receipt(uid,input,true,true,true);
   }
  }catch(error){
   if(error instanceof HttpsError)throw error;

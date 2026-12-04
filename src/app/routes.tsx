@@ -152,6 +152,7 @@ const LPDashboard = lazy(() => import('../pages/lp/LPDashboard'));
 const SchoolPortalFoundationPage = lazy(
   () => import('../pages/school/SchoolPortalFoundationPage'),
 );
+const OwnedSchoolParentWorkspace = lazy(() => import('../pages/school/OwnedSchoolParentWorkspace'));
 const OwnedSchoolPortalPage = lazy(() => import('../pages/school/OwnedSchoolPortalPage'));
 const MessagesPage = lazy(() => import('../pages/messages/MessagesPage'));
 const KidsGamesHub = lazy(() => import('../pages/KidsGamesHub'));
@@ -883,6 +884,7 @@ const router = createBrowserRouter(
             { path: 'profile', element: <ParentProfile /> },
             { path: 'payments', element: <ParentPayments /> },
             { path: 'kids', element: <ParentDashboard /> },
+            { path: 'school', element: <OwnedSchoolParentWorkspace /> },
             { path: 'payments/:invoiceId', element: <PhonePeCheckout /> },
             { path: 'payments/callback', element: <PaymentCallback /> },
             { path: 'payments/phonepe-callback', element: <PhonePeCallback /> },

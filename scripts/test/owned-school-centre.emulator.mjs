@@ -11,7 +11,7 @@ if (!/^(127\.0\.0\.1|localhost):[0-9]+$/.test(host)) {
 }
 const require = createRequire(new URL('../../functions/package.json', import.meta.url));
 const admin = require('firebase-admin');
-const { ownedCentreService, ownedSchoolSisService, ownedSchoolEnquiryService } = require('./lib/schoolOS/ownedSchool/centreFirestore.js');
+const { ownedCentreService, ownedSchoolSisService, ownedSchoolEnquiryService, ownedSchoolFeeService, ownedSchoolParentService, ownedSchoolAttendanceService } = require('./lib/schoolOS/ownedSchool/centreFirestore.js');
 const { refreshAuthAccessReadModelStrict } = require('./lib/schoolOS/identity/authAccessReadModelMaintenance.js');
 const { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId, buildGuardianRelationshipId } = require('./lib/schoolOS/identity/idStrategy.js');
 
@@ -105,6 +105,59 @@ test('real Firestore concurrent admissions allocate distinct sequential numbers 
    assert.equal((await db.doc(root+'/learnerAdmissionNumbers/'+r.learnerPersonId).get()).data().admissionNumber,r.admissionNumber);
    assert.equal((await db.doc(root+'/admissionNumbers/'+r.admissionNumber).get()).data().learnerPersonId,r.learnerPersonId);
   }
+  // Real Firestore fee report reads a saved assessment and an unassessed sibling.
+  const fees=ownedSchoolFeeService(db),feeScope={organisationId,yearId},studentScope={...feeScope,learnerPersonId:learners[0]};
+  await fees.create(adminUid,{...feeScope,sectionId,planId:'FEE-V1',label:'Synthetic fees',items:[{itemId:'F-01',kind:'tuition',label:'Tuition',dueDate:'2026-12-04',amountPaise:60000},{itemId:'F-02',kind:'admission',label:'Admission',dueDate:'2026-12-04',amountPaise:40000}]});
+  await fees.assign(adminUid,{...studentScope,planId:'FEE-V1',reviewConfirmed:true});
+  const report=await fees.report(adminUid,{...feeScope,afterId:null});
+  assert.equal(report.students.length,2);assert.equal(report.nextCursor,null);
+  assert.equal(report.students.find(s=>s.learnerPersonId===learners[0]).fees.balancePaise,100000);
+  assert.equal(report.students.find(s=>s.learnerPersonId===learners[1]).fees,null);
+  const summary=await fees.summary(adminUid,feeScope);
+  assert.equal(summary.registrationCount,2);assert.equal(summary.assessedCount,1);assert.equal(summary.unassessedCount,1);
+  assert.equal(summary.totals.totalPaise,100000);assert.equal(summary.totals.balancePaise,100000);
+  const allocated={...studentScope,operationId:'ALLOC-01',kind:'payment',allocations:[{itemId:'F-01',amountPaise:20000},{itemId:'F-02',amountPaise:10000}],receivedDate:'2026-12-04',method:'upi',reference:'UPI-'+suffix.toUpperCase(),reviewConfirmed:true};
+  const [first,retry]=await Promise.all([fees.post(adminUid,allocated),fees.post(adminUid,allocated)]);
+  assert.equal(first.entry.receiptNumber,retry.entry.receiptNumber);assert.equal(Number(first.changed)+Number(retry.changed),1);
+  const allocatedLedger=await fees.ledger(adminUid,studentScope,true);assert.equal(allocatedLedger.revision,1);assert.equal(allocatedLedger.paidPaise,30000);assert.equal(allocatedLedger.balancePaise,70000);
+  await assert.rejects(fees.ledger(adminUid,studentScope,false),{code:'failed-precondition'});
+  await assert.rejects(fees.receipt(adminUid,{...studentScope,operationId:allocated.operationId},false),{code:'failed-precondition'});
+  const consolidated=await fees.receipt(adminUid,{...studentScope,operationId:allocated.operationId},true);assert.equal(consolidated.allocationItems.length,2);
+  await fees.reverse(adminUid,{...studentScope,operationId:'REV-01',originalOperationId:allocated.operationId,reason:'Synthetic correction',reviewConfirmed:true},true);
+  assert.equal((await fees.summary(adminUid,feeScope)).totals.balancePaise,100000);
+  const newPayment={...allocated,operationId:'ALLOC-02',reference:'UPI2-'+suffix.toUpperCase()};
+  await fees.post(adminUid,newPayment,true,true,true);
+  const refund={...studentScope,operationId:'REF-01',originalOperationId:newPayment.operationId,allocations:[{itemId:'F-01',amountPaise:10000}],refundedDate:'2026-12-04',method:'upi',reference:'REF-'+suffix.toUpperCase(),reason:'Synthetic completed refund',reviewConfirmed:true};
+  const refunds=await Promise.all([fees.refund(adminUid,refund),fees.refund(adminUid,refund)]);
+  assert.equal(refunds.filter(r=>r.changed).length,1);
+  const refundSummary=await fees.summary(adminUid,feeScope,true,true);
+  assert.equal(refundSummary.totals.grossValidCollectionsPaise,30000);assert.equal(refundSummary.totals.refundedPaise,10000);assert.equal(refundSummary.totals.paidPaise,20000);assert.equal(refundSummary.totals.balancePaise,80000);
+  await assert.rejects(fees.summary(adminUid,feeScope,true,false),{code:'failed-precondition'});
+  const refundedReceipt=await fees.receipt(adminUid,{...studentScope,operationId:newPayment.operationId},true,true,true);assert.equal(refundedReceipt.refundedPaise,10000);assert.equal(refundedReceipt.netRetainedPaise,20000);
+  const parentUid='parent-num-'+suffix,parentAuthId=buildAuthIdentityId('firebase',parentUid),parentRoleId=buildRoleAssignmentId({personId:guardianId,role:'parent',scopeType:'global',scopeId:null});
+  await db.doc('authIdentities/'+parentAuthId).create({schemaVersion:1,authIdentityId:parentAuthId,provider:'firebase',providerSubject:parentUid,personId:guardianId,status:'active'});
+  await db.doc('users/'+parentUid).create({uid:parentUid,canonicalPersonId:guardianId,role:'parent',status:'active'});
+  await db.doc('roleAssignments/'+parentRoleId).create({schemaVersion:1,roleAssignmentId:parentRoleId,personId:guardianId,role:'parent',scopeType:'global',scopeId:null,status:'active'});
+  const parents=ownedSchoolParentService(db),grant={...studentScope,guardianPersonId:guardianId,relationshipType:'parent',active:true,reviewConfirmed:true};
+  assert.deepEqual(await parents.list(parentUid),{children:[]});
+  await parents.set(adminUid,grant);
+  assert.equal((await parents.list(parentUid)).children.length,1);
+  assert.equal((await parents.child(parentUid,studentScope)).child.learnerPersonId,learners[0]);
+  await assert.rejects(parents.child(parentUid,{...studentScope,learnerPersonId:learners[1]}),{code:'permission-denied'});
+  const parentFees=await parents.fees(parentUid,studentScope);assert.equal(parentFees.statement.refundedPaise,10000);assert.equal(parentFees.statement.balancePaise,80000);
+  const parentReceipt=await parents.receipt(parentUid,{...studentScope,operationId:newPayment.operationId});assert.equal(parentReceipt.payment.netRetainedPaise,20000);assert.equal(parentReceipt.allocations.length,2);
+  await assert.rejects(parents.fees(parentUid,{...studentScope,learnerPersonId:learners[1]}),{code:'permission-denied'});
+  const schoolDay=(await parents.child(parentUid,studentScope)).asOf,month=schoolDay.slice(0,7);
+  const attendance=ownedSchoolAttendanceService(db);
+  await attendance.save(adminUid,{...feeScope,sectionId,mode:'management',day:schoolDay,changes:[{learnerPersonId:learners[0],status:'present',expectedRevision:0},{learnerPersonId:learners[1],status:'absent',expectedRevision:0}],correctionReason:null});
+  const parentAttendance=await parents.attendance(parentUid,{...studentScope,month});
+  assert.equal(parentAttendance.present,1);assert.equal(parentAttendance.absent,0);
+  assert.deepEqual(parentAttendance.days.find(d=>d.day===schoolDay),{day:schoolDay,status:'present'});
+  await assert.rejects(parents.attendance(parentUid,{...studentScope,learnerPersonId:learners[1],month}),{code:'permission-denied'});
+  await parents.set(adminUid,{...grant,active:false});
+  await assert.rejects(parents.attendance(parentUid,{...studentScope,month}),{code:'permission-denied'});
+  await assert.rejects(parents.receipt(parentUid,{...studentScope,operationId:newPayment.operationId}),{code:'permission-denied'});
+  assert.deepEqual(await parents.list(parentUid),{children:[]});
   const next='2027-28';
   await sis.createYear(adminUid,{...year,yearId:next,label:next,startDate:'2027-06-01',endDate:'2028-03-31'});
   await sis.createSection(adminUid,{...section,yearId:next});

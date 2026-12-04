@@ -4,7 +4,7 @@ import { FieldValue, FieldPath } from 'firebase-admin/firestore';
 import { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId, buildGuardianRelationshipId } from '../identity/idStrategy';
 import { createOwnedCentre, resolvePublicOwnedCentre, getOwnedCentre, setCentreHead, listOwnedCentres, requireAdmin, setSchoolTeacher, setClassroomTeacher, listSchoolTeachers, listTeacherCentres, requireSchoolTeacher, hasCurrentClassroomAssignment, requireClassroomTeacher, type StaffKeys, type CentreDirectoryMode, type CentreDirectoryTransaction } from './centreFoundation';
 
-import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance, createSchoolFeePlan, listSchoolFeePlans, readSchoolFeeAssessment, assignSchoolFeePlan, readSchoolFeeLedger, postSchoolFeeEntry, reverseSchoolFeePayment, readSchoolPaymentReceipt, type TeacherAuthority, type TeacherRosterTransaction, type AcademicEditTransaction, type SchoolProfileTransaction, type SisIntakeTransaction, type SisFamilyTransaction, type SisFamilyAuthority, type SisReadTransaction } from './sisFoundation';
+import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistingLearner, getRegisteredLearner, approveSchoolAdmission, completeSchoolAdmission, revokeSchoolAdmission, changeSchoolRegistration, listSchoolYears, listSchoolRoster, reviewSchoolFamily, submitSchoolIntake, cancelSchoolIntake, approveSchoolIntake, listSchoolIntakes, readSchoolStudentProfile, updateSchoolStudentDetails, nominateSchoolGuardian, editSchoolYear, editSchoolSection, importSchoolIntakes, listTeacherYears, listTeacherClassrooms, readTeacherRoster, readDailyAttendance, saveDailyAttendance, readSchoolAttendanceDay, readStudentAttendanceMonth, readAttendanceHistory, correctHistoricalAttendance, createSchoolFeePlan, listSchoolFeePlans, readSchoolFeeAssessment, assignSchoolFeePlan, readSchoolFeeLedger, postSchoolFeeEntry, reverseSchoolFeePayment, readSchoolPaymentReceipt, readSchoolFeeReport, readSchoolFeeSummary, prepareSchoolFeeOpening, recordSchoolFeeRefund, setSchoolParentAccess, readSchoolParentChild, readSchoolParentAttendance, readSchoolParentFees, readSchoolParentReceipt, listSchoolParentChildren, listSchoolParentApprovals, type SchoolParentAuthority, type TeacherAuthority, type TeacherRosterTransaction, type AcademicEditTransaction, type SchoolProfileTransaction, type SisIntakeTransaction, type SisFamilyTransaction, type SisReadTransaction } from './sisFoundation';
 
 const keys: StaffKeys = {
   auth: uid => buildAuthIdentityId('firebase', uid),
@@ -125,7 +125,8 @@ export function ownedCentreService(db: admin.firestore.Firestore) {
   };
 }
 
-const sisAuthority: SisFamilyAuthority = {
+const sisAuthority: SchoolParentAuthority = {
+  resolveCentre: resolvePublicOwnedCentre,
   parentRoleKey: personId => buildRoleAssignmentId({personId, role:'parent', scopeType:'global', scopeId:null}),
   keys,
   authorize: getOwnedCentre,
@@ -143,10 +144,14 @@ export function ownedSchoolFeeService(db:admin.firestore.Firestore){
   list:(uid:string,input:Parameters<typeof listSchoolFeePlans>[3])=>transaction(db,tx=>listSchoolFeePlans(tx,sisAuthority,uid,input)),
   read:(uid:string,input:Parameters<typeof readSchoolFeeAssessment>[3])=>transaction(db,tx=>readSchoolFeeAssessment(tx,sisAuthority,uid,input)),
   assign:(uid:string,input:Parameters<typeof assignSchoolFeePlan>[3])=>transaction(db,tx=>assignSchoolFeePlan(tx,sisAuthority,uid,input,schoolLocalDate())),
-  ledger:(uid:string,input:Parameters<typeof readSchoolFeeLedger>[3])=>transaction(db,tx=>readSchoolFeeLedger(tx,sisAuthority,uid,input,schoolLocalDate())),
-  post:(uid:string,input:Parameters<typeof postSchoolFeeEntry>[3])=>transaction(db,tx=>postSchoolFeeEntry(tx,sisAuthority,uid,input,schoolLocalDate())),
-  reverse:(uid:string,input:Parameters<typeof reverseSchoolFeePayment>[3])=>transaction(db,tx=>reverseSchoolFeePayment(tx,sisAuthority,uid,input,schoolLocalDate())),
-  receipt:(uid:string,input:Parameters<typeof readSchoolPaymentReceipt>[3])=>transaction(db,tx=>readSchoolPaymentReceipt(tx,sisAuthority,uid,input,schoolLocalDate())),
+  refund:(uid:string,input:Parameters<typeof recordSchoolFeeRefund>[3])=>transaction(db,tx=>recordSchoolFeeRefund(tx,sisAuthority,uid,input,schoolLocalDate())),
+  opening:(uid:string,input:Parameters<typeof prepareSchoolFeeOpening>[3],commit=false,fingerprint?:string)=>transaction(db,tx=>prepareSchoolFeeOpening(tx,sisAuthority,uid,input,schoolLocalDate(),commit,fingerprint)),
+  ledger:(uid:string,input:Parameters<typeof readSchoolFeeLedger>[3],allowAllocated=true,allowOpening=false,allowRefund=false)=>transaction(db,tx=>readSchoolFeeLedger(tx,sisAuthority,uid,input,schoolLocalDate(),allowAllocated,allowOpening,allowRefund)),
+  report:(uid:string,input:Parameters<typeof readSchoolFeeReport>[3],allowOpening=false,allowRefund=false)=>transaction(db,tx=>readSchoolFeeReport(tx,sisAuthority,uid,input,schoolLocalDate(),allowOpening,allowRefund)),
+  summary:(uid:string,input:Parameters<typeof readSchoolFeeSummary>[3],allowOpening=false,allowRefund=false)=>transaction(db,tx=>readSchoolFeeSummary(tx,sisAuthority,uid,input,schoolLocalDate(),allowOpening,allowRefund)),
+  post:(uid:string,input:Parameters<typeof postSchoolFeeEntry>[3],allowAllocated=true,allowOpening=false,allowRefund=false)=>transaction(db,tx=>postSchoolFeeEntry(tx,sisAuthority,uid,input,schoolLocalDate(),allowAllocated,allowOpening,allowRefund)),
+  reverse:(uid:string,input:Parameters<typeof reverseSchoolFeePayment>[3],allowAllocated=true,allowOpening=false,allowRefund=false)=>transaction(db,tx=>reverseSchoolFeePayment(tx,sisAuthority,uid,input,schoolLocalDate(),allowAllocated,allowOpening,allowRefund)),
+  receipt:(uid:string,input:Parameters<typeof readSchoolPaymentReceipt>[3],allowAllocated=true,allowOpening=false,allowRefund=false)=>transaction(db,tx=>readSchoolPaymentReceipt(tx,sisAuthority,uid,input,schoolLocalDate(),allowAllocated,allowOpening,allowRefund)),
  };
 }
 /** Server-only: caller identity must originate from a current verified Firebase session. */
@@ -176,3 +181,13 @@ export function ownedSchoolSisService(db: admin.firestore.Firestore) {
     getLearner: (uid: string, input: Parameters<typeof getRegisteredLearner>[3]) => transaction(db, tx => getRegisteredLearner(tx, sisAuthority, uid, input)),
   };
 }
+
+export function ownedSchoolParentService(db:admin.firestore.Firestore){return {
+ list:(uid:string)=>transaction(db,tx=>listSchoolParentChildren(tx,sisAuthority,uid,schoolLocalDate())),
+ child:(uid:string,input:Parameters<typeof readSchoolParentChild>[3])=>transaction(db,tx=>readSchoolParentChild(tx,sisAuthority,uid,input,schoolLocalDate())),
+ attendance:(uid:string,input:Parameters<typeof readSchoolParentAttendance>[3])=>transaction(db,tx=>readSchoolParentAttendance(tx,sisAuthority,uid,input,schoolLocalDate())),
+ fees:(uid:string,input:Parameters<typeof readSchoolParentFees>[3])=>transaction(db,tx=>readSchoolParentFees(tx,sisAuthority,uid,input,schoolLocalDate())),
+ receipt:(uid:string,input:Parameters<typeof readSchoolParentReceipt>[3])=>transaction(db,tx=>readSchoolParentReceipt(tx,sisAuthority,uid,input,schoolLocalDate())),
+ approvals:(uid:string,input:Parameters<typeof listSchoolParentApprovals>[3])=>transaction(db,tx=>listSchoolParentApprovals(tx,sisAuthority,uid,input)),
+ set:(uid:string,input:Parameters<typeof setSchoolParentAccess>[3])=>transaction(db,tx=>setSchoolParentAccess(tx,sisAuthority,uid,input,schoolLocalDate())),
+};}
