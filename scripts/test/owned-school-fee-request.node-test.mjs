@@ -20,3 +20,12 @@ test('accepts exact payment, concession and ledger requests',()=>{
 test('rejects caller-provided receipt or actor, fractional amounts, missing references and invalid dates',()=>{
  for(const input of [{...payment,receiptNumber:'TS-C1-R-000001'},{...payment,actorId:'admin'},{...payment,amountPaise:1.5},{...payment,reference:null},{...payment,method:'cash'},{...payment,receivedDate:'2026-02-30'},{...payment,operationId:'../bad'},{...concession,reason:''},{...concession,reviewConfirmed:false}])assert.equal(parseFeeRequest(input),null);
 });
+
+const reversal={...scope,action:'reverse',learnerPersonId:'child',operationId:'REV-001',originalOperationId:'PAY-001',reason:'Duplicate entry',reviewConfirmed:true};
+const receipt={...scope,action:'receipt',learnerPersonId:'child',operationId:'PAY-001'};
+test('accepts exact receipt and reversal requests',()=>{
+ assert.deepEqual(parseFeeRequest(reversal),reversal);assert.deepEqual(parseFeeRequest(receipt),receipt);
+});
+test('receipt and reversal request rejects amount override, caller authority, missing confirmation, and self-reversal',()=>{
+ for(const input of [{...reversal,amountPaise:1},{...reversal,role:'admin'},{...reversal,reviewConfirmed:false},{...reversal,reason:''},{...reversal,originalOperationId:'REV-001'},{...receipt,receiptNumber:'TS-C1-R-000001'},{...receipt,operationId:'../bad'}])assert.equal(parseFeeRequest(input),null);
+});

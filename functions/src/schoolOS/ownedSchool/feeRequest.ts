@@ -1,5 +1,5 @@
-import type {FeeScope,FeeStudentScope,FeePlanInput,FeeItem,FeeLedgerCommand} from './sisFoundation';
-export type FeeRequest=(FeeScope&{action:'list'})|(FeePlanInput&{action:'create'})|(FeeStudentScope&({action:'read'}|{action:'assign';planId:string;reviewConfirmed:true}|{action:'ledger'}))|(FeeLedgerCommand&{action:'post'});
+import type {FeeScope,FeeStudentScope,FeePlanInput,FeeItem,FeeLedgerCommand,FeeReversalInput} from './sisFoundation';
+export type FeeRequest=(FeeScope&{action:'list'})|(FeePlanInput&{action:'create'})|(FeeStudentScope&({action:'read'}|{action:'assign';planId:string;reviewConfirmed:true}|{action:'ledger'}))|(FeeLedgerCommand&{action:'post'})|(FeeReversalInput&{action:'reverse'})|(FeeStudentScope&{action:'receipt';operationId:string});
 function rec(v:unknown):v is Record<string,unknown>{return !!v&&typeof v==='object'&&!Array.isArray(v);}
 function exact(d:Record<string,unknown>,keys:string[]){return Object.keys(d).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(d,k));}
 function code(v:unknown):v is string{return typeof v==='string'&&/^[A-Z0-9][A-Z0-9-]{0,31}$/.test(v);}
@@ -24,6 +24,8 @@ export function parseFeeRequest(value:unknown):FeeRequest|null{
  if(!id(d.learnerPersonId))return null;
  const student={...scope,learnerPersonId:d.learnerPersonId};
  if((action==='read'||action==='ledger')&&exact(d,[...base,'learnerPersonId']))return {...student,action};
+ if(action==='receipt'&&exact(d,[...base,'learnerPersonId','operationId'])&&code(d.operationId))return {...student,action,operationId:d.operationId};
+ if(action==='reverse'&&exact(d,[...base,'learnerPersonId','operationId','originalOperationId','reason','reviewConfirmed'])&&code(d.operationId)&&code(d.originalOperationId)&&d.operationId!==d.originalOperationId&&text(d.reason)&&d.reviewConfirmed===true)return {...student,action,operationId:d.operationId,originalOperationId:d.originalOperationId,reason:d.reason.trim(),reviewConfirmed:true};
  if(action==='post'&&code(d.operationId)&&code(d.itemId)&&typeof d.amountPaise==='number'&&Number.isSafeInteger(d.amountPaise)&&d.amountPaise>=1&&d.amountPaise<=100000000&&d.reviewConfirmed===true){
   const common={...student,action:'post' as const,operationId:d.operationId,itemId:d.itemId,amountPaise:d.amountPaise,reviewConfirmed:true as const};
   const keys=[...base,'learnerPersonId','operationId','itemId','amountPaise','reviewConfirmed','kind'];

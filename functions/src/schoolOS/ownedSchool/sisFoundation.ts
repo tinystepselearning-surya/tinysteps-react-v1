@@ -1132,7 +1132,7 @@ export type FeePaymentMethod='cash'|'upi'|'bank-transfer';
 export type FeeLedgerCommand=FeeStudentScope&{operationId:string;itemId:string;amountPaise:number;reviewConfirmed:true}&(
  {kind:'payment';receivedDate:string;method:FeePaymentMethod;reference:string|null}|
  {kind:'concession';reason:string});
-export type FeeLedgerEntry={operationId:string;itemId:string;amountPaise:number;entryDate:string;revision:number;kind:'payment';method:FeePaymentMethod;reference:string|null;receiptNumber:string}|{operationId:string;itemId:string;amountPaise:number;entryDate:string;revision:number;kind:'concession';reason:string};
+export type FeeLedgerEntry={operationId:string;itemId:string;amountPaise:number;entryDate:string;revision:number;kind:'payment';method:FeePaymentMethod;reference:string|null;receiptNumber:string}|{operationId:string;itemId:string;amountPaise:number;entryDate:string;revision:number;kind:'concession';reason:string}|{operationId:string;itemId:string;amountPaise:number;entryDate:string;revision:number;kind:'reversal';originalOperationId:string;receiptNumber:string;reason:string};
 function feeAmount(v:unknown):number{
  if(typeof v!=='number'||!Number.isSafeInteger(v)||v<1||v>MAX_FEE_PAISE)throw new SisError('invalid-argument');
  return v;
@@ -1153,7 +1153,7 @@ async function ledgerFor(tx:SisReadTransaction,scope:FeeStudentScope,assessment:
  state(rows.length<=200);
  if(control)state(matches(control,{schemaVersion:1,...feeIdentity(scope),revision:rows.length}));
  else state(rows.length===0);
- const entries:FeeLedgerEntry[]=rows.map(({id,data})=>{
+ const entries:FeeLedgerEntry[]=rows.map(({id,data}):FeeLedgerEntry=>{
   const operationId=code(id),itemId=code(data.itemId),amountPaise=feeAmount(data.amountPaise),entryDate=date(data.entryDate);
   state(matches(data,{schemaVersion:1,...feeIdentity(scope),operationId,currency:'INR',admissionNumber:assessment.admissionNumber}));
   state(assessment.items.some(i=>i.itemId===itemId)&&entryDate<=today);
@@ -1164,12 +1164,19 @@ async function ledgerFor(tx:SisReadTransaction,scope:FeeStudentScope,assessment:
    const method=data.method;state(method==='cash'||method==='upi'||method==='bank-transfer');
    return {...common,kind:'payment',method,reference:paymentReference(method,data.reference),receiptNumber:admissionNumberCode(data.receiptNumber)};
   }
+  if(data.kind==='reversal')return {...common,kind:'reversal',originalOperationId:code(data.originalOperationId),receiptNumber:admissionNumberCode(data.receiptNumber),reason:name(data.reason)};
   state(data.kind==='concession');return {...common,kind:'concession',reason:name(data.reason)};
  }).sort((a,b)=>a.revision-b.revision);
  state(entries.every((e,i)=>e.revision===i+1));
  const items=assessment.items.map(i=>({...i,paidPaise:0,concessionPaise:0,balancePaise:i.amountPaise}));
+ const reversed=new Set<string>();
  for(const e of entries){
   const item=items.find(i=>i.itemId===e.itemId)!;
+  if(e.kind==='reversal'){
+   const original=entries.find(p=>p.operationId===e.originalOperationId);
+   state(original?.kind==='payment'&&original.revision<e.revision&&original.receiptNumber===e.receiptNumber&&original.itemId===e.itemId&&original.amountPaise===e.amountPaise&&original.entryDate<=e.entryDate&&!reversed.has(original.operationId)&&item.paidPaise>=e.amountPaise);
+   reversed.add(original.operationId);item.paidPaise-=e.amountPaise;item.balancePaise+=e.amountPaise;continue;
+  }
   state(item.balancePaise>=e.amountPaise);
   item.balancePaise-=e.amountPaise;
   if(e.kind==='payment')item.paidPaise+=e.amountPaise;else item.concessionPaise+=e.amountPaise;
@@ -1236,4 +1243,51 @@ export async function postSchoolFeeEntry(tx:SisReadTransaction,authority:SisAuth
   if(receipt.referencePath)tx.create(receipt.referencePath,{...fields,...identity,receiptNumber:entry.receiptNumber});
  }
  return {entry,changed:true};
+}
+
+/** Correct a wrongly recorded receipt, not a transfer of money or refund. */
+export type FeeReversalInput=FeeStudentScope&{operationId:string;originalOperationId:string;reason:string;reviewConfirmed:true};
+export async function reverseSchoolFeePayment(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeReversalInput,today:string){
+ const actorId=await adminActor(tx,authority,uid,input.organisationId);
+ if(input.reviewConfirmed!==true)throw new SisError('invalid-argument');
+ const year=await readYear(tx,input.organisationId,input.yearId,true),r=await readSchoolFeeAssessment(tx,authority,uid,input);
+ state(r.assessment!==null);
+ const operationId=code(input.operationId),originalOperationId=code(input.originalOperationId),reason=name(input.reason),now=date(today);
+ if(operationId===originalOperationId)throw new SisError('invalid-argument');
+ const ledger=await ledgerFor(tx,input,r.assessment,year,now);
+ const original=ledger.entries.find(e=>e.operationId===originalOperationId);
+ state(original?.kind==='payment');
+ const identity={...feeIdentity(input),operationId,admissionNumber:r.assessment.admissionNumber,currency:'INR'};
+ const fingerprint=createHash('sha256').update(JSON.stringify([feeIdentity(input),operationId,'reversal',originalOperationId,reason])).digest('hex');
+ const claimPath=feeOperationPath(input,operationId),claim=await tx.get(claimPath);
+ const receipt=await tx.get(receiptPath(input.organisationId,original.receiptNumber));
+ state(matches(receipt,{schemaVersion:1,...feeIdentity(input),operationId:originalOperationId,admissionNumber:r.assessment.admissionNumber,currency:'INR',receiptNumber:original.receiptNumber,itemId:original.itemId,amountPaise:original.amountPaise,receivedDate:original.entryDate}));
+ const prior=ledger.entries.find(e=>e.operationId===operationId);
+ if(claim){
+  if(!matches(claim,{schemaVersion:1,...feeIdentity(input),operationId,fingerprint}))throw new SisError('already-exists');
+  state(prior?.kind==='reversal'&&prior.originalOperationId===originalOperationId&&prior.reason===reason);
+  return {entry:prior,changed:false};
+ }
+ state(!prior&&ledger.hasControl&&ledger.revision<200);
+ if(ledger.entries.some(e=>e.kind==='reversal'&&e.originalOperationId===originalOperationId))throw new SisError('already-exists');
+ const revision=ledger.revision+1;
+ const entry:FeeLedgerEntry={kind:'reversal',operationId,originalOperationId,itemId:original.itemId,amountPaise:original.amountPaise,receiptNumber:original.receiptNumber,entryDate:now,revision,reason};
+ const fields=audit(tx,actorId);
+ tx.create(ledgerPath(input)+'/'+operationId,{...fields,...identity,...entry});
+ tx.create(claimPath,{...fields,...identity,fingerprint});
+ tx.update(ledgerStatePath(input),{revision,updatedAt:fields.updatedAt,updatedBy:actorId});
+ return {entry,changed:true};
+}
+export async function readSchoolPaymentReceipt(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeStudentScope&{operationId:string},today:string){
+ const r=await readSchoolFeeAssessment(tx,authority,uid,input);
+ state(r.assessment!==null);
+ const centre=await authority.authorize(tx,authority.keys,uid,input.organisationId);
+ const year=await readYear(tx,input.organisationId,input.yearId);
+ const ledger=await ledgerFor(tx,input,r.assessment,year,date(today));
+ const payment=ledger.entries.find(e=>e.operationId===code(input.operationId));
+ if(payment?.kind!=='payment')throw new SisError('not-found');
+ state(matches(await tx.get(receiptPath(input.organisationId,payment.receiptNumber)),{schemaVersion:1,...feeIdentity(input),operationId:payment.operationId,receiptNumber:payment.receiptNumber,admissionNumber:r.assessment.admissionNumber,currency:'INR',itemId:payment.itemId,amountPaise:payment.amountPaise,receivedDate:payment.entryDate}));
+ const reversal=ledger.entries.find(e=>e.kind==='reversal'&&e.originalOperationId===payment.operationId);
+ const item=r.assessment.items.find(i=>i.itemId===payment.itemId);state(item!==undefined);
+ return {...feeIdentity(input),centreName:centre.name,yearLabel:year.label,studentName:r.student.displayName,admissionNumber:r.assessment.admissionNumber,itemLabel:item.label,currency:'INR',payment,status:reversal?'void':'recorded',reversalDate:reversal?.entryDate??null,asOf:today};
 }

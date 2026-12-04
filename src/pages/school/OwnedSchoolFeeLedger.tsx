@@ -2,7 +2,7 @@ import {useRef,useState} from 'react';
 import type {FormEvent} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {Button} from '@components/ui/button';
-import {readOwnedSchoolFeeLedger,postOwnedSchoolFeeEntry,type SchoolFeeLedger,type SchoolFeeLedgerCommand,type SchoolFeePaymentMethod,type OwnedSchoolProfileScope,type OwnedSchoolMode} from '../../services/ownedSchoolService';
+import {readOwnedSchoolFeeLedger,postOwnedSchoolFeeEntry,reverseOwnedSchoolPayment,readOwnedSchoolReceipt,type SchoolFeeReversalCommand,type SchoolPaymentReceipt,type SchoolFeeLedger,type SchoolFeeLedgerCommand,type SchoolFeePaymentMethod,type OwnedSchoolProfileScope,type OwnedSchoolMode} from '../../services/ownedSchoolService';
 const field='w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
 const money=(n:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(n/100);
 function paise(value:string){
@@ -20,6 +20,8 @@ function Ledger({ledger,scope,mode,refresh}:{ledger:SchoolFeeLedger;scope:OwnedS
  const [kind,setKind]=useState<'payment'|'concession'>('payment'),[method,setMethod]=useState<SchoolFeePaymentMethod>('cash');
  const [pending,setPending]=useState(false),[notice,setNotice]=useState(''),[uncertain,setUncertain]=useState<SchoolFeeLedgerCommand|null>(null);
  const lock=useRef(false);
+ const [reversalTarget,setReversalTarget]=useState<string|null>(null),[reversalReason,setReversalReason]=useState(''),[reversalConfirmed,setReversalConfirmed]=useState(false),[uncertainReversal,setUncertainReversal]=useState<SchoolFeeReversalCommand|null>(null);
+ const reversed=new Set(ledger.entries.flatMap(e=>e.kind==='reversal'?[e.originalOperationId]:[]));
  const available=ledger.items.filter(i=>i.balancePaise>0);
  async function execute(command:SchoolFeeLedgerCommand){
   if(lock.current)return;
@@ -28,8 +30,15 @@ function Ledger({ledger,scope,mode,refresh}:{ledger:SchoolFeeLedger;scope:OwnedS
   catch{setUncertain(command);setNotice('Entry could not be confirmed. Retry the exact same request, or review the payment history before creating any new entry. Do not record the payment twice.');}
   finally{lock.current=false;setPending(false);}
  }
+ async function reverse(command:SchoolFeeReversalCommand){
+  if(lock.current||uncertain)return;
+  lock.current=true;setPending(true);setNotice('');
+  try{await reverseOwnedSchoolPayment(scope,command);refresh();}
+  catch{setUncertainReversal(command);setNotice('Reversal could not be confirmed. Retry the same request or refresh and reconcile the receipt before making another entry.');}
+  finally{lock.current=false;setPending(false);}
+ }
  function submit(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();if(lock.current||uncertain)return;
+  e.preventDefault();if(lock.current||uncertain||uncertainReversal||reversalTarget)return;
   const d=new FormData(e.currentTarget),v=(k:string)=>String(d.get(k)??'').trim();
   if(!d.has('confirm'))return;
   try{
@@ -48,10 +57,10 @@ function Ledger({ledger,scope,mode,refresh}:{ledger:SchoolFeeLedger;scope:OwnedS
  }
  return <section className="space-y-3 border-t pt-3" aria-label="Student payment ledger">
   <div className="flex flex-wrap justify-between gap-2"><h4 className="font-semibold">Payment and concession ledger</h4><Button type="button" variant="outline" disabled={pending} onClick={refresh}>Refresh ledger</Button></div>
-  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{[['Assessed',ledger.totalPaise],['Received',ledger.paidPaise],['Concessions',ledger.concessionPaise],['Outstanding',ledger.balancePaise],['Overdue',ledger.overduePaise]].map(([label,value])=><div key={label} className="rounded border p-2"><p className="text-xs">{label}</p><p className="font-semibold">{money(Number(value))}</p></div>)}</div>
+  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{[['Assessed',ledger.totalPaise],['Net recorded payments',ledger.paidPaise],['Concessions',ledger.concessionPaise],['Outstanding',ledger.balancePaise],['Overdue',ledger.overduePaise]].map(([label,value])=><div key={label} className="rounded border p-2"><p className="text-xs">{label}</p><p className="font-semibold">{money(Number(value))}</p></div>)}</div>
   <p className="text-xs text-slate-500">As of {ledger.asOf}. Overdue means unpaid fees with a due date before today. Recorded collections only; no bank verification or payment processing.</p>
-  <ul className="divide-y rounded border">{ledger.items.map(i=><li key={i.itemId} className="space-y-1 p-2 text-sm"><p className="font-medium">{i.label} · Due {i.dueDate}</p><p>Received {money(i.paidPaise)} · Concession {money(i.concessionPaise)} · Remaining {money(i.balancePaise)}</p></li>)}</ul>
-  {ledger.yearOpen&&available.length>0&&!uncertain&&<form onSubmit={submit} className="space-y-3 rounded border p-3"><fieldset disabled={pending} className="space-y-2">
+  <ul className="divide-y rounded border">{ledger.items.map(i=><li key={i.itemId} className="space-y-1 p-2 text-sm"><p className="font-medium">{i.label} · Due {i.dueDate}</p><p>Net recorded payments {money(i.paidPaise)} · Concession {money(i.concessionPaise)} · Remaining {money(i.balancePaise)}</p></li>)}</ul>
+  {ledger.yearOpen&&available.length>0&&!uncertain&&!uncertainReversal&&!reversalTarget&&<form onSubmit={submit} className="space-y-3 rounded border p-3"><fieldset disabled={pending} className="space-y-2">
    <h5 className="font-medium">Record verified financial entry</h5>
    <label className="block text-sm">Entry type<select className={field} value={kind} onChange={e=>setKind(e.target.value as typeof kind)}><option value="payment">Payment received</option>{mode==='admin'&&<option value="concession">Approved concession</option>}</select></label>
    <label className="block text-sm">Fee item<select name="itemId" required className={field}>{available.map(i=><option key={i.itemId} value={i.itemId}>{i.label} · {money(i.balancePaise)} remaining</option>)}</select></label>
@@ -63,7 +72,57 @@ function Ledger({ledger,scope,mode,refresh}:{ledger:SchoolFeeLedger;scope:OwnedS
   {notice&&<p role="alert" className="text-sm">{notice}</p>}
   {!ledger.yearOpen&&<p className="text-sm">Closed academic year — read-only.</p>}
   <h5 className="font-medium">Recorded transaction history</h5>
-  {!ledger.entries.length?<p className="text-sm">No recorded payments or concessions.</p>:<ul className="divide-y rounded border">{[...ledger.entries].reverse().map(e=><li key={e.operationId} className="space-y-1 p-3 text-sm"><p className="font-medium">{e.kind==='payment'?e.receiptNumber:'Approved concession'} · {money(e.amountPaise)}</p><p>{e.entryDate} · {ledger.items.find(i=>i.itemId===e.itemId)?.label??e.itemId}</p><p className="text-xs text-slate-500">{e.kind==='payment'?e.method+(e.reference?' · '+e.reference:''):e.reason}</p></li>)}</ul>}
-  <p className="text-xs text-slate-500">Receipt numbers identify recorded collections, not GST invoices. Refunds, payment reversals and cross-item payment allocation require a separate reviewed workflow.</p>
+  {!ledger.entries.length?<p className="text-sm">No recorded payments or concessions.</p>:<ul className="divide-y rounded border">{[...ledger.entries].reverse().map(e=><li key={e.operationId} className="space-y-2 p-3 text-sm">
+   <p className="font-medium">{e.kind==='payment'?e.receiptNumber+(reversed.has(e.operationId)?' — VOID':''):e.kind==='reversal'?'Reversal of '+e.receiptNumber:'Approved concession'} · {e.kind==='reversal'?'-':''}{money(e.amountPaise)}</p>
+   <p>{e.entryDate} · {ledger.items.find(i=>i.itemId===e.itemId)?.label??e.itemId}</p><p className="text-xs text-slate-500">{e.kind==='payment'?e.method+(e.reference?' · '+e.reference:''):e.reason}</p>
+   {e.kind==='payment'&&<div className="flex flex-wrap gap-2"><ReceiptActions scope={scope} operationId={e.operationId} disabled={pending}/>{mode==='admin'&&ledger.yearOpen&&!reversed.has(e.operationId)&&!uncertain&&!uncertainReversal&&<Button type="button" variant="outline" disabled={pending||reversalTarget!==null} onClick={()=>{setReversalTarget(e.operationId);setReversalReason('');setReversalConfirmed(false);}}>Reverse recorded payment</Button>}</div>}
+   {reversalTarget===e.operationId&&!uncertainReversal&&<div className="space-y-2 rounded border p-3">
+    <p>This cancels the full recorded payment, voids the receipt and restores the fee balance. It does not refund or transfer money. The original record remains in history.</p>
+    <label className="block text-sm">Correction reason<input className={field} value={reversalReason} maxLength={120} onChange={v=>setReversalReason(v.target.value)} disabled={pending}/></label>
+    <label className="flex gap-2"><input type="checkbox" checked={reversalConfirmed} onChange={v=>setReversalConfirmed(v.target.checked)} disabled={pending}/>I confirm this is a correction of an incorrectly recorded payment, not a refund.</label>
+    <div className="flex gap-2"><Button type="button" disabled={pending||!reversalConfirmed||!reversalReason.trim()} onClick={()=>void reverse({operationId:crypto.randomUUID().replaceAll('-','').toUpperCase(),originalOperationId:e.operationId,reason:reversalReason.trim()})}>Confirm reversal</Button><Button type="button" variant="outline" disabled={pending} onClick={()=>setReversalTarget(null)}>Cancel</Button></div>
+   </div>}
+  </li>)}</ul>}
+  {uncertainReversal&&<Button type="button" variant="outline" disabled={pending} onClick={()=>void reverse(uncertainReversal)}>Retry exact reversal</Button>}
+  <p className="text-xs text-slate-500">Receipts acknowledge recorded school fee collections, not GST invoices. Reversed digital references stay reserved. Refunds, partial reversals and multi-item payment allocation require further development.</p>
  </section>;
+}
+function ReceiptActions({scope,operationId,disabled}:{scope:OwnedSchoolProfileScope;operationId:string;disabled:boolean}){
+ const [receipt,setReceipt]=useState<SchoolPaymentReceipt|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const lock=useRef(false);
+ async function load(){
+  if(lock.current)return;lock.current=true;setBusy(true);setError('');setReceipt(null);
+  try{setReceipt(await readOwnedSchoolReceipt(scope,operationId));}
+  catch{setError('Receipt could not be verified. Refresh and retry.');}
+  finally{lock.current=false;setBusy(false);}
+ }
+ function print(){
+  if(!receipt||lock.current)return;
+  // Open synchronously from the user's action. Reverify receipt before printing.
+  const popup=window.open('','_blank','width=760,height=840');
+  if(!popup){setError('Allow pop-ups to print or save this receipt as PDF.');return;}
+  popup.opener=null;popup.document.title='Verifying payment receipt';
+  popup.document.body.textContent='Verifying current receipt status…';
+  lock.current=true;setBusy(true);setError('');
+  void (async()=>{
+   try{
+    const r=await readOwnedSchoolReceipt(scope,operationId);
+    setReceipt(r);
+    const doc=popup.document;
+    doc.title=r.payment.receiptNumber;
+    doc.body.replaceChildren();
+    const style=doc.createElement('style');style.textContent='body{font:15px system-ui,sans-serif;color:#182330;max-width:640px;margin:48px auto;padding:24px}h1{font-size:24px}h2{font-size:18px}.line{display:flex;justify-content:space-between;gap:24px;border-bottom:1px solid #ddd;padding:10px 0}.void{color:#a11;font-weight:700;font-size:20px}footer{margin-top:32px;color:#555;font-size:12px}@media print{body{margin:0;padding:12px}}';doc.head.append(style);
+    function add(tag:string,text:string,cls?:string){const el=doc.createElement(tag);el.textContent=text;if(cls)el.className=cls;doc.body.append(el);}
+    add('h1',r.centreName);add('h2','School fee payment receipt');
+    if(r.status==='void')add('p','VOID — reversed on '+r.reversalDate,'void');
+    const rows=[['Receipt number',r.payment.receiptNumber],['Student',r.studentName],['Admission number',r.admissionNumber],['Academic year',r.yearLabel],['Fee item',r.itemLabel],['Received date',r.payment.entryDate],['Method',r.payment.method],['Amount recorded',money(r.payment.amountPaise)],['Receipt status',r.status==='void'?'VOID — not valid proof of payment':'Recorded']];
+    if(r.payment.reference)rows.push(['Transaction reference',r.payment.reference]);
+    for(const [label,value] of rows){const line=doc.createElement('div');line.className='line';const l=doc.createElement('span'),v=doc.createElement('strong');l.textContent=label;v.textContent=value;line.append(l,v);doc.body.append(line);}
+    add('footer','Status verified on '+r.asOf+' (IST). Acknowledgement of recorded school fees only; not a GST tax invoice. Use Print / Save as PDF.');
+    popup.focus();popup.print();
+   }catch{popup.close();setError('Receipt could not be verified. No receipt printed.');}
+   finally{lock.current=false;setBusy(false);}
+  })();
+ }
+ return <div className="space-y-2"><Button type="button" variant="outline" disabled={disabled||busy} onClick={()=>void load()}>{busy?'Verifying…':'View receipt'}</Button>{receipt&&<div className="rounded border p-2 text-xs"><p>{receipt.payment.receiptNumber} · {receipt.status==='void'?'VOID':'Recorded'} · {money(receipt.payment.amountPaise)}</p><Button type="button" variant="outline" disabled={disabled||busy} onClick={print}>Print / Save PDF</Button></div>}{error&&<p role="alert" className="text-xs">{error}</p>}</div>;
 }
