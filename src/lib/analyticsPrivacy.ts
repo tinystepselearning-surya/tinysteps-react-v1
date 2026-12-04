@@ -31,6 +31,7 @@ const CORE_EVENT_KEYS: Record<string, readonly string[]> = Object.freeze({
   free_resource_to_trial_click: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...CTA_KEYS],
   funnel_demo_booking_complete: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, 'booking_type', 'funnel_name', 'source_context'],
   generate_lead: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...FORM_KEYS],
+  school_enquiry_submitted: [...COMMON_KEYS, 'category', 'item_id', 'item_type', 'intent'],
   demo_request_received: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, 'request_type', 'funnel_name', 'source_context'],
   lead_form_view: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...FORM_KEYS],
   lead_form_start: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...FORM_KEYS],
@@ -281,6 +282,17 @@ export function safeAnalyticsParameters(
     if (LABEL_KEYS.has(key)) {
       if (typeof value === 'string') safe[key] = safeLabel(value);
       continue;
+    }
+    if (eventName === 'school_enquiry_submitted') {
+      const fixed: Record<string, readonly string[]> = {
+        category: ['owned_school'], item_id: ['dundigal'],
+        item_type: ['pre-k', 'k1', 'k2', 'daycare', 'not-sure'],
+        intent: ['admissions', 'campus-visit'],
+      };
+      if (Object.prototype.hasOwnProperty.call(fixed, key)) {
+        if (typeof value === 'string' && fixed[key].includes(value)) safe[key] = value;
+        continue;
+      }
     }
     if (eventName === 'public_scroll_milestone' && key === 'step') {
       if (value === 50 || value === 90) safe[key] = value;

@@ -155,5 +155,12 @@ test('real isolated Firestore enquiry persistence, concurrent replay, sibling se
   assert.equal((await enquiry.list(adminUid,filters)).newCount,1);
   await enquiry.erase(adminUid,{organisationId:a.organisationId,enquiryId:one.enquiryId,expectedRevision:1,confirmErasure:true});
   assert.equal((await db.doc(path+'/'+one.enquiryId).get()).exists,false);
+  // Exercise real indexed pagination, including timestamps that tie and deletion of the cursor record.
+  for(let i=0;i<26;i++)await enquiry.submit({...input,requestId:randomUUID(),phone:'+91987654'+String(5000+i),childName:'Synthetic Page '+i},secret,'192.0.2.'+(i+10));
+  const first=await enquiry.list(headUid,filters);assert.equal(first.newCount,27);assert.equal(first.enquiries.length,25);assert(first.nextCursor);
+  const expected=(await db.collection(path).get()).docs.map(d=>({id:d.id,key:d.data().inboxOrderKey})).sort((a,b)=>a.key.localeCompare(b.key)).map(r=>r.id);
+  assert.deepEqual(first.enquiries.map(e=>e.enquiryId),expected.slice(0,25));
+  await enquiry.erase(adminUid,{organisationId:a.organisationId,enquiryId:first.nextCursor,expectedRevision:0,confirmErasure:true});
+  const next=await enquiry.list(headUid,{...filters,afterId:first.nextCursor});assert.equal(next.newCount,26);assert.deepEqual(next.enquiries.map(e=>e.enquiryId),expected.slice(25));assert.equal(next.nextCursor,null);
  }finally{await mapping.delete();await app.delete();}
 });

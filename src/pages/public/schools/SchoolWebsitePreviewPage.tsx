@@ -9,6 +9,7 @@ import { schoolVisitGuidance } from '../../../lib/publicSchoolLocalDiscovery.js'
 import Meta from '../../../components/common/Meta';
 import SchoolAdmissionsActions, { trackSchoolContact } from './SchoolAdmissionsActions';
 import type { SubmitSchoolEnquiry } from '../../../lib/publicSchoolEnquiryForm.js';
+import { getSchoolEnquirySubmitter } from '../../../lib/ownedSchoolPublicEnquiry';
 import type { SchoolEnquiryIntent } from '../../../lib/publicSchoolAdmissions.js';
 import { getSchoolPreview, getSchoolPreviewDirectory, getPublishedSchoolDirectory, type SchoolPreview } from '../../../lib/publicSchoolPreviewModel.js';
 
@@ -211,10 +212,11 @@ export default function SchoolWebsitePreviewPage({ publishedPath, submitEnquiry 
   const validRoute = preview ? import.meta.env.DEV : SCHOOL_PRODUCTION_RENDERED_PATHS.includes(publishedPath!);
   if (validRoute && !campusSlug) return <Directory preview={preview} campuses={campuses} />;
   const campus = validRoute && campusSlug ? (preview ? getSchoolPreview(campusSlug) : campuses.find(item => item.slug === campusSlug)) : null;
-  if (campus && !section) return <Campus key={campus.slug} campus={campus} preview={preview} submitEnquiry={submitEnquiry} />;
+  const verifiedSubmitter = preview || !campus ? undefined : submitEnquiry ?? getSchoolEnquirySubmitter(campus.slug);
+  if (campus && !section) return <Campus key={campus.slug} campus={campus} preview={preview} submitEnquiry={verifiedSubmitter} />;
   if (campus && section) {
     const detail = getSchoolDetailPage(campus, section);
-    if (detail) return <Detail key={detail.path} campus={campus} detail={detail} preview={preview} submitEnquiry={submitEnquiry} />;
+    if (detail) return <Detail key={detail.path} campus={campus} detail={detail} preview={preview} submitEnquiry={verifiedSubmitter} />;
   }
   return <main className={frame + ' py-16'}><Meta title="School not found | Tiny Steps" robots="noindex, nofollow" /><h1 className="text-3xl font-bold">School not found</h1><Link className="mt-4 inline-block underline" to="/schools">View our schools</Link></main>;
 }

@@ -1,4 +1,4 @@
-import {submitSchoolEnquiry,listSchoolEnquiries,updateSchoolEnquiry,eraseSchoolEnquiry,type EnquiryAuthority,type EnquiryTransaction} from './enquiryFoundation';
+import {submitSchoolEnquiry,enquiryInboxOrderKey,listSchoolEnquiries,updateSchoolEnquiry,eraseSchoolEnquiry,type EnquiryAuthority,type EnquiryTransaction} from './enquiryFoundation';
 import type * as admin from 'firebase-admin';
 import { FieldValue, FieldPath } from 'firebase-admin/firestore';
 import { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId, buildGuardianRelationshipId } from '../identity/idStrategy';
@@ -60,8 +60,8 @@ function transaction<T>(db: admin.firestore.Firestore, command: (tx: CentreDirec
       return snap.docs.map(doc => ({id: doc.id, data: doc.data()}));
     },
     listEnquiries:async(path,afterId,limit)=>{
-      const ordered=db.collection(path).orderBy(FieldPath.documentId(),'desc');
-      const snap=await native.get((afterId===null?ordered:ordered.startAfter(afterId)).limit(limit));
+      const ordered=db.collection(path).orderBy('inboxOrderKey','asc');
+      const snap=await native.get((afterId===null?ordered:ordered.startAfter(enquiryInboxOrderKey(afterId))).limit(limit));
       return snap.docs.map(doc=>({id:doc.id,data:doc.data()}));
     },
     listNewEnquiries:async(path,limit)=>{

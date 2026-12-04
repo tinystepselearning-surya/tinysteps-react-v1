@@ -25,6 +25,13 @@ const one=<T extends string>(v:unknown,values:readonly T[]):v is T=>typeof v==='
 const org=(v:unknown):v is string=>typeof v==='string'&&/^owned-school-[a-z0-9][a-z0-9-]{1,31}$/.test(v);
 const id=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=128&&v===v.trim()&&!/[\/\u0000-\u001f\u007f]/.test(v)&&v!=='.'&&v!=='..';
 const eid=(v:unknown):v is string=>typeof v==='string'&&/^\d{13}-[a-f0-9]{32}$/.test(v);
+/** Ascending single-field index yields newest-first, without a descending document key scan.
+ * The opaque existing enquiry ID is sufficient to reconstruct the cursor even after deletion.
+ * Equal-millisecond submissions are ordered by their unique UUID suffix, not arrival order. */
+export function enquiryInboxOrderKey(enquiryId:string):string{
+ if(!eid(enquiryId))throw new EnquiryError('invalid-argument');
+ return String(9999999999999-Number(enquiryId.slice(0,13))).padStart(13,'0')+enquiryId.slice(13);
+}
 const valid=(d:RecordData|null,fields:RecordData):d is RecordData=>d!==null&&Object.entries(fields).every(([k,v])=>d[k]===v);
 function state(v:boolean):asserts v{if(!v)throw new EnquiryError('failed-precondition');}
 function name(v:unknown):string|null{
@@ -107,7 +114,7 @@ export async function submitSchoolEnquiry(tx:EnquiryTransaction,authority:Enquir
  const enquiryId=String(now).padStart(13,'0')+'-'+randomUUID().replace(/-/g,'');
  state(eid(enquiryId));
  const end=now+RETENTION,stamp=tx.timestamp();
- tx.create(base+'/enquiries/'+enquiryId,{schemaVersion:1,organisationId:o,enquiryId,campusSlug:parsed.campusSlug,parentName:parsed.parentName,childName:parsed.childName,phone:parsed.phone,programmeInterest:parsed.programmeInterest,intent:parsed.intent,contactPermission:true,permissionScope:'this-enquiry-only',sourcePath:parsed.sourcePath,attribution:attribution??{channel:'other',campaign:null},status:'new',assignedPersonId:null,followUpDate:null,duplicateOf,revision:0,history:[],createdMs:now,updatedMs:now,createdAt:stamp,updatedAt:stamp,...expiry(end)});
+ tx.create(base+'/enquiries/'+enquiryId,{schemaVersion:1,organisationId:o,enquiryId,inboxOrderKey:enquiryInboxOrderKey(enquiryId),campusSlug:parsed.campusSlug,parentName:parsed.parentName,childName:parsed.childName,phone:parsed.phone,programmeInterest:parsed.programmeInterest,intent:parsed.intent,contactPermission:true,permissionScope:'this-enquiry-only',sourcePath:parsed.sourcePath,attribution:attribution??{channel:'other',campaign:null},status:'new',assignedPersonId:null,followUpDate:null,duplicateOf,revision:0,history:[],createdMs:now,updatedMs:now,createdAt:stamp,updatedAt:stamp,...expiry(end)});
  tx.create(requestPath,{schemaVersion:1,organisationId:o,enquiryId,fingerprint,...expiry(end)});
  const marker={schemaVersion:1,organisationId:o,enquiryId,...expiry(now+DAY)};
  if(family)tx.update(familyPath,marker);else tx.create(familyPath,marker);
@@ -140,6 +147,7 @@ async function manager(tx:CentreTransaction,authority:EnquiryAuthority,uid:strin
 }
 function publicRow(raw:RecordData,o:string,enquiryId:string){
  state(valid(raw,{schemaVersion:1,organisationId:o,enquiryId})&&eid(enquiryId)&&one(raw.status,statuses)&&one(raw.programmeInterest,programmes)&&one(raw.intent,intents)&&typeof raw.revision==='number'&&Number.isSafeInteger(raw.revision)&&raw.revision>=0&&raw.revision<=100&&Array.isArray(raw.history)&&raw.history.length===raw.revision);
+ state(raw.inboxOrderKey===enquiryInboxOrderKey(enquiryId)&&raw.createdMs===Number(enquiryId.slice(0,13)));
  return {enquiryId,parentName:raw.parentName,childName:raw.childName,phone:raw.phone,programmeInterest:raw.programmeInterest,intent:raw.intent,sourcePath:raw.sourcePath,attribution:raw.attribution,status:raw.status,assignedPersonId:raw.assignedPersonId,followUpDate:raw.followUpDate,duplicateOf:raw.duplicateOf,revision:raw.revision,history:raw.history,createdMs:raw.createdMs,updatedMs:raw.updatedMs};
 }
 async function eligibleHead(tx:CentreTransaction,keys:IdentityKeys,o:string,p:string){

@@ -16,6 +16,13 @@ on:
       - 'src/services/ownedSchoolService.ts'
       - 'src/lib/callFunctions.ts'
       - 'src/lib/ownedSchoolPublicEnquiry.ts'
+      - 'src/pages/public/schools/**'
+      - 'src/lib/publicAnalyticsPathPolicy.js'
+      - 'src/lib/analyticsPrivacy.ts'
+      - 'src/tests/lib/ownedSchoolPublicEnquiry.spec.ts'
+      - 'src/tests/lib/analyticsPrivacy.spec.ts'
+      - 'src/tests/seo/clarityRoutePolicy.spec.ts'
+      - 'tests/school-enquiry-submission.spec.ts'
       - 'src/lib/auth.ts'
       - 'src/store/useAuthStore.ts'
       - 'src/app/routes.tsx'
@@ -78,6 +85,24 @@ jobs:
           npm --prefix functions run build
           npm run typecheck
       - name: Login and portal regression
-        run: npx vitest run src/tests/components/RoleGate.spec.tsx src/tests/components/OwnedSchoolPortalPage.spec.tsx src/tests/pages/LoginPage.spec.tsx src/tests/components/OwnedSchoolParentOnboarding.spec.tsx src/tests/services/ownedSchoolParentOnboarding.spec.ts src/tests/services/ownedSchoolImportCsv.spec.ts
+        run: npx vitest run src/tests/components/RoleGate.spec.tsx src/tests/components/OwnedSchoolPortalPage.spec.tsx src/tests/pages/LoginPage.spec.tsx src/tests/components/OwnedSchoolParentOnboarding.spec.tsx src/tests/services/ownedSchoolParentOnboarding.spec.ts src/tests/services/ownedSchoolImportCsv.spec.ts src/tests/lib/ownedSchoolPublicEnquiry.spec.ts src/tests/lib/analyticsPrivacy.spec.ts src/tests/seo/clarityRoutePolicy.spec.ts
       - name: Real centre transactions against isolated Firestore
         run: npx --yes firebase-tools@15.30.0 emulators:exec --project demo-tinysteps-owned-school --only firestore 'node --test scripts/test/owned-school-centre.emulator.mjs'
+      - name: Install Chromium for isolated school enquiry journey
+        run: npx playwright install --with-deps chromium
+      - name: Verify disabled public enquiry journey
+        env:
+          VITE_OWNED_SCHOOL_ENQUIRY_ENABLED: 'false'
+          VITE_FIREBASE_PROJECT_ID: demo-tinysteps-owned-school
+          VITE_USE_AUTH_EMULATOR: 'true'
+          VITE_USE_FIRESTORE_EMULATOR: 'true'
+          VITE_USE_FUNCTIONS_EMULATOR: 'true'
+        run: npx playwright test tests/school-enquiry-journey.spec.ts
+      - name: Verify enabled browser transport contract (synthetic intercepted callable)
+        env:
+          VITE_OWNED_SCHOOL_ENQUIRY_ENABLED: 'true'
+          VITE_FIREBASE_PROJECT_ID: demo-tinysteps-owned-school
+          VITE_USE_AUTH_EMULATOR: 'true'
+          VITE_USE_FIRESTORE_EMULATOR: 'true'
+          VITE_USE_FUNCTIONS_EMULATOR: 'true'
+        run: npx playwright test tests/school-enquiry-submission.spec.ts

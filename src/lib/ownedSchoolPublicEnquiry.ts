@@ -1,10 +1,10 @@
 import {httpsCallable} from 'firebase/functions';
 import {getRegionalFunctions} from './firebaseConfig';
 import {trackEvent} from './analytics';
+import type {SchoolEnquirySubmission,SubmitSchoolEnquiry} from './publicSchoolEnquiryForm.js';
 
-// Structural match for SubmitSchoolEnquiry in public frontend PR #982.
-// No school form or public route is introduced on this branch.
-export type SchoolPublicSubmission={requestId:string;campusSlug:string;parentName:string;childName:string;phone:string;programmeInterest:string;intent:'admissions'|'campus-visit';contactPermission:true;sourcePath:string};
+// Reuse the published form contract; the transport adds only coarse attribution.
+export type SchoolPublicSubmission=SchoolEnquirySubmission;
 type Channel='google-search'|'google-business-profile'|'google-ads'|'social-media'|'ai-search'|'referral'|'direct'|'other';
 type Attribution={channel:Channel;campaign:string|null};
 const campaignDefinitions=[
@@ -37,7 +37,7 @@ export function classifySchoolEnquiryAttribution(search:string,referrer:string):
 // referrers, click IDs, or query strings in browser persistence or analytics.
 let firstAttribution:Attribution|undefined;
 const tracked=new Set<string>();
-export function getSchoolEnquirySubmitter(campusSlug:string){
+export function getSchoolEnquirySubmitter(campusSlug:string):SubmitSchoolEnquiry|undefined{
  if(campusSlug!=='dundigal'||import.meta.env.VITE_OWNED_SCHOOL_ENQUIRY_ENABLED!=='true')return undefined;
  if(typeof window!=='undefined')firstAttribution??=classifySchoolEnquiryAttribution(window.location.search,document.referrer);
  return submitSchoolEnquiry;
@@ -52,7 +52,7 @@ async function submitSchoolEnquiry(payload:SchoolPublicSubmission):Promise<{enqu
  if(!tracked.has(payload.requestId)){
   tracked.add(payload.requestId);
   // No receipt identifier or personal data in conversion event.
-  trackEvent('school_enquiry_submitted',{category:'owned_school',item_id:'dundigal',program:payload.programmeInterest,intent:payload.intent});
+  trackEvent('school_enquiry_submitted',{category:'owned_school',item_id:'dundigal',item_type:payload.programmeInterest,intent:payload.intent});
  }
  return {enquiryId};
 }

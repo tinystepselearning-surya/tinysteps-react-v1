@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createOwnedCentre,setCentreHead,getOwnedCentre,requireAdmin,resolvePublicOwnedCentre} from '../../functions/src/schoolOS/ownedSchool/centreFoundation.ts';
-import {parsePublicSchoolEnquiry,parseManageEnquiry,normalizeEnquiryPhone,submitSchoolEnquiry,listSchoolEnquiries,updateSchoolEnquiry,eraseSchoolEnquiry} from '../../functions/src/schoolOS/ownedSchool/enquiryFoundation.ts';
+import {parsePublicSchoolEnquiry,parseManageEnquiry,normalizeEnquiryPhone,enquiryInboxOrderKey,submitSchoolEnquiry,listSchoolEnquiries,updateSchoolEnquiry,eraseSchoolEnquiry} from '../../functions/src/schoolOS/ownedSchool/enquiryFoundation.ts';
 const o='owned-school-test-a',other='owned-school-test-b',now=Date.parse('2026-12-04T12:00:00Z'),secret='synthetic-test-key-only-not-a-live-secret-000000';
 const payload={requestId:'f90e4c97-dfaa-4b12-90b7-473b65eebd1b',campusSlug:'dundigal',parentName:'Synthetic Parent',childName:'Synthetic Child',phone:'9876543210',programmeInterest:'pre-k',intent:'admissions',contactPermission:true,sourcePath:'/schools/dundigal/admissions'};
 const list={organisationId:o,afterId:null,status:'all',programme:'all',search:''};
@@ -24,7 +24,7 @@ async function fixture(){
   const rows=(path)=>[...d].filter(([k])=>k.startsWith(path+'/')&&!k.slice(path.length+1).includes('/')).map(([k,data])=>({id:k.slice(path.length+1),data}));
   const read=()=>assert(!wrote,'transaction read after write');
   const tx={get:async path=>{read();return d.get(path)??null;},
-   listEnquiries:async(path,cursor,limit)=>{read();return rows(path).filter(r=>cursor===null||r.id<cursor).sort((a,b)=>b.id.localeCompare(a.id)).slice(0,limit);},
+   listEnquiries:async(path,cursor,limit)=>{read();return rows(path).filter(r=>typeof r.data.inboxOrderKey==='string'&&(cursor===null||r.data.inboxOrderKey>enquiryInboxOrderKey(cursor))).sort((a,b)=>a.data.inboxOrderKey.localeCompare(b.data.inboxOrderKey)).slice(0,limit);},
    listNewEnquiries:async(path,limit)=>{read();return rows(path).filter(r=>r.data.status==='new').slice(0,limit);},
    listCentreMemberships:async(organisationId,limit)=>{read();return rows('organisationMemberships').filter(r=>r.data.organisationId===organisationId).slice(0,limit);},
    create:(path,record)=>{wrote=true;assert(!d.has(path));d.set(path,record);},update:(path,record)=>{wrote=true;assert(d.has(path));d.set(path,{...d.get(path),...record});},
@@ -104,9 +104,26 @@ test('management pagination counts active new records and expires or erases PII 
  const second=await f.op(listSchoolEnquiries,'head',{...list,afterId:first.nextCursor},now+100);
  assert.equal(first.newCount,27);assert.equal(first.enquiries.length,25);assert.equal(second.enquiries.length,2);assert.equal(second.nextCursor,null);
  assert.equal(new Set([...first.enquiries,...second.enquiries].map(e=>e.enquiryId)).size,27);
+ const ordered=[...first.enquiries,...second.enquiries].map(e=>e.createdMs);assert.deepEqual(ordered,[...ordered].sort((a,b)=>b-a));
  const expired=await f.op(listSchoolEnquiries,'head',list,now+181*86400000);assert.equal(expired.newCount,0);assert.deepEqual(expired.enquiries,[]);
 });
 test('management parser rejects role injection, unsafe cursors and unconfirmed erasure',()=>{
  assert.deepEqual(parseManageEnquiry({action:'list',...list}),{action:'list',...list});
  for(const p of [{action:'list',...list,uid:'admin'},{action:'list',...list,afterId:'../bad'},{action:'list',...list,programme:'nursery'},{action:'erase',organisationId:o,enquiryId:'1234567890123-00000000000000000000000000000000',expectedRevision:0,confirmErasure:false}])assert.equal(parseManageEnquiry(p),null);
+});
+
+test('ascending inbox order key sorts newest first, has deterministic UUID tie-break and survives missing cursor document',async()=>{
+ const f=await fixture();f.enable();
+ const older=await f.submit(payload,now);
+ const same=await f.submit({...payload,requestId:randomUUID(),childName:'Synthetic Sibling'},now);
+ const newer=await f.submit({...payload,requestId:randomUUID(),childName:'Synthetic New'},now+1);
+ const expected=[older.enquiryId,same.enquiryId,newer.enquiryId].sort((a,b)=>enquiryInboxOrderKey(a).localeCompare(enquiryInboxOrderKey(b)));
+ assert.equal(expected[0],newer.enquiryId);
+ const r=await f.op(listSchoolEnquiries,'head',list,now+2);
+ assert.deepEqual(r.enquiries.map(e=>e.enquiryId),expected);
+ const path=root+'/enquiries/'+expected[0];
+ assert.equal(f.data.get(path).inboxOrderKey,enquiryInboxOrderKey(expected[0]));
+ await f.op(eraseSchoolEnquiry,'admin',{organisationId:o,enquiryId:expected[0],expectedRevision:0,confirmErasure:true});
+ assert.deepEqual((await f.op(listSchoolEnquiries,'head',{...list,afterId:expected[0]},now+2)).enquiries.map(e=>e.enquiryId),expected.slice(1));
+ assert.throws(()=>enquiryInboxOrderKey('../invalid'),{code:'invalid-argument'});
 });

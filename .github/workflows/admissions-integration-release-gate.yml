@@ -74,6 +74,14 @@ jobs:
               docs/architecture/OWNED_SCHOOL_SMS_05B_FEE_LEDGER.md|\
               docs/architecture/OWNED_SCHOOL_SMS_05C1_RECEIPTS_REVERSALS.md|\
               docs/architecture/OWNED_SCHOOL_SMS_PUBLIC_ENQUIRY_01.md|\
+              docs/architecture/OWNED_SCHOOL_SMS_PUBLIC_ENQUIRY_02_READINESS.md|\
+              src/pages/public/schools/SchoolWebsitePreviewPage.tsx|\
+              src/lib/publicAnalyticsPathPolicy.js|\
+              src/lib/analyticsPrivacy.ts|\
+              src/tests/seo/clarityRoutePolicy.spec.ts|\
+              src/tests/lib/analyticsPrivacy.spec.ts|\
+              src/tests/lib/ownedSchoolPublicEnquiry.spec.ts|\
+              tests/school-enquiry-submission.spec.ts|\
               functions/src/schoolOS/ownedSchool/enquiryFoundation.ts|\
               functions/src/schoolOS/ownedSchool/enquiryCallable.ts|\
               scripts/test/owned-school-enquiry.node-test.mjs|\
