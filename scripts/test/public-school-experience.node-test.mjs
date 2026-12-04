@@ -62,3 +62,24 @@ test('premium refinement gives each page a specific editorial treatment without 
   assert.match(actions,/if \(event\) trackEvent\(event.name, event.params\)/);
   assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,[]);
 });
+
+test('school pages reuse Tiny Steps public sunrise tokens and motion conventions',()=>{
+  const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
+  const page=read('src/pages/public/schools/SchoolWebsitePreviewPage.tsx');
+  const visuals=read('src/pages/public/schools/SchoolVisuals.tsx');
+  const actions=read('src/pages/public/schools/SchoolAdmissionsActions.tsx');
+  const sharedCss=read('src/index.css');
+  assert.equal((page.match(/data-ts-surface="public"/g)||[]).length,3);
+  assert.match(page,/ts-sunrise-hero/);
+  assert.match(page,/logo-header-compact\.webp/);
+  assert.match(page,/font-heading font-bold/);
+  assert.match(visuals,/ts-sunrise-dark-band/);
+  assert.match(visuals,/motion-safe:transition-transform/);
+  assert.match(actions,/motion-safe:transition-colors/);
+  for(const source of [page,visuals,actions]){
+    assert.doesNotMatch(source,/font-serif|#244c40|#24594c|#eaf2e8|#46635a|#203c35/i);
+    for(const [,name] of source.matchAll(/var\((--ts-sunrise-[a-z-]+)\)/g)) assert.ok(sharedCss.includes(name+':'),'Missing shared token '+name);
+    assert.doesNotMatch(source,/data-animate=|opacity-0|animate-floatUp|animate-pulse/);
+  }
+  assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,[]);
+});

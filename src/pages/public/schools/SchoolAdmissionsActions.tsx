@@ -3,9 +3,9 @@ import type { SchoolPreview } from '../../../lib/publicSchoolPreviewModel.js';
 import { buildSchoolContactActions, buildSchoolContactEvent, getSchoolEnquiryOptions, type SchoolEnquiryIntent, type SchoolContactChannel } from '../../../lib/publicSchoolAdmissions.js';
 import { trackEvent } from '../../../lib/analytics';
 
-const action = 'inline-flex min-h-12 items-center justify-center rounded-full px-5 py-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4';
-const filled = action + ' bg-[#24594c] text-white hover:bg-[#194437]';
-const outlined = action + ' border border-[#668b7d] bg-white text-[#194437] hover:bg-[#e3efe8]';
+const action = 'inline-flex min-h-12 items-center justify-center rounded-full px-5 py-3 font-semibold motion-safe:transition-colors motion-safe:duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ts-sunrise-purple)]';
+const filled = action + ' bg-[var(--ts-sunrise-navy)] text-white hover:bg-[var(--ts-sunrise-ink)]';
+const outlined = action + ' border border-[var(--ts-sunrise-text-ocean)] bg-white text-[var(--ts-sunrise-ink)] hover:bg-[var(--ts-sunrise-blue)]';
 
 export function trackSchoolContact(campus: SchoolPreview, programme: string, intent: SchoolEnquiryIntent, channel: SchoolContactChannel, placement: 'admissions' | 'visit') {
   const event = buildSchoolContactEvent(campus, programme, intent, channel, placement);
@@ -17,13 +17,13 @@ export default function SchoolAdmissionsActions({ campus, programme, onProgramme
   const actions = buildSchoolContactActions(campus, programme, intent);
   const options = getSchoolEnquiryOptions(campus);
   const track = (channel: SchoolContactChannel) => trackSchoolContact(campus, programme, intent, channel, 'admissions');
-  return <div className="mt-5 rounded-[1.75rem] border border-[#dce6df] bg-white p-5 sm:p-7">
+  return <div className="mt-5 ts-sunrise-card rounded-[1.75rem] p-5 sm:p-7">
     <h3 className="text-2xl font-bold">How can we help your family?</h3>
-    <p className="mt-3">Choose a programme and what you would like to discuss with the school.</p>
+    <p className="mt-3 text-[var(--ts-sunrise-body)]">Choose a programme and what you would like to discuss with the school.</p>
     <div className="mt-6 grid gap-5 sm:grid-cols-2">
       <div>
         <label htmlFor="school-enquiry-programme" className="mb-2 block font-semibold">Programme of interest</label>
-        <select id="school-enquiry-programme" value={programme} onChange={event => onProgrammeChange(event.target.value)} className="min-h-12 w-full rounded-xl border border-[#668b7d] bg-white px-3 py-2 text-base text-[#203c35] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
+        <select id="school-enquiry-programme" value={programme} onChange={event => onProgrammeChange(event.target.value)} className="min-h-12 w-full rounded-xl border border-[var(--ts-sunrise-text-ocean)] bg-white px-3 py-2 text-base text-[var(--ts-sunrise-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
           {options.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
         </select>
       </div>
@@ -31,8 +31,8 @@ export default function SchoolAdmissionsActions({ campus, programme, onProgramme
         <legend className="mb-2 font-semibold">I would like to</legend>
         <div className="flex flex-wrap gap-3">
           {([{ value: 'admissions', label: 'Ask about admissions' }, { value: 'campus-visit', label: 'Plan a campus visit' }] as const).map(option =>
-            <label key={option.value} className={'flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 ' + (intent === option.value ? 'border-[#24594c] bg-[#eaf2e8]' : 'border-[#668b7d] bg-white')}>
-              <input type="radio" name="school-enquiry-intent" value={option.value} checked={intent === option.value} onChange={() => setIntent(option.value)} />{option.label}
+            <label key={option.value} className={'flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 ' + (intent === option.value ? 'border-[var(--ts-sunrise-navy)] bg-[var(--ts-sunrise-blue)]' : 'border-[var(--ts-sunrise-text-ocean)] bg-white')}>
+              <input type="radio" className="accent-[var(--ts-sunrise-navy)]" name="school-enquiry-intent" value={option.value} checked={intent === option.value} onChange={() => setIntent(option.value)} />{option.label}
             </label>)}
         </div>
       </fieldset>
