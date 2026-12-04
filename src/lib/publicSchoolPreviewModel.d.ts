@@ -10,6 +10,7 @@ export interface SchoolPreview {
   offerings: { key: string; label: string }[];
   address: string | null;
   admissionsPhone: string | null;
+  admissionsWhatsApp: string | null;
   mapsShareUrl: string | null;
   mapsEmbedUrl: string | null;
 }

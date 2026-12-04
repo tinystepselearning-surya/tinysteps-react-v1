@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import Meta from '../../../components/common/Meta';
+import SchoolAdmissionsActions, { trackSchoolContact } from './SchoolAdmissionsActions';
 import { getSchoolPreview, getSchoolPreviewDirectory, type SchoolPreview } from '../../../lib/publicSchoolPreviewModel.js';
 
 import { buildSchoolCampusSeo, buildSchoolDirectorySeo, schoolCampusFaq, schoolCampusSummary } from '../../../lib/publicSchoolSeo.js';
@@ -42,7 +43,7 @@ function PreviewMap({ campus }: { campus: SchoolPreview }) {
   return <div className="overflow-hidden rounded-3xl border border-[#dce6df] bg-white">
     {showMap && campus.mapsEmbedUrl ? <iframe src={campus.mapsEmbedUrl} title={'Google Maps location of ' + campus.brandName + ', ' + campus.locality} className="block h-72 w-full border-0 sm:h-96" loading="lazy" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /> :
       <div className="flex min-h-56 flex-col items-center justify-center gap-4 bg-[#e9f1eb] p-6 text-center"><p className="font-semibold">Find our {campus.locality} campus</p>{campus.mapsEmbedUrl && <button type="button" className={secondary} onClick={() => setShowMap(true)}>Show Google Map</button>}</div>}
-    {campus.mapsShareUrl && <div className="p-5"><a href={campus.mapsShareUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline">Open Google Maps for directions</a></div>}
+    {campus.mapsShareUrl && <div className="p-5"><a href={campus.mapsShareUrl} target="_blank" rel="noopener noreferrer" onClick={() => trackSchoolContact(campus, 'not-sure', 'campus-visit', 'directions', 'visit')} className="font-semibold underline">Open Google Maps for directions</a></div>}
   </div>;
 }
 function Directory() {
@@ -61,6 +62,7 @@ function Directory() {
 function Campus({ campus }: { campus: SchoolPreview }) {
   const seo = buildSchoolCampusSeo(campus);
   const faq = schoolCampusFaq(campus);
+  const [programme, setProgramme] = useState('not-sure');
   return <div className="min-h-screen bg-[#fafbf7] text-[#203c35]">
     <Meta title={seo.title} description={seo.description} canonical={seo.canonical} robots={seo.robots} jsonLd={seo.jsonLd} />
     <Header campus={campus} />
@@ -95,7 +97,7 @@ function Campus({ campus }: { campus: SchoolPreview }) {
             const copy = offeringCopy[offering.key];
             return <article key={offering.key} className={card}><h3 className="text-2xl font-bold">{copy?.title ?? offering.label}</h3><p className="mt-4 leading-relaxed">{copy?.description ?? 'Contact the school for programme details.'}</p>
               {copy && <><p className="mt-6 font-semibold">What parents can ask about</p><ul className="mt-3 list-disc space-y-2 pl-5">{copy.questions.map(question => <li key={question}>{question}</li>)}</ul></>}
-              <a href="#admissions" className="mt-6 inline-block font-semibold underline">Admission information</a>
+              <a href="#admissions" onClick={() => setProgramme(offering.key)} className="mt-6 inline-block font-semibold underline">Enquire about {copy?.title ?? offering.label}</a>
             </article>;
           })}</div>
         </div>
@@ -104,7 +106,7 @@ function Campus({ campus }: { campus: SchoolPreview }) {
         <h2 className="text-3xl font-bold sm:text-4xl">Find the right start for your child</h2>
         <p className="mt-4 max-w-3xl text-lg">We encourage families to understand the learning approach, ask questions and experience the campus before making a decision.</p>
         <div className="mt-8 grid gap-4 md:grid-cols-3">{[['01', 'Explore the offerings', 'Understand the difference between early education and daycare.'], ['02', 'Plan a campus visit', 'Find the campus and prepare questions about learning, routines and care.'], ['03', 'Discuss admission', 'Confirm eligibility, availability, fees and next steps with the school.']].map(([num, title, description]) => <article key={num} className={card}><p className="font-semibold text-[#426f60]">{num}</p><h3 className="mt-3 text-xl font-bold">{title}</h3><p className="mt-3">{description}</p></article>)}</div>
-        <div className="mt-6 flex flex-wrap gap-3"><a href="#visit" className={primary}>Find our campus</a>{campus.admissionsPhone && <a href={'tel:' + campus.admissionsPhone.replace(/[^+\d]/g, '')} className={secondary}>Call admissions</a>}</div>
+        <SchoolAdmissionsActions campus={campus} programme={programme} onProgrammeChange={setProgramme} />
       </section>
       <section id="visit" className="scroll-mt-8 bg-[#e9f1eb]">
         <div className={frame + ' grid gap-8 py-14 md:grid-cols-2 sm:py-20'}>

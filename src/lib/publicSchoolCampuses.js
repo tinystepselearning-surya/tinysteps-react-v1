@@ -30,6 +30,7 @@ export const PUBLIC_SCHOOL_CAMPUSES = freeze([{
     listedPhone: '+91 88866 37457',
     approvedPostalAddress: null,
     approvedAdmissionsPhone: null,
+    approvedAdmissionsWhatsApp: null,
     verifiedEntranceCoordinates: null,
     verifiedPlaceId: null,
     mapsShareUrl: 'https://maps.app.goo.gl/ASwb7caAgbYhgJj56',

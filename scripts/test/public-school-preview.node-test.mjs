@@ -17,6 +17,7 @@ test('projection excludes planned stages and unapproved contact fields', () => {
   assert.deepEqual(view.offerings.map(item => item.key),['pre-primary','daycare']);
   assert.equal(view.address,null);
   assert.equal(view.admissionsPhone,null);
+  assert.equal(view.admissionsWhatsApp,null);
   assert.equal('listedPhone' in view,false);
   assert.equal('verifiedEntranceCoordinates' in view,false);
   assert.deepEqual(getPublishedSchoolPaths(),[]);

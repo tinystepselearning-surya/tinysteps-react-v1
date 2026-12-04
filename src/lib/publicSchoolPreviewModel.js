@@ -18,6 +18,7 @@ export function toSchoolPreview(campus) {
     offerings: campus.offerings.filter(item => item.availability === 'current').map(({ key, label }) => ({ key, label })),
     address: campus.location.approvedPostalAddress || null,
     admissionsPhone: campus.location.approvedAdmissionsPhone || null,
+    admissionsWhatsApp: campus.location.approvedAdmissionsWhatsApp || null,
     mapsShareUrl: permittedMapUrl(campus.location.mapsShareUrl, 'share'),
     mapsEmbedUrl: permittedMapUrl(campus.location.mapsEmbedUrl, 'embed'),
   };
