@@ -1,5 +1,5 @@
-import type {FeeScope,FeeStudentScope,FeePlanInput,FeeItem,FeeLedgerCommand,FeeReversalInput} from './sisFoundation';
-export type FeeRequest=(FeeScope&{action:'list'})|(FeePlanInput&{action:'create'})|(FeeStudentScope&({action:'read'}|{action:'assign';planId:string;reviewConfirmed:true}|{action:'ledger'}))|(FeeLedgerCommand&{action:'post'})|(FeeReversalInput&{action:'reverse'})|(FeeStudentScope&{action:'receipt';operationId:string});
+import type {FeeScope,FeeStudentScope,FeePlanInput,FeeItem,FeeLedgerCommand,FeeReversalInput,FeeReportScope} from './sisFoundation';
+export type FeeRequest=(FeeReportScope&{action:'report'})|(FeeScope&{action:'list'})|(FeePlanInput&{action:'create'})|(FeeStudentScope&({action:'read'}|{action:'assign';planId:string;reviewConfirmed:true}|{action:'ledger'}))|(FeeLedgerCommand&{action:'post'})|(FeeReversalInput&{action:'reverse'})|(FeeStudentScope&{action:'receipt';operationId:string});
 function rec(v:unknown):v is Record<string,unknown>{return !!v&&typeof v==='object'&&!Array.isArray(v);}
 function exact(d:Record<string,unknown>,keys:string[]){return Object.keys(d).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(d,k));}
 function code(v:unknown):v is string{return typeof v==='string'&&/^[A-Z0-9][A-Z0-9-]{0,31}$/.test(v);}
@@ -12,6 +12,7 @@ export function parseFeeRequest(value:unknown):FeeRequest|null{
  if(typeof organisationId!=='string'||!/^owned-school-[a-z0-9][a-z0-9-]{1,31}$/.test(organisationId)||!code(yearId))return null;
  const scope={organisationId,yearId},base=['action','organisationId','yearId'];
  if(action==='list'&&exact(d,base))return {...scope,action};
+ if(action==='report'&&exact(d,[...base,'afterId'])&&(d.afterId===null||id(d.afterId)))return {...scope,action,afterId:d.afterId};
  if(action==='create'&&exact(d,[...base,'planId','sectionId','label','items'])&&code(d.planId)&&code(d.sectionId)&&text(d.label)&&Array.isArray(d.items)&&d.items.length>=1&&d.items.length<=24){
   const items:FeeItem[]=[],ids=new Set<string>();let total=0;
   for(const item of d.items){

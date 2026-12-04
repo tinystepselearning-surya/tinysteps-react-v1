@@ -1291,3 +1291,25 @@ export async function readSchoolPaymentReceipt(tx:SisReadTransaction,authority:S
  const item=r.assessment.items.find(i=>i.itemId===payment.itemId);state(item!==undefined);
  return {...feeIdentity(input),centreName:centre.name,yearLabel:year.label,studentName:r.student.displayName,admissionNumber:r.assessment.admissionNumber,itemLabel:item.label,currency:'INR',payment,status:reversal?'void':'recorded',reversalDate:reversal?.entryDate??null,asOf:today};
 }
+
+/** SMS-05C2: current fee balances for one bounded page of registrations. */
+export type FeeReportScope=FeeScope&{afterId:string|null};
+export async function readSchoolFeeReport(tx:SisReadTransaction,authority:SisAuthority,uid:string,input:FeeReportScope,today:string){
+ const {organisationId,yearId}=input,asOf=date(today);
+ await actor(tx,authority,uid,organisationId);
+ const year=await readYear(tx,organisationId,yearId);
+ const afterId=input.afterId===null?null:requireId(input.afterId);
+ const pageSize=10;
+ const registrations=await tx.listOrderedChildren(yearPath(organisationId,yearId)+'/yearRegistrations',afterId,pageSize+1);
+ state(registrations.length<=pageSize+1);
+ const page=registrations.slice(0,pageSize);
+ const students=await Promise.all(page.map(async({id})=>{
+  const scope={organisationId,yearId,learnerPersonId:requireId(id)};
+  const {student,assessment}=await readSchoolFeeAssessment(tx,authority,uid,scope);
+  const summary={learnerPersonId:scope.learnerPersonId,displayName:student.displayName,admissionNumber:student.admissionNumber??null,sectionId:student.sectionId,className:student.className,sectionName:student.sectionName,status:student.status};
+  if(!assessment)return {...summary,fees:null};
+  const ledger=await ledgerFor(tx,scope,assessment,year,asOf);
+  return {...summary,fees:{totalPaise:assessment.totalPaise,paidPaise:ledger.paidPaise,concessionPaise:ledger.concessionPaise,balancePaise:ledger.balancePaise,overduePaise:ledger.overduePaise}};
+ }));
+ return {organisationId,yearId,yearOpen:year.status==='open',currency:'INR' as const,asOf,students,nextCursor:registrations.length>pageSize?page[page.length-1].id:null};
+}

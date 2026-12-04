@@ -11,7 +11,7 @@ if (!/^(127\.0\.0\.1|localhost):[0-9]+$/.test(host)) {
 }
 const require = createRequire(new URL('../../functions/package.json', import.meta.url));
 const admin = require('firebase-admin');
-const { ownedCentreService, ownedSchoolSisService, ownedSchoolEnquiryService } = require('./lib/schoolOS/ownedSchool/centreFirestore.js');
+const { ownedCentreService, ownedSchoolSisService, ownedSchoolEnquiryService, ownedSchoolFeeService } = require('./lib/schoolOS/ownedSchool/centreFirestore.js');
 const { refreshAuthAccessReadModelStrict } = require('./lib/schoolOS/identity/authAccessReadModelMaintenance.js');
 const { buildAuthIdentityId, buildRoleAssignmentId, buildOrganisationMembershipId, buildGuardianRelationshipId } = require('./lib/schoolOS/identity/idStrategy.js');
 
@@ -105,6 +105,14 @@ test('real Firestore concurrent admissions allocate distinct sequential numbers 
    assert.equal((await db.doc(root+'/learnerAdmissionNumbers/'+r.learnerPersonId).get()).data().admissionNumber,r.admissionNumber);
    assert.equal((await db.doc(root+'/admissionNumbers/'+r.admissionNumber).get()).data().learnerPersonId,r.learnerPersonId);
   }
+  // Real Firestore fee report reads a saved assessment and an unassessed sibling.
+  const fees=ownedSchoolFeeService(db),feeScope={organisationId,yearId},studentScope={...feeScope,learnerPersonId:learners[0]};
+  await fees.create(adminUid,{...feeScope,sectionId,planId:'FEE-V1',label:'Synthetic fees',items:[{itemId:'F-01',kind:'tuition',label:'Tuition',dueDate:'2026-12-04',amountPaise:100000}]});
+  await fees.assign(adminUid,{...studentScope,planId:'FEE-V1',reviewConfirmed:true});
+  const report=await fees.report(adminUid,{...feeScope,afterId:null});
+  assert.equal(report.students.length,2);assert.equal(report.nextCursor,null);
+  assert.equal(report.students.find(s=>s.learnerPersonId===learners[0]).fees.balancePaise,100000);
+  assert.equal(report.students.find(s=>s.learnerPersonId===learners[1]).fees,null);
   const next='2027-28';
   await sis.createYear(adminUid,{...year,yearId:next,label:next,startDate:'2027-06-01',endDate:'2028-03-31'});
   await sis.createSection(adminUid,{...section,yearId:next});

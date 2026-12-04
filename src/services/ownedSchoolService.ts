@@ -365,3 +365,18 @@ export async function eraseOwnedSchoolEnquiry(organisationId:string,enquiryId:st
  if(!r||r.enquiryId!==enquiryId||typeof r.erased!=='boolean')throw new Error('Invalid enquiry erasure');
  return r;
 }
+
+export type SchoolFeeReportAmounts=Pick<SchoolFeeLedger,'totalPaise'|'paidPaise'|'concessionPaise'|'balancePaise'|'overduePaise'>;
+export type SchoolFeeReportRow=Pick<SchoolStudentSummary,'learnerPersonId'|'displayName'|'sectionId'|'className'|'sectionName'|'status'>&{admissionNumber:string|null;fees:SchoolFeeReportAmounts|null};
+export interface SchoolFeeReport extends SchoolAttendanceReportScope {
+ yearOpen:boolean;currency:'INR';asOf:string;students:SchoolFeeReportRow[];nextCursor:string|null;
+}
+function validFeeReportAmounts(fees:SchoolFeeReportAmounts){
+ return !!fees&&[fees.totalPaise,fees.paidPaise,fees.concessionPaise,fees.balancePaise,fees.overduePaise].every(n=>Number.isSafeInteger(n)&&n>=0)&&fees.totalPaise===fees.paidPaise+fees.concessionPaise+fees.balancePaise&&fees.overduePaise<=fees.balancePaise;
+}
+export async function readOwnedSchoolFeeReport(scope:SchoolAttendanceReportScope,afterId:string|null):Promise<SchoolFeeReport>{
+ const r=await callFunction<SchoolFeeReport>('ownedSchoolManageFees',{action:'report',...scope,afterId});
+ if(!r||r.organisationId!==scope.organisationId||r.yearId!==scope.yearId||r.currency!=='INR'||typeof r.yearOpen!=='boolean'||typeof r.asOf!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(r.asOf)||!Array.isArray(r.students)||r.students.length>10)throw new Error('Invalid school fee report');
+ if(!r.students.every(s=>!!s&&typeof s.learnerPersonId==='string'&&s.learnerPersonId.length>0&&typeof s.displayName==='string'&&typeof s.className==='string'&&typeof s.sectionName==='string'&&typeof s.sectionId==='string'&&(s.status==='registered'||s.status==='withdrawn')&&(s.admissionNumber===null||typeof s.admissionNumber==='string')&&(s.fees===null||validFeeReportAmounts(s.fees)))||new Set(r.students.map(s=>s.learnerPersonId)).size!==r.students.length||(r.nextCursor!==null&&(r.students.length!==10||r.nextCursor!==r.students[9].learnerPersonId||r.nextCursor===afterId)))throw new Error('Invalid school fee report rows');
+ return r;
+}

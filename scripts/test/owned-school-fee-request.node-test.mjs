@@ -29,3 +29,8 @@ test('accepts exact receipt and reversal requests',()=>{
 test('receipt and reversal request rejects amount override, caller authority, missing confirmation, and self-reversal',()=>{
  for(const input of [{...reversal,amountPaise:1},{...reversal,role:'admin'},{...reversal,reviewConfirmed:false},{...reversal,reason:''},{...reversal,originalOperationId:'REV-001'},{...receipt,receiptNumber:'TS-C1-R-000001'},{...receipt,operationId:'../bad'}])assert.equal(parseFeeRequest(input),null);
 });
+
+test('fee report accepts only canonical centre/year and nullable safe cursor',()=>{
+ for(const afterId of [null,'child-01']){const input={...scope,action:'report',afterId};assert.deepEqual(parseFeeRequest(input),input);}
+ for(const input of [{...scope,action:'report'},{...scope,action:'report',afterId:'../bad'},{...scope,action:'report',afterId:null,role:'admin'},{...scope,action:'report',afterId:null,limit:500}])assert.equal(parseFeeRequest(input),null);
+});

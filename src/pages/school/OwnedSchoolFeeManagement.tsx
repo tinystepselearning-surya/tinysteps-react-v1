@@ -3,7 +3,7 @@ import type {FormEvent} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {Button} from '@components/ui/button';
 import OwnedSchoolFeeLedger from './OwnedSchoolFeeLedger';
-import {listOwnedSchoolFeePlans,createOwnedSchoolFeePlan,readOwnedSchoolFeeAssessment,assignOwnedSchoolFeePlan,type SchoolFeeItem,type SchoolFeePlan,type SchoolYearSummary,type SchoolSectionSummary,type OwnedSchoolMode,type OwnedSchoolProfileScope,type SchoolFeeAssessmentResult} from '../../services/ownedSchoolService';
+import {listOwnedSchoolFeePlans,readOwnedSchoolFeeReport,createOwnedSchoolFeePlan,readOwnedSchoolFeeAssessment,assignOwnedSchoolFeePlan,type SchoolFeeItem,type SchoolFeePlan,type SchoolYearSummary,type SchoolSectionSummary,type OwnedSchoolMode,type OwnedSchoolProfileScope,type SchoolFeeAssessmentResult} from '../../services/ownedSchoolService';
 const field='w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
 const opts={staleTime:0,gcTime:0,retry:false as const,refetchOnMount:'always' as const,refetchOnWindowFocus:'always' as const};
 const currency=(paise:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(paise/100);
@@ -17,8 +17,8 @@ function FeeItems({plan}:{plan:SchoolFeePlan}){
  return <div className="space-y-2"><ul className="divide-y rounded border">{plan.items.map(i=><li key={i.itemId} className="flex flex-wrap justify-between gap-2 p-2 text-sm"><span>{i.label} · {i.kind}<span className="block text-xs text-slate-500">Due {i.dueDate}</span></span><span className="font-medium">{currency(i.amountPaise)}</span></li>)}</ul><p className="text-right font-semibold">Total assessed: {currency(plan.totalPaise)}</p></div>;
 }
 export function SchoolFeePlans({uid,mode,year,sections}:{uid:string;mode:OwnedSchoolMode;year:SchoolYearSummary;sections:SchoolSectionSummary[]}){
- const [open,setOpen]=useState(false);
- return <section className="space-y-3 rounded-md border p-3"><Button type="button" variant="outline" onClick={()=>setOpen(v=>!v)}>{open?'Hide fee structures':'School fee structures'}</Button>{open&&<PlanDirectory uid={uid} mode={mode} year={year} sections={sections}/>}</section>;
+ const [open,setOpen]=useState(false),[report,setReport]=useState(false);
+ return <section className="space-y-3 rounded-md border p-3"><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={()=>setOpen(v=>!v)}>{open?'Hide fee structures':'School fee structures'}</Button><Button type="button" variant="outline" onClick={()=>setReport(v=>!v)}>{report?'Hide fee balances':'School fee balances'}</Button></div>{open&&<PlanDirectory uid={uid} mode={mode} year={year} sections={sections}/>}{report&&<FeeBalanceReport key={JSON.stringify([uid,mode,year.organisationId,year.yearId])} uid={uid} mode={mode} year={year}/>}</section>;
 }
 function PlanDirectory({uid,mode,year,sections}:{uid:string;mode:OwnedSchoolMode;year:SchoolYearSummary;sections:SchoolSectionSummary[]}){
  const scope={organisationId:year.organisationId,yearId:year.yearId};
@@ -81,4 +81,20 @@ function AssignPlan({uid,mode,scope,record,onSaved}:{uid:string;mode:OwnedSchool
   finally{lock.current=false;setPending(false);}
  }
  return <div className="space-y-2">{!plans.length?<p className="text-sm">No approved fee structures for this classroom.</p>:<><label className="block text-sm">Approved fee structure<select className={field} value={selected} disabled={pending} onChange={e=>{setSelected(e.target.value);setConfirmed(false);}}><option value="">Select structure</option>{plans.map(p=><option key={p.planId} value={p.planId}>{p.label} · {currency(p.totalPaise)}</option>)}</select></label>{plan&&<><FeeItems plan={plan}/><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirmed} disabled={pending} onChange={e=>setConfirmed(e.target.checked)} className="mt-1"/><span>I confirm these are the agreed fees for this student.</span></label><Button type="button" disabled={pending||!confirmed} onClick={()=>void save()}>{pending?'Assigning…':'Assign fee structure'}</Button></>}</>}{notice&&<p role="alert" className="text-sm">{notice}</p>}</div>;
+}
+
+function FeeBalanceReport({uid,mode,year}:{uid:string;mode:OwnedSchoolMode;year:SchoolYearSummary}){
+ const [cursors,setCursors]=useState<Array<string|null>>([null]);
+ const cursor=cursors[cursors.length-1],scope={organisationId:year.organisationId,yearId:year.yearId};
+ const q=useQuery({...opts,queryKey:['school-fee-report',uid,mode,scope.organisationId,scope.yearId,cursor],queryFn:()=>readOwnedSchoolFeeReport(scope,cursor)});
+ const previous=()=>setCursors(v=>v.length>1?v.slice(0,-1):v);
+ if(q.isFetching)return <p role="status" className="text-sm">Checking fee balances…</p>;
+ if(q.isError||!q.data)return <div role="alert" className="space-y-2 text-sm"><p>Fee balances unavailable. Review records or retry.</p><Button type="button" variant="outline" onClick={()=>void q.refetch()}>Retry</Button>{cursors.length>1&&<Button type="button" variant="outline" onClick={previous}>Previous page</Button>}</div>;
+ const r=q.data;
+ return <div className="space-y-3 rounded border p-3">
+  <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-semibold">Fee balance register · {year.label}</h4><Button type="button" variant="outline" onClick={()=>void q.refetch()}>Refresh</Button></div>
+  <p className="text-xs text-slate-500">Current recorded balances as of {r.asOf} (IST). Includes withdrawn students. Unassessed students are not zero-balance accounts. Overdue means unpaid items due before today. This is a paginated register, not a centre-wide collection total.</p>
+  {r.students.length===0?<p className="text-sm">No registrations on this page.</p>:<div className="overflow-x-auto"><table className="w-full text-sm"><caption className="sr-only">Current fee balances by student</caption><thead><tr className="border-b text-left">{['Student','Class','Assessed','Net received','Concession','Outstanding','Overdue'].map(h=><th key={h} scope="col" className="whitespace-nowrap p-2 font-semibold">{h}</th>)}</tr></thead><tbody>{r.students.map(s=><tr key={s.learnerPersonId} className="border-b align-top"><th scope="row" className="p-2 text-left font-medium">{s.displayName}<span className="block text-xs font-normal text-slate-500">{s.admissionNumber??'Number not assigned'} · {s.status}</span></th><td className="p-2">{s.className} · {s.sectionName}</td>{s.fees?[s.fees.totalPaise,s.fees.paidPaise,s.fees.concessionPaise,s.fees.balancePaise,s.fees.overduePaise].map((v,i)=><td key={i} className="whitespace-nowrap p-2 tabular-nums">{currency(v)}</td>):<td colSpan={5} className="p-2 text-slate-500">Not assessed</td>}</tr>)}</tbody></table></div>}
+  <div className="flex flex-wrap items-center gap-2"><Button type="button" variant="outline" disabled={cursors.length===1} onClick={previous}>Previous</Button><span className="text-sm">Page {cursors.length}</span><Button type="button" variant="outline" disabled={!r.nextCursor} onClick={()=>{if(r.nextCursor)setCursors(v=>[...v,r.nextCursor]);}}>Next</Button></div>
+ </div>;
 }
