@@ -126,7 +126,9 @@ export function buildSchoolDetailSeo(campus, segment, { preview = true } = {}) {
 // entries. Parity fails closed for any approved but unimplemented route.
 export function resolveSchoolProductionPaths(requestedPaths, campuses) {
   const implemented = new Set([SCHOOL_DIRECTORY_PATH, ...campuses.flatMap(campus => [campus.path, ...getSchoolDetailPages(campus).map(detail => detail.path)])]);
-  const rendered = requestedPaths.filter(path => implemented.has(path));
+  // A concrete preview implementation is not itself publication approval.
+  const approved = new Set(getPublishedSchoolPaths());
+  const rendered = requestedPaths.filter(path => approved.has(path) && implemented.has(path));
   assertSchoolPublicationParity(requestedPaths, rendered);
   return rendered;
 }
