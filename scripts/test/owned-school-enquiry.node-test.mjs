@@ -127,3 +127,11 @@ test('ascending inbox order key sorts newest first, has deterministic UUID tie-b
  assert.deepEqual((await f.op(listSchoolEnquiries,'head',{...list,afterId:expected[0]},now+2)).enquiries.map(e=>e.enquiryId),expected.slice(1));
  assert.throws(()=>enquiryInboxOrderKey('../invalid'),{code:'invalid-argument'});
 });
+
+test('fee enquiry source is exact and scoped to Dundigal',()=>{
+ const sourcePath='/schools/dundigal/fees';
+ assert.equal(parsePublicSchoolEnquiry({...payload,sourcePath}).sourcePath,sourcePath);
+ for(const invalid of ['/schools/other/fees',sourcePath+'/',sourcePath+'?phone=9876543210',sourcePath+'#visit','https://tinystepslearning.com'+sourcePath,'/school-preview/dundigal/fees']) assert.equal(parsePublicSchoolEnquiry({...payload,sourcePath:invalid}),null);
+ assert.equal(parsePublicSchoolEnquiry({...payload,sourcePath,campusSlug:'other'}),null);
+ assert.equal(parsePublicSchoolEnquiry({...payload,sourcePath,contactPermission:false}),null);
+});
