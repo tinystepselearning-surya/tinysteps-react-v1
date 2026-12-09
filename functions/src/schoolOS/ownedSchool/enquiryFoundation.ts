@@ -16,7 +16,7 @@ type Channel=typeof channels[number];
 const campaigns:Record<string,Channel>={'google-business-profile':'google-business-profile','google-search-ads':'google-ads','facebook-ads':'social-media','instagram-ads':'social-media','community-qr':'referral','parent-referral':'referral'};
 type Attribution={channel:Channel;campaign:string|null};
 export type PublicEnquiry={requestId:string;campusSlug:'dundigal';parentName:string;childName:string;phone:string;programmeInterest:Programme;intent:Intent;contactPermission:true;sourcePath:string;attribution?:Attribution};
-const paths=new Set(['','/pre-primary','/daycare','/curriculum','/admissions','/contact'].map(s=>'/schools/dundigal'+s));
+const paths=new Set(['','/pre-primary','/daycare','/curriculum','/admissions','/contact','/fees'].map(s=>'/schools/dundigal'+s));
 const root=(o:string)=>'ownedSchoolCentres/'+o;
 const HOUR=3600000,DAY=24*HOUR,RETENTION=180*DAY;
 const rec=(v:unknown):v is RecordData=>!!v&&typeof v==='object'&&!Array.isArray(v);
