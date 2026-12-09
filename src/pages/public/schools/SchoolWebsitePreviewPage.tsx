@@ -98,6 +98,7 @@ function Directory({ preview, campuses }: { preview: boolean; campuses: SchoolPr
 function Campus({ campus, preview, submitEnquiry }: { campus: SchoolPreview; preview: boolean; submitEnquiry?: SubmitSchoolEnquiry }) {
   const seo = buildSchoolCampusSeo(campus, { preview });
   const faq = schoolCampusFaq(campus);
+  const fees = getSchoolDetailPage(campus, 'fees');
   const [programme, setProgramme] = useState('not-sure');
   const [intent, setIntent] = useState<SchoolEnquiryIntent>('admissions');
   const enquiryAvailable = import.meta.env.DEV || Boolean(submitEnquiry || campus.admissionsPhone || campus.admissionsWhatsApp);
@@ -140,6 +141,12 @@ function Campus({ campus, preview, submitEnquiry }: { campus: SchoolPreview; pre
         </div>
       </section>
       {campus.earlyYears && <section className={frame + ' py-9 sm:py-12'}><EarlyYearsPathway programme={campus.earlyYears} enquiryHref={enquiryAvailable ? "#admissions" : undefined} onChooseClass={chooseClass} /></section>}
+      {fees && <section id="fees" aria-labelledby="school-fees-heading" className={frame + ' scroll-mt-8 py-9 sm:py-12'}>
+        <h2 id="school-fees-heading" className={display + ' text-3xl sm:text-4xl'}>{fees.heading}</h2>
+        <p className="mt-3 max-w-3xl leading-relaxed">{fees.introduction}</p>
+        <dl className="mt-6 grid gap-4 sm:grid-cols-3">{fees.sections.slice(0, 3).map(([label, amount]) => <div key={label} className={card}><dt className="font-semibold">{label}</dt><dd className="mt-2 leading-relaxed">{amount}</dd></div>)}</dl>
+        <Link to={fees.path} className="mt-5 inline-flex min-h-11 items-center gap-2 font-semibold underline underline-offset-4">View full fees and planned transport pricing <SchoolLinkArrow /></Link>
+      </section>}
       <SchoolCampusGallery campus={campus} />
       <section id="admissions" tabIndex={-1} className={frame + ' scroll-mt-8 py-10 sm:py-14'}>
         <h2 className={display + ' text-3xl sm:text-5xl'}>Find the right start for your child</h2>
