@@ -85,3 +85,17 @@ test('approved Dundigal fee preview derives ten-month totals and preserves publi
   const published=getPublishedSchoolDirectory(PUBLIC_SCHOOL_INDEXABLE_PATHS).find(item=>item.slug==='dundigal');
   assert.equal(getSchoolDetailPage(published,'fees'),null);
 });
+
+test('homepage fee summary reuses approved detail data and excludes unpublished campuses',()=>{
+  const page=readFileSync(new URL('../../src/pages/public/schools/SchoolWebsitePreviewPage.tsx',import.meta.url),'utf8');
+  assert.match(page,/const fees = getSchoolDetailPage\(campus, 'fees'\)/);
+  assert.match(page,/\{fees && <section id="fees" aria-labelledby="school-fees-heading"/);
+  assert.match(page,/fees\.sections\.slice\(0, 3\)\.map/);
+  assert.match(page,/Link to=\{fees\.path\}/);
+  assert.doesNotMatch(page,/₹(?:4,000|4,500|5,000|40,000|45,000|50,000)/);
+  const fees=getSchoolDetailPage(campus,'fees');
+  assert.deepEqual(fees.sections.slice(0,3).map(([label])=>label.split(' ')[0]),['Pre-K','K1','K2']);
+  assert.equal(getSchoolDetailPage({...campus,slug:'other'},'fees'),null);
+  const published=getPublishedSchoolDirectory(PUBLIC_SCHOOL_INDEXABLE_PATHS).find(item=>item.slug==='dundigal');
+  assert.equal(getSchoolDetailPage(published,'fees'),null);
+});
