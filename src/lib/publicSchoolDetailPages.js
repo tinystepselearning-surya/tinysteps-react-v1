@@ -1,5 +1,46 @@
 // Finite editorial catalogue for physical school pages. Confirmed class facts
 // are read from the campus configuration; no inferred operational facts.
+// Owner-approved public disclosure for Dundigal, academic year 2027–28 only.
+// This editorial source does not create or modify student billing contracts.
+const dundigalFees = Object.freeze({
+  academicYear: '2027–28',
+  payableMonths: 10,
+  monthlyAcademic: Object.freeze({ 'pre-k': 4000, k1: 4500, k2: 5000 }),
+  transport: Object.freeze([
+    Object.freeze({ label: 'Up to 2 km', monthly: 1500, conditional: false }),
+    Object.freeze({ label: 'Over 2 to 4 km', monthly: 2000, conditional: false }),
+    Object.freeze({ label: 'Over 4 to 6 km', monthly: 2500, conditional: true }),
+  ]),
+});
+const rupees = amount => '₹' + amount.toLocaleString('en-IN');
+function feeDefinition(campus) {
+  const fees = dundigalFees;
+  const levels = campus.earlyYears?.classes ?? [];
+  if (campus.slug !== 'dundigal' || !campus.offerings.some(item => item.key === 'pre-primary') ||
+      levels.length !== 3 || new Set(levels.map(level => level.key)).size !== 3 ||
+      !levels.every(level => Object.hasOwn(fees.monthlyAcademic, level.key))) return null;
+  const amount = monthly => rupees(monthly) + ' per month; ' + rupees(monthly * fees.payableMonths) + ' for ' + fees.payableMonths + ' payable months.';
+  return {
+    label: 'Fees', heading: 'Preschool fees for ' + fees.academicYear,
+    title: 'Preschool Fees ' + fees.academicYear,
+    description: 'View approved academic fees and planned optional transport pricing for ' + fees.academicYear,
+    programme: 'pre-primary',
+    introduction: 'Academic fees for the ' + fees.academicYear + ' school year are payable for ' + fees.payableMonths + ' months. The planned optional transport service is not yet confirmed operational.',
+    sections: [
+      ...levels.map(level => [level.name + ' (' + level.familiarName + '), ages ' + level.minAge + '–' + level.maxAge, amount(fees.monthlyAcademic[level.key])]),
+      ...fees.transport.map(tier => ['Planned optional transport — ' + tier.label, amount(tier.monthly) + (tier.conditional ? ' Future coverage, subject to review.' : '')]),
+      ['Beyond 6 km', 'Transport pricing and coverage are subject to review.'],
+      ['Transport availability', 'Proposed initial coverage is up to 4 km. Pickup and drop are optional and subject to route, seat availability and commencement confirmation.'],
+    ],
+    faq: [
+      ['How many months are payable?', 'Academic fees and planned optional transport rates are shown for 10 payable months.'],
+      ['Is transport available now?', 'No operational commencement has been confirmed. Ask the school about route and seat availability.'],
+      ['Are other charges included?', 'Books, uniforms, admission charges, concessions and any other extras are not confirmed in this published schedule. Confirm applicable terms before enrolment.'],
+      ['Do these rates change existing contracts?', 'No. This schedule applies to the 2027–28 academic year; existing student contracts and historical billing are unchanged.'],
+    ],
+  };
+}
+
 const definitions = Object.freeze({
   'pre-primary': Object.freeze({
     label: 'Pre-primary', heading: 'Preschool and pre-primary education',
@@ -91,10 +132,11 @@ const definitions = Object.freeze({
   }),
 });
 
-export const SCHOOL_DETAIL_SEGMENTS = Object.freeze(Object.keys(definitions));
+export const SCHOOL_DETAIL_SEGMENTS = Object.freeze([...Object.keys(definitions), 'fees']);
 export function getSchoolDetailPage(campus, segment) {
-  if (!campus || !Object.hasOwn(definitions, segment) || !campus.detailSegments?.includes(segment)) return null;
-  const definition = definitions[segment];
+  if (!campus || !campus.detailSegments?.includes(segment)) return null;
+  const definition = segment === 'fees' ? feeDefinition(campus) : Object.hasOwn(definitions, segment) ? definitions[segment] : null;
+  if (!definition) return null;
   if (definition.programme !== 'not-sure' && !campus.offerings.some(item => item.key === definition.programme)) return null;
   return {
     ...definition,
