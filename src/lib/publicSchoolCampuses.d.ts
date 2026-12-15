@@ -8,6 +8,7 @@ export interface EarlyYearsClass {
   readonly minAge: number;
   readonly maxAge: number;
   readonly theme: string;
+  readonly learningFocus?: string;
 }
 export interface EarlyYearsProgramme {
   readonly title: string;
@@ -47,3 +48,6 @@ export function getPublicSchoolCampus(slug: string): PublicSchoolCampus | undefi
 export function schoolCampusPath(campus: { readonly slug: string }): string;
 export function schoolCampusEntityId(campus: { readonly slug: string }): string;
 export function getPublishedSchoolPaths(): string[];
+
+export function getSchoolCatchment(campus: { readonly slug: string }): readonly string[];
+export function schoolCatchmentGuidance(campus: { readonly slug: string }): string | null;
