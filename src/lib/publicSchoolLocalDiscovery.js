@@ -1,4 +1,4 @@
-import { SCHOOL_SITE_ORIGIN, schoolCampusPath } from './publicSchoolCampuses.js';
+import { SCHOOL_SITE_ORIGIN, schoolCampusPath, getSchoolCatchment } from './publicSchoolCampuses.js';
 import { getSchoolDetailPage } from './publicSchoolDetailPages.js';
 import { buildSchoolCampaignUrl, normalizeSchoolContactNumber } from './publicSchoolAdmissions.js';
 import { toSchoolPreview } from './publicSchoolPreviewModel.js';
@@ -10,13 +10,28 @@ export function getSchoolSearchIntents(campus) {
     ['early-education', 'pre-primary', ['preschool', 'play school', 'nursery', 'kindergarten', 'LKG', 'UKG', 'pre-primary', 'class eligibility']],
     ['childcare', 'daycare', ['daycare', 'childcare', 'daycare near me']],
     ['learning-approach', 'curriculum', ['play-based learning', 'early childhood education', 'early learning centre']],
-    ['admission-decision', 'admissions', ['admissions', 'fees and eligibility enquiries']],
+    ['admission-decision', 'admissions', ['admissions', 'eligibility and campus visit enquiries']],
+    ['fee-decision', 'fees', ['preschool fees', 'academic fees', 'planned optional transport fees']],
     ['visit-and-directions', 'contact', ['school location', 'campus visit', 'directions']],
   ];
   return groups.flatMap(([intent, target, topics]) => {
     const page = target === 'home' ? null : getSchoolDetailPage(campus, target);
     return target !== 'home' && !page ? [] : [{ intent, path: target === 'home' ? schoolCampusPath(campus) : page.path, topics }];
   });
+}
+
+// Search inventory only: rows are not rankings or search volumes.
+export function getSchoolSearchBenchmark(campus) {
+  const topics = [
+    ['best preschool', 'pre-primary'], ['preschool', 'pre-primary'], ['play school', 'pre-primary'],
+    ['daycare', 'daycare'], ['childcare centre', 'daycare'], ['early learning centre', 'curriculum'],
+    ['nursery school', 'pre-primary'], ['kindergarten', 'pre-primary'], ['Montessori-inspired preschool', 'curriculum'],
+    ['preschool admissions', 'admissions'], ['preschool fees', 'fees'], ['play-based preschool', 'curriculum'],
+  ];
+  return getSchoolCatchment(campus).flatMap(area => topics.flatMap(([term, segment]) => {
+    const detail = getSchoolDetailPage(campus, segment);
+    return detail ? [{ area, query: term + ' near ' + area + ' Hyderabad', targetPath: detail.path, status: 'not-measured' }] : [];
+  }));
 }
 
 // Public reference details are limited to approved data; observed listing values
