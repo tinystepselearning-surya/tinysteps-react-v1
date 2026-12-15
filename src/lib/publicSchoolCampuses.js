@@ -2,6 +2,14 @@
 export const SCHOOL_DIRECTORY_PATH = '/schools';
 export const SCHOOL_SITE_ORIGIN = 'https://tinystepslearning.com';
 
+// Owner-confirmed search catchment; not a verified transport service area.
+const DUNDIGAL_CATCHMENT = Object.freeze(['Dundigal', 'Gagillapur', 'Chetlapotharam', 'Gaddapotharam', 'Sambhupur', 'Air Force Academy, Dundigal']);
+export function getSchoolCatchment(campus) { return campus?.slug === 'dundigal' ? DUNDIGAL_CATCHMENT : []; }
+export function schoolCatchmentGuidance(campus) {
+  const areas = getSchoolCatchment(campus);
+  return areas.length ? 'Families comparing preschool, play school or daycare options in ' + areas.slice(1, -1).join(', ') + ' and the residential area around ' + areas.at(-1) + ' can use our Google Maps link to plan their journey. Little Champs has one campus in Dundigal; please confirm actual travel time, transport availability and visit arrangements separately.' : null;
+}
+
 function freeze(value) {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
     Object.values(value).forEach(freeze);
@@ -24,9 +32,9 @@ export const PUBLIC_SCHOOL_CAMPUSES = freeze([{
   earlyYears: {
     title: 'Early Years Programme',
     classes: [
-      { key: 'pre-k', name: 'Pre-K', familiarName: 'Nursery', minAge: 3, maxAge: 4, theme: 'Discover & Explore' },
-      { key: 'k1', name: 'K1', familiarName: 'Kindergarten 1', minAge: 4, maxAge: 5, theme: 'Think & Create' },
-      { key: 'k2', name: 'K2', familiarName: 'Kindergarten 2', minAge: 5, maxAge: 6, theme: 'Apply & Grow' },
+      { key: 'pre-k', name: 'Pre-K', familiarName: 'Nursery', minAge: 3, maxAge: 4, theme: 'Discover & Explore', learningFocus: 'Develop language through stories and conversation, explore sorting and counting, and practise simple self-care and social routines.' },
+      { key: 'k1', name: 'K1', familiarName: 'Kindergarten 1', minAge: 4, maxAge: 5, theme: 'Think & Create', learningFocus: 'Explore sounds and early literacy, compare quantities and patterns, express ideas through art and play, and build confidence in making choices.' },
+      { key: 'k2', name: 'K2', familiarName: 'Kindergarten 2', minAge: 5, maxAge: 6, theme: 'Apply & Grow', learningFocus: 'Build on early reading, writing and number concepts, explain thinking, solve simple problems and develop independence for the next stage of learning.' },
     ],
   },
   offerings: [
@@ -39,8 +47,8 @@ export const PUBLIC_SCHOOL_CAMPUSES = freeze([{
     listedPhone: '+91 88866 37457',
     approvedPostalAddress: 'Dundigal - Naguloor Rd, beside Sundara Chaitanya Ashram, Dundigal, Telangana 500043, India',
     approvedStreetAddress: 'Dundigal - Naguloor Rd, beside Sundara Chaitanya Ashram',
-    approvedAdmissionsPhone: null,
-    approvedAdmissionsWhatsApp: null,
+    approvedAdmissionsPhone: '+91 96183 98383',
+    approvedAdmissionsWhatsApp: '+91 96183 98383',
     verifiedEntranceCoordinates: null,
     verifiedPlaceId: null,
     mapsShareUrl: 'https://maps.app.goo.gl/fzqGiFbbZjFFZs1Z7',

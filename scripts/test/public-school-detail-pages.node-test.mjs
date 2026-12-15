@@ -90,3 +90,16 @@ test('approved 2027–28 Dundigal fees are public, conditional, and isolated fro
   assert.ok(page.includes("fees.sections.slice(0, 3)"));
   assert.ok(page.includes("campus.path + '/admissions#school-enquiry'"));
 });
+
+test('class learning goals, Montessori-inspired examples and local parent guidance are available without new routes',()=>{
+  assert.ok(campus.earlyYears.classes.every(level=>level.learningFocus?.length>30));
+  const curriculum=getSchoolDetailPage(campus,'curriculum');
+  assert.ok(curriculum.sections.some(([title,copy])=>title.includes('Montessori-inspired')&&copy.includes('do not imply formal Montessori certification')));
+  const contact=getSchoolDetailPage(campus,'contact');
+  const guidance=contact.sections.find(([title])=>title==='Visiting from nearby areas')[1];
+  for(const area of ['Gagillapur','Chetlapotharam','Gaddapotharam','Sambhupur','Air Force Academy']) assert.ok(guidance.includes(area));
+  assert.match(guidance,/one campus/);
+  assert.ok(contact.faq.some(([q,a])=>q.includes('exact campus address')&&a.includes(campus.address)));
+  assert.ok(getSchoolDetailPage(campus,'admissions').sections.some(([q])=>q==='Prepare for your first visit'));
+  assert.equal(getSchoolDetailPage({...campus,slug:'other'},'contact').sections.some(([q])=>q==='Visiting from nearby areas'),false);
+});

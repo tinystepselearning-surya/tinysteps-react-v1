@@ -4,15 +4,15 @@ import assert from 'node:assert/strict';
 import { getPublicSchoolCampus } from '../../src/lib/publicSchoolCampuses.js';
 import { getSchoolPreview } from '../../src/lib/publicSchoolPreviewModel.js';
 import { PUBLIC_SCHOOL_INDEXABLE_PATHS, schoolCampusFaq } from '../../src/lib/publicSchoolSeo.js';
-import { getSchoolCitationReview, getSchoolSearchIntents, schoolVisitGuidance, getSchoolBusinessProfileDraft } from '../../src/lib/publicSchoolLocalDiscovery.js';
+import { getSchoolCitationReview, getSchoolSearchIntents, schoolVisitGuidance, getSchoolBusinessProfileDraft, getSchoolSearchBenchmark } from '../../src/lib/publicSchoolLocalDiscovery.js';
 import { readFileSync } from 'node:fs';
 
 const campus=getPublicSchoolCampus('dundigal');
 const preview=getSchoolPreview('dundigal');
 test('local discovery assigns each intent to a genuine existing campus page',()=>{
   const intents=getSchoolSearchIntents(preview);
-  assert.equal(intents.length,6);
-  assert.equal(new Set(intents.map(item=>item.path)).size,6);
+  assert.equal(intents.length,7);
+  assert.equal(new Set(intents.map(item=>item.path)).size,7);
   assert.ok(intents.every(item=>item.path===preview.path||item.path.startsWith(preview.path+'/')));
   assert.equal(getSchoolSearchIntents({...preview,offerings:preview.offerings.filter(item=>item.key!=='daycare')}).some(item=>item.intent==='childcare'),false);
   assert.doesNotMatch(JSON.stringify(intents),/bowrampet|gandimaisamma|primary school|best preschool/i);
@@ -21,7 +21,11 @@ test('citation review does not mistake observed listing data for approved contac
   const review=getSchoolCitationReview(campus,{publishedPaths:PUBLIC_SCHOOL_INDEXABLE_PATHS});
   assert.equal(review.approvedAddress,'Dundigal - Naguloor Rd, beside Sundara Chaitanya Ashram, Dundigal, Telangana 500043, India');
   assert.ok(!review.blockers.includes('postal-address-unapproved'));
-  assert.equal(review.approvedPhone,null);
+  assert.equal(review.approvedPhone,'+919618398383');
+  assert.ok(!review.blockers.includes('campus-phone-unapproved'));
+  const unapproved=getSchoolCitationReview({...campus,location:{...campus.location,approvedAdmissionsPhone:null}});
+  assert.equal(unapproved.approvedPhone,null);
+  assert.ok(unapproved.blockers.includes('campus-phone-unapproved'));
   assert.equal(review.status,'pending-verification');
   assert.equal(review.officialWebsite,'https://tinystepslearning.com/schools/dundigal');
   assert.ok(review.blockers.includes('business-profile-ownership-unverified'));
@@ -63,7 +67,7 @@ test('Business Profile handoff preserves the existing identity and uses only cur
   assert.doesNotMatch(draft.proposedDescription,/https?:|₹|best preschool|primary school|guarantee/i);
   assert.equal(draft.businessHours,null);
   assert.equal(draft.reviewRequestLink,null);
-  assert.equal(draft.approvedPhone,null);
+  assert.equal(draft.approvedPhone,'+919618398383');
   assert.deepEqual(draft.approvedCampusPhotos,[]);
   assert.equal(getSchoolBusinessProfileDraft({...campus,offerings:campus.offerings.filter(item=>item.key!=='daycare')}).categoryCandidates.includes('Day care center'),false);
 });
@@ -79,4 +83,14 @@ test('profile website handoff cannot infer ownership or live verification',()=>{
   const reviewed=getSchoolBusinessProfileDraft(campus,{publishedPaths:[preview.path],ownershipVerified:true,livePageVerified:true});
   assert.equal(reviewed.websiteLinkStatus,'ready-for-owner-review');
   assert.ok(!reviewed.identityBlockers.includes('postal-address-unapproved'));
+});
+
+test('owner catchment benchmark includes 72 distinct unmeasured local queries and real target URLs',()=>{
+  const rows=getSchoolSearchBenchmark(preview);
+  assert.equal(rows.length,72);
+  assert.equal(new Set(rows.map(row=>row.query)).size,72);
+  assert.deepEqual([...new Set(rows.map(row=>row.area))],['Dundigal','Gagillapur','Chetlapotharam','Gaddapotharam','Sambhupur','Air Force Academy, Dundigal']);
+  assert.ok(rows.every(row=>row.status==='not-measured'&&PUBLIC_SCHOOL_INDEXABLE_PATHS.includes(row.targetPath)));
+  assert.equal(getSchoolSearchBenchmark({...preview,slug:'other'}).length,0);
+  assert.equal(getSchoolSearchBenchmark({...preview,detailSegments:preview.detailSegments.filter(s=>s!=='fees')}).length,66);
 });

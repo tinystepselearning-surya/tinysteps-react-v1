@@ -27,7 +27,9 @@ test('map inputs are distinct from approved contact and coordinate facts', () =>
   assert.equal(new URL(campus.location.mapsEmbedUrl).origin,'https://www.google.com');
   assert.equal(campus.location.approvedPostalAddress,'Dundigal - Naguloor Rd, beside Sundara Chaitanya Ashram, Dundigal, Telangana 500043, India');
   assert.equal(campus.location.approvedStreetAddress,'Dundigal - Naguloor Rd, beside Sundara Chaitanya Ashram');
-  for (const key of ['verifiedPlaceId','verifiedEntranceCoordinates','approvedAdmissionsPhone']) assert.equal(campus.location[key],null);
+  for (const key of ['verifiedPlaceId','verifiedEntranceCoordinates']) assert.equal(campus.location[key],null);
+  assert.equal(campus.location.approvedAdmissionsPhone,'+91 96183 98383');
+  assert.equal(campus.location.approvedAdmissionsWhatsApp,'+91 96183 98383');
 });
 
 test('owner-approved Early Years classes have exact age bands and themes', () => {

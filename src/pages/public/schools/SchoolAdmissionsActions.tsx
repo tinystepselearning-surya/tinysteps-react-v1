@@ -47,6 +47,7 @@ export default function SchoolAdmissionsActions({ campus, programme, onProgramme
       </fieldset>
     </div>}
     </>}
+    {actions.phoneHref && <p className="mt-4 text-sm font-medium text-[var(--ts-sunrise-ink)]">Admissions phone: {campus.admissionsPhone}{actions.whatsappHref && campus.admissionsWhatsApp === campus.admissionsPhone ? " (also on WhatsApp)" : ""}</p>}
     <div className="mt-4 grid gap-2 sm:flex sm:flex-wrap">
       {actions.whatsappHref && <a className={filled} href={actions.whatsappHref} target="_blank" rel="noopener noreferrer" onClick={() => track('whatsapp')}>Enquire on WhatsApp</a>}
       {actions.phoneHref && <a className={outlined} href={actions.phoneHref} onClick={() => track('phone')}>Call the school</a>}

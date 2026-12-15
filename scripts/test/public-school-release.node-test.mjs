@@ -18,8 +18,8 @@ test('current release publishes exactly the eight owner-approved routes and no d
   const published=getPublishedSchoolDirectory(SCHOOL_PRODUCTION_RENDERED_PATHS);
   assert.equal(published.length,1);
   assert.deepEqual(published[0].detailSegments,['pre-primary','daycare','curriculum','admissions','fees','contact']);
-  assert.equal(published[0].admissionsPhone,null);
-  assert.equal(published[0].admissionsWhatsApp,null);
+  assert.equal(published[0].admissionsPhone,'+91 96183 98383');
+  assert.equal(published[0].admissionsWhatsApp,'+91 96183 98383');
   assert.equal(published[0].address,'Dundigal - Naguloor Rd, beside Sundara Chaitanya Ashram, Dundigal, Telangana 500043, India');
   for(const routes of [PUBLIC_ROUTE_MANIFEST.map(entry=>entry.path),Object.keys(PUBLIC_SCHOOL_SEO),SITEMAP_STATIC_ROUTES,PRERENDER_STATIC_ROUTES]) assert.deepEqual(routes.filter(path=>path==='/schools'||path.startsWith('/schools/')),EXPECTED_SCHOOL_PATHS);
 });

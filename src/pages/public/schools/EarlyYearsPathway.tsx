@@ -21,6 +21,7 @@ export default function EarlyYearsPathway({ programme, enquiryHref, onChooseClas
         <p className="mt-1 text-sm font-semibold text-[var(--ts-sunrise-text-purple)]">{level.familiarName}</p>
         <p className="mt-4 text-sm text-[var(--ts-sunrise-body)]">Ages {level.minAge}–{level.maxAge} years</p>
         <p className="mt-2 text-lg font-semibold text-[var(--ts-sunrise-ink)]">{level.theme}</p>
+        {level.learningFocus && <p className="mt-3 text-sm leading-relaxed text-[var(--ts-sunrise-body)]">Learning focus: {level.learningFocus}</p>}
         {enquiryHref && onChooseClass && <a href={enquiryHref} onClick={() => onChooseClass(level.key)} className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-[var(--ts-sunrise-ink)] underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">Enquire about {level.name}</a>}
       </article>)}
     </div>

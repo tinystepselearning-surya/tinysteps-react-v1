@@ -6,6 +6,7 @@ import { SchoolHeroVisual, SchoolLearningPrinciples, SchoolCampusGallery, School
 import { getSchoolDetailPage, getSchoolDetailPages, type SchoolDetailPage } from '../../../lib/publicSchoolDetailPages.js';
 import EarlyYearsPathway from './EarlyYearsPathway';
 import { schoolVisitGuidance } from '../../../lib/publicSchoolLocalDiscovery.js';
+import { schoolCatchmentGuidance } from '../../../lib/publicSchoolCampuses.js';
 import Meta from '../../../components/common/Meta';
 import SchoolAdmissionsActions, { trackSchoolContact } from './SchoolAdmissionsActions';
 import type { SubmitSchoolEnquiry } from '../../../lib/publicSchoolEnquiryForm.js';
@@ -162,7 +163,7 @@ function Campus({ campus, preview, submitEnquiry }: { campus: SchoolPreview; pre
       </section>
       <section aria-labelledby="school-journey-heading" className={frame + ' py-9 sm:py-12'}>
         <h2 id="school-journey-heading" className="text-3xl font-bold">Planning your journey to {campus.brandName}</h2>
-        {campus.slug === 'dundigal' && <p className="mt-3 max-w-3xl leading-relaxed">Looking for a preschool, play school or daycare near Dundigal? Families comparing options in Gagillapur, Chetlapotharam, Gaddapotharam, Sambhupur and the area around Air Force Academy, Dundigal, can use the campus map to check their own route and travel time before arranging a visit. Little Champs has one campus in Dundigal; this does not indicate branches or transport coverage in those areas.</p>}
+        {schoolCatchmentGuidance(campus) && <p className="mt-3 max-w-3xl leading-relaxed">{schoolCatchmentGuidance(campus)}</p>}
         <div className="mt-6 grid gap-5 md:grid-cols-3">{schoolVisitGuidance(campus).map(([title, copy], index) => <article key={title} className="border-t border-[var(--ts-sunrise-border)] pt-4"><span className="text-sm font-semibold text-[var(--ts-sunrise-text-purple)]">0{index + 1}</span><h3 className="mt-2 text-lg font-bold">{title}</h3><p className="mt-2 text-sm leading-relaxed text-[var(--ts-sunrise-body)]">{copy}</p></article>)}</div>
         {getSchoolDetailPage(campus, 'contact') && <Link to={campus.path + '/contact'} className="mt-6 inline-flex items-center gap-2 font-semibold underline underline-offset-4">Campus location and directions <SchoolLinkArrow /></Link>}
       </section>

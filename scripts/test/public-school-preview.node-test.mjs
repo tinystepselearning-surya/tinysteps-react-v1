@@ -20,8 +20,11 @@ test('projection excludes planned stages and unapproved contact fields', () => {
   assert.equal(view.address,'Dundigal - Naguloor Rd, beside Sundara Chaitanya Ashram, Dundigal, Telangana 500043, India');
   assert.equal(view.streetAddress,'Dundigal - Naguloor Rd, beside Sundara Chaitanya Ashram');
   assert.equal(toSchoolPreview({...campus,location:{...campus.location,approvedPostalAddress:null}}).streetAddress,null);
-  assert.equal(view.admissionsPhone,null);
-  assert.equal(view.admissionsWhatsApp,null);
+  assert.equal(view.admissionsPhone,'+91 96183 98383');
+  assert.equal(view.admissionsWhatsApp,'+91 96183 98383');
+  const unapproved = toSchoolPreview({...campus,location:{...campus.location,approvedAdmissionsPhone:null,approvedAdmissionsWhatsApp:null}});
+  assert.equal(unapproved.admissionsPhone,null);
+  assert.equal(unapproved.admissionsWhatsApp,null);
   assert.equal('listedPhone' in view,false);
   assert.equal('verifiedEntranceCoordinates' in view,false);
   assert.deepEqual(getPublishedSchoolPaths(),EXPECTED_SCHOOL_PATHS);
