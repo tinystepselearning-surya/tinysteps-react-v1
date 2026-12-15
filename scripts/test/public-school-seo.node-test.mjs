@@ -31,9 +31,10 @@ test('distinct school entity, map and page relationships do not invent facts', (
   assert.equal(location.hasMap,campus.mapsShareUrl);
   assert.equal(location.address.addressLocality,'Dundigal');
   assert.equal(location.address.addressCountry,'IN');
-  for(const key of ['telephone','sameAs','aggregateRating','review','address','geo','openingHours']) assert.equal(key in school,false);
+  for(const key of ['telephone','sameAs','aggregateRating','review','geo','openingHours']) assert.equal(key in school,false);
   for(const key of ['geo','telephone','openingHours']) assert.equal(key in location,false);
-  assert.equal('streetAddress' in location.address,false);
+  assert.equal(location.address.streetAddress,'Dundigal - Naguloor Rd, beside Sundara Chaitanya Ashram');
+  assert.deepEqual(school.address,location.address);
   assert.equal(seo.jsonLd.some(node => node['@type']==='FAQPage'),false);
 });
 test('school entity stays stable when branding or approved stage changes', () => {
@@ -44,7 +45,7 @@ test('school entity stays stable when branding or approved stage changes', () =>
   assert.match(renamed.title,/Tiny Steps School/);
 });
 test('approved address and phone are included only from approved projection', () => {
-  const updated=buildSchoolCampusSeo({...campus,address:'Approved test postal address',admissionsPhone:'+91 12345 67890'});
+  const updated=buildSchoolCampusSeo({...campus,address:'Approved test postal address',streetAddress:null,admissionsPhone:'+91 12345 67890'});
   const institution=updated.jsonLd.find(node=>node['@type']==='Preschool');
   assert.equal(institution.address,'Approved test postal address');
   assert.equal(institution.telephone,'+91 12345 67890');
