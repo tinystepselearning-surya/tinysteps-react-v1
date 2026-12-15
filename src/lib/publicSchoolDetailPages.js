@@ -116,6 +116,7 @@ const definitions = Object.freeze({
       ['Visit the campus', 'See where the school is located and arrange a suitable time to visit.'],
       ['Confirm admission details', 'Review eligibility, class placement, available places, fees and required documents before enrolment.'],
       ['Prepare for your first visit', 'Bring questions about the child’s daily routine, language, interests, care needs and previous learning experience. Ask which enrolment documents are required; do not send sensitive records through an initial enquiry.'],
+      ['Observe the learning environment', 'Ask how teachers guide children through activities, support separation from parents and respond when a child needs help. Look for opportunities for conversation, exploration, movement and independent choices.'],
     ],
     faq: [
       ['How do I enquire about admission?', 'Choose a programme and enquiry purpose below. Contact the school using the available contact options.'],
@@ -170,4 +171,21 @@ export function getSchoolDetailPage(campus, segment) {
 }
 export function getSchoolDetailPages(campus) {
   return SCHOOL_DETAIL_SEGMENTS.map(segment => getSchoolDetailPage(campus, segment)).filter(Boolean);
+}
+
+// Contextual navigation is limited to available pages on the same campus.
+export function getSchoolDecisionLinks(campus, segment) {
+  const choices = {
+    'pre-primary': [['curriculum','Explore how children learn'],['fees','Review preschool fees'],['admissions','Explore admissions']],
+    daycare: [['contact','Plan a campus visit'],['admissions','Ask about daycare arrangements']],
+    curriculum: [['pre-primary','Explore Early Years classes'],['admissions','Discuss your child’s learning needs']],
+    admissions: [['pre-primary','Compare Early Years classes'],['fees','Review academic and planned transport fees'],['contact','Find the campus and plan a visit']],
+    fees: [['pre-primary','Explore the Early Years Programme'],['admissions','Discuss admission and fees']],
+    contact: [['admissions','Explore the admission process'],['fees','Review academic fees']],
+  };
+  if (!campus || !Object.hasOwn(choices, segment) || !getSchoolDetailPage(campus, segment)) return [];
+  return choices[segment].flatMap(([target,label])=>{
+    const detail=getSchoolDetailPage(campus,target);
+    return detail?[{path:detail.path,label}]:[];
+  });
 }
