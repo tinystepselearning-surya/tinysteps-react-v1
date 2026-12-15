@@ -30,6 +30,7 @@ export function schoolCampusFaq(campus) {
     ...(earlyYearsClasses(campus).length ? [['What classes are available in the Early Years Programme?', earlyYearsAnswer(campus) + '. Confirm the appropriate class and admission age cut-off with the school.']] : []),
     ...(hasOffering(campus, 'daycare') ? [['Is daycare available?', 'Daycare is a current service at ' + campus.brandName + '. Confirm care hours, age eligibility and availability with the school.']] : []),
     ['How can I find out about eligibility and fees?', 'Confirm the admission age cut-off, class placement, fees and admission availability with the school.'],
+    ...(campus.admissionsPhone ? [['How can I contact the school for admissions?', 'Call ' + campus.admissionsPhone + (campus.admissionsWhatsApp === campus.admissionsPhone ? ' or use WhatsApp on the same number' : '') + ' to discuss admissions and campus visits.']] : []),
     ['Can I visit the campus?', 'Use the location section to find the campus and confirm visit arrangements with the school.'],
     ['How can I check my commute to the school?', 'Use the Google Maps directions link to check the route from your home to the ' + campus.locality + ' campus at your usual travel times. Confirm school timings separately.'],
   ];
