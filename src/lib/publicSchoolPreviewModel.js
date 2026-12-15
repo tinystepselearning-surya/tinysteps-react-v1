@@ -21,6 +21,7 @@ export function toSchoolPreview(campus) {
     detailSegments: campus.pages.filter(page => page.segment && ['draft', 'published'].includes(page.publication)).map(page => page.segment),
     media: getApprovedSchoolMedia(campus),
     address: campus.location.approvedPostalAddress || null,
+    streetAddress: campus.location.approvedPostalAddress ? campus.location.approvedStreetAddress || null : null,
     admissionsPhone: campus.location.approvedAdmissionsPhone || null,
     admissionsWhatsApp: campus.location.approvedAdmissionsWhatsApp || null,
     mapsShareUrl: permittedMapUrl(campus.location.mapsShareUrl, 'share'),
