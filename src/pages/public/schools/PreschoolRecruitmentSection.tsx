@@ -18,7 +18,8 @@ export default function PreschoolRecruitmentSection({ detail = false }: { detail
           <span className="text-sm font-medium text-slate-600">{job.locality} · {job.workMode}</span>
         </div>
         <h2 className="mt-4 text-3xl font-bold text-slate-950">{job.role}</h2>
-        <p className="mt-2 text-slate-700">On-site teaching position at {job.schoolName}, for preschool and pre-primary education only.</p>
+        <p className="mt-2 text-slate-700">On-site teaching position at {job.schoolName}, for preschool and pre-primary education only. {job.employmentLabel}.</p>
+        <p className="mt-2 text-sm text-slate-700">Work location: {job.streetAddress}, {job.locality} 500043, India.</p>
         <dl className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {[
             ['Monthly salary', '₹' + job.monthlySalaryINR.toLocaleString('en-IN')],
