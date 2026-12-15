@@ -60,3 +60,12 @@ test('Early Years pathway is shared by education and admissions, not daycare',()
   assert.match(page,/\['pre-primary', 'curriculum', 'admissions'\]\.includes\(detail.segment\)/);
   assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,EXPECTED_SCHOOL_PATHS);
 });
+
+test('parent search vocabulary and decision guidance remain on distinct approved pages',()=>{
+  const pre=getSchoolDetailPage(campus,'pre-primary');
+  assert.match(pre.title,/Play School/);
+  assert.ok(pre.faq.some(([q])=>q.includes('Nursery, LKG and UKG')));
+  assert.ok(getSchoolDetailPage(campus,'daycare').faq.some(([q])=>q.includes('near my home')));
+  assert.ok(getSchoolDetailPage(campus,'admissions').faq.some(([q])=>q.includes('compare before enrolling')));
+  assert.match(getSchoolDetailPage(campus,'curriculum').title,/Play-Based Early Learning/);
+});

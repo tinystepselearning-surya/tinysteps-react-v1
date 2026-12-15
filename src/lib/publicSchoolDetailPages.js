@@ -2,9 +2,9 @@
 // are read from the campus configuration; no inferred operational facts.
 const definitions = Object.freeze({
   'pre-primary': Object.freeze({
-    label: 'Pre-primary', heading: 'Preschool and pre-primary education',
-    title: 'Preschool & Pre-primary',
-    description: 'Explore early childhood education, learning priorities and questions about class placement',
+    label: 'Pre-primary', heading: 'Preschool, play school and pre-primary education',
+    title: 'Preschool, Play School & Pre-primary',
+    description: 'Explore nursery and kindergarten classes, play-based early learning and preschool admission guidance',
     programme: 'pre-primary',
     introduction: 'The early years shape how children see themselves as learners. Our vision is to nurture curious minds, confident voices and growing independence through purposeful early learning.',
     sections: [
@@ -15,6 +15,8 @@ const definitions = Object.freeze({
     ],
     faq: [
       ['Are preschool and pre-primary separate programmes?', 'These terms describe the early education offering at this campus. Ask the school which classes are available and appropriate for your child.'],
+      ['How do I choose a preschool or play school?', 'Visit the classroom and observe how teachers talk with children. Ask about play, language, early maths, independence, safety, daily routines and age-appropriate class placement. Compare actual experiences rather than choosing by a school name alone.'],
+      ['What do Nursery, LKG and UKG mean?', 'These are familiar names for stages of early education in India. Class names and age cut-offs vary between schools; use the Early Years class information on this page and discuss placement with the school.'],
       ['What should I ask about class placement?', 'Discuss your child’s age, previous learning experiences and readiness. Confirm the available classes and eligibility with the school.'],
       ['What are the school hours and fees?', 'Confirm the current school hours, fee schedule and admission availability with the school.'],
     ],
@@ -22,7 +24,7 @@ const definitions = Object.freeze({
   daycare: Object.freeze({
     label: 'Daycare', heading: 'Daycare and childcare',
     title: 'Daycare & Childcare',
-    description: 'Explore childcare and questions about routines, care hours and eligibility',
+    description: 'Explore daycare and childcare, daily routines, pickup arrangements, care hours and eligibility',
     programme: 'daycare',
     introduction: 'Choosing childcare is a deeply personal decision. Little Champs offers daycare as a distinct service, with the aim of helping families find care that fits their child’s needs and everyday routine.',
     sections: [
@@ -34,17 +36,19 @@ const definitions = Object.freeze({
     faq: [
       ['Is daycare offered at this campus?', 'Yes, daycare is a current offering. Confirm age eligibility, available places and care hours with the school.'],
       ['Can I combine daycare and pre-primary education?', 'Ask the school whether the current arrangements and timings can meet your child’s needs.'],
+      ['What should I look for in a daycare near my home?', 'Ask about supervision, authorised pickup, hygiene, rest, food, emergency contacts, communication with families and the daily schedule. Check the commute at your usual pickup and drop-off times.'],
       ['Are meals, rest arrangements or extended hours included?', 'Please confirm the actual arrangements and fees with the school before choosing care.'],
     ],
   }),
   curriculum: Object.freeze({
     label: 'Our approach', heading: 'Learning through discovery',
-    title: 'Early Childhood Learning Approach',
+    title: 'Play-Based Early Learning & Curriculum',
     description: 'Understand the educational vision of purposeful play, independence, language and curiosity',
     programme: 'not-sure',
     introduction: 'We believe early education should begin with a child’s curiosity. Our vision is to encourage children to explore, communicate, make choices and discover ideas for themselves. These examples illustrate the learning principles we aim to develop.',
     sections: [
       ['Purposeful play', 'A child building a tower can explore balance, size and problem-solving. Thoughtful questions encourage observation rather than simply giving an answer.'],
+      ['Hands-on early learning', 'Activities such as matching objects, pouring water between containers and sorting materials by shape or size can help children practise coordination, concentration and reasoning. These are examples of purposeful learning.'],
       ['Language and communication', 'Talking about a story, asking questions and explaining an idea are ways to build expression and listening.'],
       ['Growing independence', 'Small everyday choices and manageable responsibilities can help children develop confidence and self-direction.'],
       ['Learning with others', 'Cooperative activities, turn-taking and respectful conversation support social development.'],
@@ -58,8 +62,8 @@ const definitions = Object.freeze({
   }),
   admissions: Object.freeze({
     label: 'Admissions', heading: 'Find the right start for your child',
-    title: 'School Admissions & Campus Visits',
-    description: 'Explore preschool and daycare enquiries, class eligibility and campus visits',
+    title: 'Preschool Admissions & Campus Visits',
+    description: 'Find preschool admission guidance, nursery and kindergarten class placement, daycare enquiries and campus visits',
     programme: 'not-sure',
     introduction: 'Every child deserves a thoughtful beginning. Explore our preschool and daycare offerings, prepare for a campus visit and discuss the right next step for your family.',
     sections: [
@@ -70,6 +74,7 @@ const definitions = Object.freeze({
     faq: [
       ['How do I enquire about admission?', 'Choose a programme and enquiry purpose below. Contact the school using the available contact options.'],
       ['Does an enquiry reserve a seat?', 'No. An enquiry or contact click does not reserve a place or confirm a booking.'],
+      ['What should I compare before enrolling in a preschool?', 'Ask for the fee breakdown, class placement, daily routine, learning approach, school hours and admission process. If you need daycare or transport, confirm availability and separate charges before enrolling.'],
       ['How can I confirm eligibility and fees?', 'Contact the school to confirm the current terms and availability before enrolling.'],
     ],
   }),

@@ -109,7 +109,7 @@ function Campus({ campus, preview, submitEnquiry }: { campus: SchoolPreview; pre
       <section className="ts-sunrise-hero">
         <div className={frame + ' grid items-center gap-7 py-10 sm:py-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-12'}>
           <div><p className="mb-4 text-sm font-semibold uppercase tracking-wider text-[var(--ts-sunrise-text-purple)]">{campus.locality}, {campus.region} · Managed by {campus.managementName}</p>
-            <h1 className={display + ' text-[clamp(2.6rem,6vw,4.6rem)]'}>{campus.brandName}</h1>
+            <h1 className={display + ' text-[clamp(2.6rem,6vw,4.6rem)]'}>{campus.brandName} <span className="mt-2 block text-2xl sm:text-3xl">{campus.offerings.map(item => item.label).join(' & ')} in {campus.locality}</span></h1>
             <p className="mt-4 text-xl font-medium sm:text-2xl">{campus.offerings.map(item => item.label).join(' · ')}</p>
             <p className="mt-3 font-heading text-xl font-semibold leading-snug text-[var(--ts-sunrise-text-purple)] sm:text-2xl">Little learners. Big possibilities.</p>
             <p className="mt-5 max-w-xl text-lg leading-relaxed">{schoolCampusSummary(campus)}</p>
@@ -155,6 +155,7 @@ function Campus({ campus, preview, submitEnquiry }: { campus: SchoolPreview; pre
       </section>
       <section aria-labelledby="school-journey-heading" className={frame + ' py-9 sm:py-12'}>
         <h2 id="school-journey-heading" className="text-3xl font-bold">Planning your journey to {campus.brandName}</h2>
+        {campus.slug === 'dundigal' && <p className="mt-3 max-w-3xl leading-relaxed">Looking for a preschool, play school or daycare near Dundigal? Families comparing options in Gagillapur, Chetlapotharam, Gaddapotharam, Sambhupur and the area around Air Force Academy, Dundigal, can use the campus map to check their own route and travel time before arranging a visit. Little Champs has one campus in Dundigal; this does not indicate branches or transport coverage in those areas.</p>}
         <div className="mt-6 grid gap-5 md:grid-cols-3">{schoolVisitGuidance(campus).map(([title, copy], index) => <article key={title} className="border-t border-[var(--ts-sunrise-border)] pt-4"><span className="text-sm font-semibold text-[var(--ts-sunrise-text-purple)]">0{index + 1}</span><h3 className="mt-2 text-lg font-bold">{title}</h3><p className="mt-2 text-sm leading-relaxed text-[var(--ts-sunrise-body)]">{copy}</p></article>)}</div>
         {getSchoolDetailPage(campus, 'contact') && <Link to={campus.path + '/contact'} className="mt-6 inline-flex items-center gap-2 font-semibold underline underline-offset-4">Campus location and directions <SchoolLinkArrow /></Link>}
       </section>
