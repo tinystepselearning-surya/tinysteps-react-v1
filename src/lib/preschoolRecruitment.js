@@ -1,4 +1,6 @@
 // Recruitment is independent of campus marketing publication and online hiring.
+import { getPublicSchoolCampus } from './publicSchoolCampuses.js';
+const campus = getPublicSchoolCampus('dundigal');
 export const PRESCHOOL_RECRUITMENT = Object.freeze({
   status: 'open',
   datePosted: '2026-12-04',
@@ -6,7 +8,7 @@ export const PRESCHOOL_RECRUITMENT = Object.freeze({
   campusSlug: 'dundigal',
   schoolName: 'Little Champs',
   locality: 'Dundigal, Telangana',
-  streetAddress: 'Beside Sundar Chaitanya Ashram',
+  streetAddress: campus.location.approvedStreetAddress,
   employmentType: 'OTHER',
   employmentLabel: 'Contract-based employment',
   workMode: 'On-site',
@@ -56,7 +58,7 @@ export const PRESCHOOL_QUALITIES = Object.freeze([
   'Availability to work on-site at the Dundigal campus.',
 ]);
 export const PRESCHOOL_JOB_FAQS = Object.freeze([
-  { question: 'Where is the preschool teaching job?', answer: 'Little Champs, managed by Tiny Steps, ' + PRESCHOOL_RECRUITMENT.streetAddress + ', Dundigal, Telangana 500043, India. This is an on-site preschool and pre-primary teaching role.' },
+  { question: 'Where is the preschool teaching job?', answer: 'Little Champs, managed by Tiny Steps, ' + campus.location.approvedPostalAddress + '. This is an on-site preschool and pre-primary teaching role.' },
   { question: 'What are the salary and working hours?', answer: salaryLabel + ' per month, Monday to Friday, ' + hoursLabel + '.' },
   { question: 'What qualifications are required?', answer: PRESCHOOL_RECRUITMENT.qualification + ' Relevant preschool experience or early childhood training is welcome.' },
   { question: 'How do I apply?', answer: 'Submit your name and mobile number using the application form. The recruitment team will contact candidates regarding the next steps.' },
@@ -69,13 +71,13 @@ export function buildPreschoolJobSchema() {
     '@context': 'https://schema.org',
     '@type': 'JobPosting',
     title: job.role,
-    description: '<p>On-site preschool and pre-primary teaching at Little Champs, managed by Tiny Steps, Dundigal, Telangana. Four vacancies. ' + salaryLabel + ' per month. ' + hoursLabel + ', Monday to Friday. ' + job.employmentLabel + '. Location: ' + job.streetAddress + ', Dundigal, Telangana 500043, India. ' + job.joining + '</p><h3>Responsibilities</h3><ul>' + PRESCHOOL_RESPONSIBILITIES.map(item => '<li>' + item + '</li>').join('') + '</ul><h3>Qualifications</h3><ul>' + PRESCHOOL_QUALITIES.map(item => '<li>' + item + '</li>').join('') + '</ul>',
+    description: '<p>On-site preschool and pre-primary teaching at Little Champs, managed by Tiny Steps, Dundigal, Telangana. Four vacancies. ' + salaryLabel + ' per month. ' + hoursLabel + ', Monday to Friday. ' + job.employmentLabel + '. Location: ' + campus.location.approvedPostalAddress + '. ' + job.joining + '</p><h3>Responsibilities</h3><ul>' + PRESCHOOL_RESPONSIBILITIES.map(item => '<li>' + item + '</li>').join('') + '</ul><h3>Qualifications</h3><ul>' + PRESCHOOL_QUALITIES.map(item => '<li>' + item + '</li>').join('') + '</ul>',
     datePosted: job.datePosted,
     employmentType: job.employmentType,
     // Recruitment has no confirmed application deadline. Google recommends omitting validThrough in this case.
     identifier: { '@type': 'PropertyValue', name: 'Tiny Steps', value: 'preschool-teacher-dundigal-2026-12' },
     hiringOrganization: { '@type': 'Organization', name: 'Little Champs (managed by Tiny Steps)', sameAs: 'https://tinystepslearning.com/schools/dundigal' },
-    jobLocation: { '@type': 'Place', address: { '@type': 'PostalAddress', streetAddress: job.streetAddress, addressLocality: 'Dundigal', addressRegion: 'Telangana', postalCode: '500043', addressCountry: 'IN' } },
+    jobLocation: { '@type': 'Place', address: { '@type': 'PostalAddress', streetAddress: job.streetAddress, addressLocality: campus.locality, addressRegion: campus.region, postalCode: campus.postalCode, addressCountry: 'IN' }, hasMap: campus.location.mapsShareUrl },
     baseSalary: { '@type': 'MonetaryAmount', currency: 'INR', value: { '@type': 'QuantitativeValue', value: job.monthlySalaryINR, unitText: 'MONTH' } },
     totalJobOpenings: job.vacancyCount,
     directApply: true,

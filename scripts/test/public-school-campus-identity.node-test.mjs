@@ -23,9 +23,11 @@ test('published identity is immutable and incomplete pages are excluded from pub
   assert.throws(() => { campus.publication = 'draft'; }, TypeError);
 });
 test('map inputs are distinct from approved contact and coordinate facts', () => {
-  assert.equal(campus.location.mapsShareUrl, 'https://maps.app.goo.gl/ASwb7caAgbYhgJj56');
+  assert.equal(campus.location.mapsShareUrl, 'https://maps.app.goo.gl/fzqGiFbbZjFFZs1Z7');
   assert.equal(new URL(campus.location.mapsEmbedUrl).origin,'https://www.google.com');
-  for (const key of ['verifiedPlaceId','verifiedEntranceCoordinates','approvedPostalAddress','approvedAdmissionsPhone']) assert.equal(campus.location[key],null);
+  assert.equal(campus.location.approvedPostalAddress,'Dundigal - Naguloor Rd, beside Sundara Chaitanya Ashram, Dundigal, Telangana 500043, India');
+  assert.equal(campus.location.approvedStreetAddress,'Dundigal - Naguloor Rd, beside Sundara Chaitanya Ashram');
+  for (const key of ['verifiedPlaceId','verifiedEntranceCoordinates','approvedAdmissionsPhone']) assert.equal(campus.location[key],null);
 });
 
 test('owner-approved Early Years classes have exact age bands and themes', () => {

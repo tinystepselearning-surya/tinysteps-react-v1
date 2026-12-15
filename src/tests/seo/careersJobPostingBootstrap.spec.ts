@@ -50,6 +50,11 @@ describe('preschool recruitment open, online recruitment closed', () => {
     expect(form).toContain("'submitPreschoolTeacherInquiry'");
     expect(form).not.toContain("collection(db, 'teacherInquiries')");
     expect(read('src/pages/public/PreschoolTeacherJobPage.tsx')).toContain('buildPreschoolJobSchema()');
+    const jobPage = read('src/pages/public/PreschoolTeacherJobPage.tsx');
+    expect(jobPage).toContain('getSchoolPreview(PRESCHOOL_RECRUITMENT.campusSlug)');
+    expect(jobPage).toContain('showMap && campus.mapsEmbedUrl');
+    expect(jobPage).toContain('href={campus.mapsShareUrl}');
+    expect(jobPage).toContain('loading="lazy"');
     expect(preschool).not.toContain("'@type': 'JobPosting'");
     expect(preschool).not.toContain('teacherInquiries');
     expect(recruitment).toContain("status: 'open'");

@@ -31,6 +31,7 @@ export interface PublicSchoolCampus {
     listedAddress: string | null;
     listedPhone: string | null;
     approvedPostalAddress: string | null;
+    approvedStreetAddress?: string | null;
     approvedAdmissionsPhone: string | null;
     approvedAdmissionsWhatsApp: string | null;
     verifiedEntranceCoordinates: unknown;

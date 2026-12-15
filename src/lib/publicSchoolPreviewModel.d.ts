@@ -15,6 +15,7 @@ export interface SchoolPreview {
   earlyYears: EarlyYearsProgramme | null;
   media: SchoolMediaAsset[];
   address: string | null;
+  streetAddress?: string | null;
   admissionsPhone: string | null;
   admissionsWhatsApp: string | null;
   mapsShareUrl: string | null;

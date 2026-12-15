@@ -19,7 +19,8 @@ test('local discovery assigns each intent to a genuine existing campus page',()=
 });
 test('citation review does not mistake observed listing data for approved contact details',()=>{
   const review=getSchoolCitationReview(campus,{publishedPaths:PUBLIC_SCHOOL_INDEXABLE_PATHS});
-  assert.equal(review.approvedAddress,null);
+  assert.equal(review.approvedAddress,'Dundigal - Naguloor Rd, beside Sundara Chaitanya Ashram, Dundigal, Telangana 500043, India');
+  assert.ok(!review.blockers.includes('postal-address-unapproved'));
   assert.equal(review.approvedPhone,null);
   assert.equal(review.status,'pending-verification');
   assert.equal(review.officialWebsite,'https://tinystepslearning.com/schools/dundigal');
@@ -77,5 +78,5 @@ test('profile website handoff cannot infer ownership or live verification',()=>{
   assert.equal(getSchoolBusinessProfileDraft(campus,{publishedPaths:[preview.path],ownershipVerified:true}).websiteLinkStatus,'blocked');
   const reviewed=getSchoolBusinessProfileDraft(campus,{publishedPaths:[preview.path],ownershipVerified:true,livePageVerified:true});
   assert.equal(reviewed.websiteLinkStatus,'ready-for-owner-review');
-  assert.ok(reviewed.identityBlockers.includes('postal-address-unapproved'));
+  assert.ok(!reviewed.identityBlockers.includes('postal-address-unapproved'));
 });
