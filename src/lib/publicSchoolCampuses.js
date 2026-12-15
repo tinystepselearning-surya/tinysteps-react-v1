@@ -46,7 +46,7 @@ export const PUBLIC_SCHOOL_CAMPUSES = freeze([{
     mapsShareUrl: 'https://maps.app.goo.gl/fzqGiFbbZjFFZs1Z7',
     mapsEmbedUrl: 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d230397.20191129317!2d78.10685729453125!3d17.603686999999997!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3bcb8f00792ca8d7%3A0x50a55dea64e8aa4a!2sLittle%20champs%20play%20school%20and%20day%20care!5e1!3m2!1sen!2sin!4v1797356509573!5m2!1sen!2sin',
   },
-  pages: ['', 'programmes', 'pre-primary', 'daycare', 'curriculum', 'campus', 'teachers', 'admissions', 'fees', 'school-life', 'contact'].map(segment => ({ segment, publication: ['', 'pre-primary', 'daycare', 'curriculum', 'admissions', 'contact'].includes(segment) ? 'published' : 'draft' })).concat([{ segment: 'primary', publication: 'planned' }]),
+  pages: ['', 'programmes', 'pre-primary', 'daycare', 'curriculum', 'campus', 'teachers', 'admissions', 'fees', 'school-life', 'contact'].map(segment => ({ segment, publication: ['', 'pre-primary', 'daycare', 'curriculum', 'admissions', 'fees', 'contact'].includes(segment) ? 'published' : 'draft' })).concat([{ segment: 'primary', publication: 'planned' }]),
 }]);
 
 export function getPublicSchoolCampus(slug) {
