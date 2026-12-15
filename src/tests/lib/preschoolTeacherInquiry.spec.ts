@@ -11,8 +11,14 @@ describe('preschool teacher enquiry contract', () => {
     }
   });
   it('describes the actual onsite role only', () => {
-    expect(buildPreschoolJobSchema()).toMatchObject({'@type':'JobPosting',datePosted:'2026-12-04',baseSalary:{currency:'INR',value:{value:12000,unitText:'MONTH'}},jobLocation:{address:{addressLocality:'Dundigal',addressCountry:'IN'}},totalJobOpenings:4,directApply:true});
+    expect(buildPreschoolJobSchema()).toMatchObject({'@type':'JobPosting',datePosted:'2026-12-04',baseSalary:{currency:'INR',value:{value:15000,unitText:'MONTH'}},employmentType:'OTHER',jobLocation:{address:{streetAddress:'Beside Sundar Chaitanya Ashram',addressLocality:'Dundigal',addressCountry:'IN'}},totalJobOpenings:4,directApply:true});
     expect(buildPreschoolJobSchema()).not.toHaveProperty('jobLocationType');
+    expect(buildPreschoolJobSchema()).not.toHaveProperty('validThrough');
+    expect(buildPreschoolJobSchema()?.description).toContain('₹15,000 per month. 8:30 AM – 4:00 PM');
+    expect(PRESCHOOL_JOB_FAQS.some(f=>f.answer.includes('₹15,000') && f.answer.includes('8:30 AM – 4:00 PM'))).toBe(true);
+    expect(buildPreschoolJobSchema()?.description).toContain('Contract-based employment');
+    expect(buildPreschoolJobSchema()?.description).toContain('Beside Sundar Chaitanya Ashram');
+    expect(PRESCHOOL_JOB_FAQS.some(f=>f.answer.includes('Beside Sundar Chaitanya Ashram'))).toBe(true);
     expect(PRESCHOOL_JOB_FAQS.some(f=>f.answer.includes('name and mobile number'))).toBe(true);
   });
 });

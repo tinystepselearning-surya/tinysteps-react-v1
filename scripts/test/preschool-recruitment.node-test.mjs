@@ -1,18 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PRESCHOOL_RECRUITMENT, CAREERS_SEO, PRESCHOOL_RECRUITMENT_MESSAGE, buildPreschoolRecruitmentMailto } from '../../src/lib/preschoolRecruitment.js';
+import { PRESCHOOL_RECRUITMENT, CAREERS_SEO, PRESCHOOL_JOB_SEO, PRESCHOOL_RECRUITMENT_MESSAGE, buildPreschoolRecruitmentMailto } from '../../src/lib/preschoolRecruitment.js';
 
 test('owner-confirmed terms are represented in one recruitment configuration', () => {
   assert.equal(PRESCHOOL_RECRUITMENT.status,'open');
   assert.equal(PRESCHOOL_RECRUITMENT.category,'pre-primary-teaching');
   assert.equal(PRESCHOOL_RECRUITMENT.vacancyCount,4);
-  assert.equal(PRESCHOOL_RECRUITMENT.monthlySalaryINR,12000);
-  assert.equal(PRESCHOOL_RECRUITMENT.workingHours,'9:00 AM – 2:00 PM');
+  assert.equal(PRESCHOOL_RECRUITMENT.monthlySalaryINR,15000);
+  assert.equal(PRESCHOOL_RECRUITMENT.workingHours,'8:30 AM – 4:00 PM');
   assert.equal(PRESCHOOL_RECRUITMENT.workingDays,'Monday to Friday');
   assert.equal(PRESCHOOL_RECRUITMENT.joining,'Immediate joining preferred; 1 January 2027 also considered.');
   assert.match(PRESCHOOL_RECRUITMENT.qualification,/graduate degree.*fluency in English and patience/i);
-  assert.match(CAREERS_SEO.description,/Four.*₹12,000.*9 AM–2 PM.*Mon–Fri.*Immediate joining preferred.*Online recruitment remains closed/);
+  assert.match(CAREERS_SEO.description,/Four.*₹15,000.*8:30 AM – 4:00 PM.*Mon–Fri.*Immediate joining preferred.*Online recruitment remains closed/);
+  assert.match(PRESCHOOL_JOB_SEO.description,/₹15,000.*8:30 AM – 4:00 PM/);
 });
 test('official recruitment channels use preschool-specific messages and existing constants', () => {
   const url=buildPreschoolRecruitmentMailto('RavaliPriyaVannala@tinystepslearning.com');
