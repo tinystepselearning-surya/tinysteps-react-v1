@@ -12,16 +12,19 @@ export const PRESCHOOL_RECRUITMENT = Object.freeze({
   workMode: 'On-site',
   category: 'pre-primary-teaching',
   vacancyCount: 4,
-  monthlySalaryINR: 12000,
-  workingHours: '9:00 AM – 2:00 PM',
+  monthlySalaryINR: 15000,
+  workingHours: '8:30 AM – 4:00 PM',
   workingDays: 'Monday to Friday',
   joining: 'Immediate joining preferred; 1 January 2027 also considered.',
   qualification: 'Professional degree or any graduate degree, with fluency in English and patience.',
   subject: 'Preschool Teacher Enquiry — Little Champs, Dundigal',
 });
+const salaryLabel = '₹' + PRESCHOOL_RECRUITMENT.monthlySalaryINR.toLocaleString('en-IN');
+const hoursLabel = PRESCHOOL_RECRUITMENT.workingHours;
+
 export const CAREERS_SEO = Object.freeze({
   title: 'Preschool Teacher Careers in Dundigal | Little Champs | Tiny Steps',
-  description: 'Four preschool teacher vacancies at Little Champs, Dundigal. ₹12,000/month, 9 AM–2 PM, Mon–Fri. Immediate joining preferred. Online recruitment remains closed.',
+  description: 'Four preschool teacher vacancies at Little Champs, Dundigal. ' + salaryLabel + '/month, ' + hoursLabel + ', Mon–Fri. Immediate joining preferred. Online recruitment remains closed.',
   canonicalPath: '/careers',
   ogType: 'website',
 });
@@ -35,7 +38,7 @@ export function buildPreschoolRecruitmentMailto(email) {
 export const PRESCHOOL_JOB_PATH = '/careers/preschool-teacher-dundigal';
 export const PRESCHOOL_JOB_SEO = Object.freeze({
   title: 'Preschool Teacher Jobs in Dundigal | Little Champs',
-  description: 'Apply for preschool and pre-primary teacher jobs at Little Champs, Dundigal, Telangana. ₹12,000/month, Monday–Friday, 9 AM–2 PM. Name and mobile number only.',
+  description: 'Apply for preschool and pre-primary teacher jobs at Little Champs, Dundigal, Telangana. ' + salaryLabel + '/month, Monday–Friday, ' + hoursLabel + '. Name and mobile number only.',
   canonicalPath: PRESCHOOL_JOB_PATH,
   ogType: 'website',
 });
@@ -54,7 +57,7 @@ export const PRESCHOOL_QUALITIES = Object.freeze([
 ]);
 export const PRESCHOOL_JOB_FAQS = Object.freeze([
   { question: 'Where is the preschool teaching job?', answer: 'Little Champs, managed by Tiny Steps, ' + PRESCHOOL_RECRUITMENT.streetAddress + ', Dundigal, Telangana 500043, India. This is an on-site preschool and pre-primary teaching role.' },
-  { question: 'What are the salary and working hours?', answer: '₹12,000 per month, Monday to Friday, 9:00 AM–2:00 PM.' },
+  { question: 'What are the salary and working hours?', answer: salaryLabel + ' per month, Monday to Friday, ' + hoursLabel + '.' },
   { question: 'What qualifications are required?', answer: PRESCHOOL_RECRUITMENT.qualification + ' Relevant preschool experience or early childhood training is welcome.' },
   { question: 'How do I apply?', answer: 'Submit your name and mobile number using the application form. The recruitment team will contact candidates regarding the next steps.' },
   { question: 'Are online English teaching applications open?', answer: 'No. Online English teacher recruitment remains closed. This vacancy is for on-site preschool teaching only.' },
@@ -66,7 +69,7 @@ export function buildPreschoolJobSchema() {
     '@context': 'https://schema.org',
     '@type': 'JobPosting',
     title: job.role,
-    description: '<p>On-site preschool and pre-primary teaching at Little Champs, managed by Tiny Steps, Dundigal, Telangana. Four vacancies. ₹12,000 per month. 9:00 AM–2:00 PM, Monday to Friday. ' + job.employmentLabel + '. Location: ' + job.streetAddress + ', Dundigal, Telangana 500043, India. ' + job.joining + '</p><h3>Responsibilities</h3><ul>' + PRESCHOOL_RESPONSIBILITIES.map(item => '<li>' + item + '</li>').join('') + '</ul><h3>Qualifications</h3><ul>' + PRESCHOOL_QUALITIES.map(item => '<li>' + item + '</li>').join('') + '</ul>',
+    description: '<p>On-site preschool and pre-primary teaching at Little Champs, managed by Tiny Steps, Dundigal, Telangana. Four vacancies. ' + salaryLabel + ' per month. ' + hoursLabel + ', Monday to Friday. ' + job.employmentLabel + '. Location: ' + job.streetAddress + ', Dundigal, Telangana 500043, India. ' + job.joining + '</p><h3>Responsibilities</h3><ul>' + PRESCHOOL_RESPONSIBILITIES.map(item => '<li>' + item + '</li>').join('') + '</ul><h3>Qualifications</h3><ul>' + PRESCHOOL_QUALITIES.map(item => '<li>' + item + '</li>').join('') + '</ul>',
     datePosted: job.datePosted,
     employmentType: job.employmentType,
     // Recruitment has no confirmed application deadline. Google recommends omitting validThrough in this case.
