@@ -31,7 +31,10 @@ test('distinct school entity, map and page relationships do not invent facts', (
   assert.equal(location.hasMap,campus.mapsShareUrl);
   assert.equal(location.address.addressLocality,'Dundigal');
   assert.equal(location.address.addressCountry,'IN');
-  for(const key of ['telephone','sameAs','aggregateRating','review','geo','openingHours']) assert.equal(key in school,false);
+  for(const key of ['sameAs','aggregateRating','review','geo','openingHours']) assert.equal(key in school,false);
+  assert.equal(school.telephone,'+91 96183 98383');
+  const withoutPhone=buildSchoolCampusSeo({...campus,admissionsPhone:null}).jsonLd.find(node=>node['@type']==='Preschool');
+  assert.equal('telephone' in withoutPhone,false);
   for(const key of ['geo','telephone','openingHours']) assert.equal(key in location,false);
   assert.equal(location.address.streetAddress,'Dundigal - Naguloor Rd, beside Sundara Chaitanya Ashram');
   assert.deepEqual(school.address,location.address);
