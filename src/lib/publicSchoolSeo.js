@@ -23,7 +23,7 @@ export function schoolCampusSummary(campus) {
 
 export function schoolCampusFaq(campus) {
   return [
-    ['Where is ' + campus.brandName + ' located?', campus.brandName + ' is located in ' + locationText(campus) + '. Use the Google Maps link in the campus location section for directions.'],
+    ['Where is ' + campus.brandName + ' located?', campus.brandName + ' is located at ' + (campus.address || locationText(campus)) + '. Use the Google Maps link in the campus location section for directions.'],
     ['Who manages ' + campus.brandName + '?', campus.brandName + ' is managed by ' + campus.managementName + '.'],
     ['What does the school offer?', currentLabels(campus).join(' and ') + '.'],
     ...(hasOffering(campus, 'pre-primary') ? [['Are preschool and pre-primary separate offerings?', 'At this campus, preschool and pre-primary describe the early childhood education offering. Confirm age eligibility and class placement with the school.']] : []),
@@ -88,22 +88,25 @@ export function buildSchoolCampusSeo(campus, { preview = true } = {}) {
   // The broad internal campus model is independent of its current schema type.
   // Do not use a generic Organization type here: the shared Meta wrapper adds
   // Tiny Steps social profiles to Organization/EducationalOrganization nodes.
+  const postalAddress = {
+    '@type': 'PostalAddress', addressLocality: campus.locality,
+    addressRegion: campus.region, postalCode: campus.postalCode, addressCountry: 'IN',
+    ...(campus.streetAddress ? { streetAddress: campus.streetAddress } : {}),
+  };
+  const address = campus.address && !campus.streetAddress ? campus.address : postalAddress;
   const school = {
     '@context': context,
     '@type': hasOffering(campus, 'primary') ? 'School' : hasOffering(campus, 'pre-primary') ? 'Preschool' : 'School',
     '@id': schoolId, name: campus.brandName, url: meta.canonical,
     description: meta.description, parentOrganization: ref(ORG_ID),
     mainEntityOfPage: ref(meta.canonical + '#webpage'), location: ref(placeId),
-    ...(campus.address ? { address: campus.address } : {}),
+    ...(campus.address ? { address } : {}),
     ...(campus.admissionsPhone ? { telephone: campus.admissionsPhone } : {}),
   };
   const place = {
     '@context': context, '@type': 'Place', '@id': placeId,
     name: campus.brandName + ' — ' + campus.locality,
-    address: campus.address || {
-      '@type': 'PostalAddress', addressLocality: campus.locality,
-      addressRegion: campus.region, postalCode: campus.postalCode, addressCountry: 'IN',
-    },
+    address,
     ...(campus.mapsShareUrl ? { hasMap: campus.mapsShareUrl } : {}),
   };
   return { ...meta, jsonLd: [pageSchema(meta, schoolId), breadcrumbs(campus.path, campus.brandName), school, place] };
