@@ -17,7 +17,9 @@ test('directory and campus share one identity', () => {
 test('projection excludes planned stages and unapproved contact fields', () => {
   const view = getSchoolPreview('dundigal');
   assert.deepEqual(view.offerings.map(item => item.key),['pre-primary','daycare']);
-  assert.equal(view.address,null);
+  assert.equal(view.address,'Dundigal - Naguloor Rd, beside Sundara Chaitanya Ashram, Dundigal, Telangana 500043, India');
+  assert.equal(view.streetAddress,'Dundigal - Naguloor Rd, beside Sundara Chaitanya Ashram');
+  assert.equal(toSchoolPreview({...campus,location:{...campus.location,approvedPostalAddress:null}}).streetAddress,null);
   assert.equal(view.admissionsPhone,null);
   assert.equal(view.admissionsWhatsApp,null);
   assert.equal('listedPhone' in view,false);
