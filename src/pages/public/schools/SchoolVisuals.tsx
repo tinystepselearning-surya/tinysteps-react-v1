@@ -61,6 +61,7 @@ const detailStyles = {
   daycare: { label: 'Childcare', thought: 'Little routines. Meaningful connections.', words: ['Comfort', 'Care', 'Connection'], Icon: HeartHandshake, bg: 'var(--ts-sunrise-rose)', ink: 'var(--ts-sunrise-ink)', accent: 'var(--ts-sunrise-blush)' },
   curriculum: { label: 'Our learning vision', thought: 'The joy of finding things out.', words: ['Wonder', 'Try', 'Understand'], Icon: Sprout, bg: 'var(--ts-sunrise-lavender)', ink: 'var(--ts-sunrise-ink)', accent: 'var(--ts-sunrise-text-on-dark)' },
   admissions: { label: 'Your next step', thought: 'A thoughtful beginning for your family.', words: ['Explore', 'Visit', 'Decide'], Icon: Compass, bg: 'var(--ts-sunrise-cream)', ink: 'var(--ts-sunrise-ink)', accent: 'var(--ts-sunrise-sunset)' },
+  fees: { label: 'Plan your school year', thought: 'Clear fees. Informed choices.', words: ['Academic fees', 'Optional transport'], Icon: BookOpen, bg: 'var(--ts-sunrise-cream)', ink: 'var(--ts-sunrise-ink)', accent: 'var(--ts-sunrise-sunset)' },
   contact: { label: 'Visit us', thought: 'Come and get to know our school.', words: ['Find', 'Visit', 'Connect'], Icon: MapPin, bg: 'var(--ts-sunrise-blue)', ink: 'var(--ts-sunrise-ink)', accent: 'var(--ts-sunrise-ocean)' },
 } as const;
 
@@ -76,7 +77,7 @@ export function SchoolDetailVisual({ segment, compact = false }: { segment: stri
 export function SchoolDetailContent({ detail }: { detail: SchoolDetailPage }) {
   const isCurriculum = detail.segment === 'curriculum';
   const isJourney = detail.segment === 'admissions' || detail.segment === 'contact';
-  const heading = isCurriculum ? 'Ideas that guide our learning' : detail.segment === 'daycare' ? 'Care that fits your family' : detail.segment === 'pre-primary' ? 'Foundations that matter' : detail.segment === 'admissions' ? 'Three steps towards admission' : 'Make the most of your visit';
+  const heading = detail.segment === 'fees' ? 'Academic fees and planned transport' : isCurriculum ? 'Ideas that guide our learning' : detail.segment === 'daycare' ? 'Care that fits your family' : detail.segment === 'pre-primary' ? 'Foundations that matter' : detail.segment === 'admissions' ? 'Three steps towards admission' : 'Make the most of your visit';
   return <div>
     <h2 className="font-heading font-semibold text-3xl leading-tight tracking-tight sm:text-4xl">{heading}</h2>
     {isCurriculum ? <div className="mt-5 divide-y divide-[var(--ts-sunrise-border)] rounded-[1.5rem] border border-[var(--ts-sunrise-border)] bg-white px-5 sm:px-8">{detail.sections.map(([title, copy], index) => <article key={title} className="grid gap-2 py-5 sm:grid-cols-[3rem_1fr_1.6fr] sm:items-baseline sm:gap-5"><span className="font-heading font-semibold text-2xl text-[var(--ts-sunrise-text-purple)]">0{index + 1}</span><h3 className="text-lg font-bold">{title}</h3><p className="leading-relaxed text-[var(--ts-sunrise-body)]">{copy}</p></article>)}</div>
