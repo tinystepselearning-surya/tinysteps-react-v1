@@ -16,3 +16,7 @@ The owner requested open preschool teaching positions only. Use the existing /ca
 No applicant data is written to Firestore or analytics by this section. No JobPosting schema is introduced on the multi-purpose careers listing. A future single-job detail page can support it after its posting date and verified application details are available.
 
 Careers recruitment is independent of campus website publication; it does not link to unpublished campus pages. Preserve the historical online recruitment details, prior closed-cycle URL anchor and admin-only teacherInquiries rules. No production deployment in this phase.
+
+## Owner-confirmed amendment — 15 December 2026
+
+The advertised monthly salary is now ₹15,000 and staff working hours are 8:30 AM–4:00 PM, Monday to Friday. These replace the original salary and hours above. All other recruitment terms are unchanged by this amendment. The dedicated job page, shared recruitment section, SEO metadata, FAQs and JobPosting schema must agree with the updated recruitment configuration.
