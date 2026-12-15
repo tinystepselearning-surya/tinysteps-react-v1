@@ -11,18 +11,17 @@ test('admissions options reflect actual offerings only', () => {
   assert.throws(() => buildSchoolContactActions(campus,'daycare','confirmed'),TypeError);
 });
 test('unapproved numbers never generate contact links', () => {
-  assert.equal(campus.admissionsPhone,null);
-  assert.equal(campus.admissionsWhatsApp,null);
-  const actions=buildSchoolContactActions(campus,'daycare','campus-visit');
+  const unapproved={...campus,admissionsPhone:null,admissionsWhatsApp:null};
+  const actions=buildSchoolContactActions(unapproved,'daycare','campus-visit');
   assert.equal(actions.phoneHref,null);
   assert.equal(actions.whatsappHref,null);
   assert.equal(actions.directionsHref,campus.mapsShareUrl);
 });
 test('approved phone and WhatsApp are independent destinations', () => {
-  const phoneOnly=buildSchoolContactActions({...campus,admissionsPhone:'+91 12345 67890'});
+  const phoneOnly=buildSchoolContactActions({...campus,admissionsPhone:'+91 12345 67890',admissionsWhatsApp:null});
   assert.equal(phoneOnly.phoneHref,'tel:+911234567890');
   assert.equal(phoneOnly.whatsappHref,null);
-  const whatsappOnly=buildSchoolContactActions({...campus,admissionsWhatsApp:'+91 12345 67890'},'daycare','campus-visit');
+  const whatsappOnly=buildSchoolContactActions({...campus,admissionsPhone:null,admissionsWhatsApp:'+91 12345 67890'},'daycare','campus-visit');
   assert.equal(whatsappOnly.phoneHref,null);
   const url=new URL(whatsappOnly.whatsappHref);
   assert.equal(url.origin,'https://wa.me');
@@ -31,8 +30,9 @@ test('approved phone and WhatsApp are independent destinations', () => {
   for(const value of ['8886637457','javascript:alert(1)','+91 12?text=a','+0 123456789','+123']) assert.equal(normalizeSchoolContactNumber(value),null);
 });
 test('interaction events do not pretend to be leads, bookings or admissions', () => {
-  assert.equal(buildSchoolContactEvent(campus,'daycare','admissions','phone','admissions'),null);
-  assert.equal(buildSchoolContactEvent(campus,'daycare','admissions','whatsapp','admissions'),null);
+  const unapproved={...campus,admissionsPhone:null,admissionsWhatsApp:null};
+  assert.equal(buildSchoolContactEvent(unapproved,'daycare','admissions','phone','admissions'),null);
+  assert.equal(buildSchoolContactEvent(unapproved,'daycare','admissions','whatsapp','admissions'),null);
   const event=buildSchoolContactEvent(campus,'daycare','campus-visit','directions','visit');
   assert.deepEqual(event,{name:'school_contact_click',params:{category:'owned_school',item_id:'dundigal',program:'daycare',intent:'campus-visit',interaction_type:'directions',placement:'visit'}});
   assert.throws(()=>buildSchoolContactEvent(campus,'daycare','admissions','generate_lead','visit'),TypeError);
@@ -75,7 +75,9 @@ test('prepared campaign URLs are blocked until their release evidence is supplie
   assert.equal(draft.length,17);
   assert.ok(draft.every(item=>item.status==='blocked' && item.blockers.includes('destination-not-published')));
   const paid=draft.find(item=>item.campaignKey==='google-search-ads'&&item.target==='daycare');
-  assert.ok(paid.blockers.includes('admissions-contact-not-approved'));
+  assert.ok(!paid.blockers.includes('admissions-contact-not-approved'));
+  assert.ok(paid.blockers.includes('contact-delivery-not-verified'));
+  assert.ok(getSchoolCampaignReadiness({...campus,admissionsPhone:null,admissionsWhatsApp:null}).find(item=>item.campaignKey==='google-search-ads'&&item.target==='daycare').blockers.includes('admissions-contact-not-approved'));
   assert.ok(paid.blockers.includes('measurement-not-verified'));
   const verified=getSchoolCampaignReadiness({...campus,admissionsWhatsApp:'+91 12345 67890'},{
     publishedPaths:[campus.path,campus.path+'/daycare'],livePageVerified:true,contactDeliveryVerified:true,measurementVerified:true,
@@ -121,4 +123,18 @@ test('class-specific form selection preserves broad existing contact semantics',
   assert.equal(schoolEnquiryContactGroup(campus,'daycare'),'daycare');
   assert.equal(schoolEnquiryContactGroup(campus,'primary'),'not-sure');
   assert.equal(schoolEnquiryContactGroup({...campus,offerings:[]},'k1'),'not-sure');
+});
+
+test('owner-approved school number generates both real destinations without claiming delivery',()=>{
+  const actions=buildSchoolContactActions(campus,'daycare','campus-visit');
+  assert.equal(actions.phoneHref,'tel:+919618398383');
+  const url=new URL(actions.whatsappHref);
+  assert.equal(url.origin,'https://wa.me');
+  assert.equal(url.pathname,'/919618398383');
+  assert.match(url.searchParams.get('text'),/Little Champs.*Dundigal.*campus visit.*Daycare/);
+  for(const channel of ['phone','whatsapp']){
+    const event=buildSchoolContactEvent(campus,'daycare','admissions',channel,'admissions');
+    assert.equal(event.name,'school_contact_click');
+    assert.doesNotMatch(JSON.stringify(event),/96183|919618398383/);
+  }
 });
