@@ -21,7 +21,11 @@ test('citation review does not mistake observed listing data for approved contac
   const review=getSchoolCitationReview(campus,{publishedPaths:PUBLIC_SCHOOL_INDEXABLE_PATHS});
   assert.equal(review.approvedAddress,'Dundigal - Naguloor Rd, beside Sundara Chaitanya Ashram, Dundigal, Telangana 500043, India');
   assert.ok(!review.blockers.includes('postal-address-unapproved'));
-  assert.equal(review.approvedPhone,null);
+  assert.equal(review.approvedPhone,'+919618398383');
+  assert.ok(!review.blockers.includes('campus-phone-unapproved'));
+  const unapproved=getSchoolCitationReview({...campus,location:{...campus.location,approvedAdmissionsPhone:null}});
+  assert.equal(unapproved.approvedPhone,null);
+  assert.ok(unapproved.blockers.includes('campus-phone-unapproved'));
   assert.equal(review.status,'pending-verification');
   assert.equal(review.officialWebsite,'https://tinystepslearning.com/schools/dundigal');
   assert.ok(review.blockers.includes('business-profile-ownership-unverified'));
@@ -63,7 +67,7 @@ test('Business Profile handoff preserves the existing identity and uses only cur
   assert.doesNotMatch(draft.proposedDescription,/https?:|₹|best preschool|primary school|guarantee/i);
   assert.equal(draft.businessHours,null);
   assert.equal(draft.reviewRequestLink,null);
-  assert.equal(draft.approvedPhone,null);
+  assert.equal(draft.approvedPhone,'+919618398383');
   assert.deepEqual(draft.approvedCampusPhotos,[]);
   assert.equal(getSchoolBusinessProfileDraft({...campus,offerings:campus.offerings.filter(item=>item.key!=='daycare')}).categoryCandidates.includes('Day care center'),false);
 });
