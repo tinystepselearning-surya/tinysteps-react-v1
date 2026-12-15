@@ -7,6 +7,7 @@ export const APPROVED_SCHOOL_AND_RECRUITMENT_ROUTES = Object.freeze([
   '/schools/dundigal/daycare',
   '/schools/dundigal/curriculum',
   '/schools/dundigal/admissions',
+  '/schools/dundigal/fees',
   '/schools/dundigal/contact',
   '/careers/preschool-teacher-dundigal',
 ]);

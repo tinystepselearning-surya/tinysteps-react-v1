@@ -29,6 +29,7 @@ const PUBLIC_ANALYTICS_STATIC_PATHS = new Set([
   "/schools/dundigal/daycare",
   "/schools/dundigal/curriculum",
   "/schools/dundigal/admissions",
+  "/schools/dundigal/fees",
   "/schools/dundigal/contact",
   "/free-balloon-pop-phonics-game-for-kids",
   "/free-english-games-for-kids",

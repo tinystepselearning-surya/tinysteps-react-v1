@@ -98,6 +98,7 @@ function Directory({ preview, campuses }: { preview: boolean; campuses: SchoolPr
 function Campus({ campus, preview, submitEnquiry }: { campus: SchoolPreview; preview: boolean; submitEnquiry?: SubmitSchoolEnquiry }) {
   const seo = buildSchoolCampusSeo(campus, { preview });
   const faq = schoolCampusFaq(campus);
+  const fees = getSchoolDetailPage(campus, 'fees');
   const [programme, setProgramme] = useState('not-sure');
   const [intent, setIntent] = useState<SchoolEnquiryIntent>('admissions');
   const enquiryAvailable = import.meta.env.DEV || Boolean(submitEnquiry || campus.admissionsPhone || campus.admissionsWhatsApp);
@@ -140,6 +141,12 @@ function Campus({ campus, preview, submitEnquiry }: { campus: SchoolPreview; pre
         </div>
       </section>
       {campus.earlyYears && <section className={frame + ' py-9 sm:py-12'}><EarlyYearsPathway programme={campus.earlyYears} enquiryHref={enquiryAvailable ? "#admissions" : undefined} onChooseClass={chooseClass} /></section>}
+      {fees && <section id="fees" aria-labelledby="school-fees-heading" className={frame + ' scroll-mt-8 py-9 sm:py-12'}>
+        <h2 id="school-fees-heading" className={display + ' text-3xl sm:text-4xl'}>{fees.heading}</h2>
+        <p className="mt-3 max-w-3xl leading-relaxed">{fees.introduction}</p>
+        <dl className="mt-6 grid gap-4 sm:grid-cols-3">{fees.sections.slice(0, 3).map(([label, amount]) => <div key={label} className={card}><dt className="font-semibold">{label}</dt><dd className="mt-2 leading-relaxed">{amount}</dd></div>)}</dl>
+        <Link to={fees.path} className="mt-5 inline-flex min-h-11 items-center gap-2 font-semibold underline underline-offset-4">View full fees and planned transport pricing <SchoolLinkArrow /></Link>
+      </section>}
       <SchoolCampusGallery campus={campus} />
       <section id="admissions" tabIndex={-1} className={frame + ' scroll-mt-8 py-10 sm:py-14'}>
         <h2 className={display + ' text-3xl sm:text-5xl'}>Find the right start for your child</h2>
@@ -192,7 +199,7 @@ function Detail({ campus, detail, preview, submitEnquiry }: { campus: SchoolPrev
       {detail.segment === 'contact' && <section className="bg-[var(--ts-sunrise-blue)]"><div className={frame + ' grid gap-8 py-12 md:grid-cols-2'}><div><h2 className="text-3xl font-bold">Campus location</h2><p className="mt-4 font-semibold">{campus.brandName}</p><p className="mt-2">{campus.address ?? campus.locality + ', ' + campus.region + ' ' + campus.postalCode + ', ' + campus.country}</p></div><PreviewMap key={campus.slug} campus={campus} /></div></section>}
       <section id="school-enquiry" tabIndex={-1} className={frame + ' scroll-mt-8 py-9 sm:py-12'}>
         <h2 className="text-3xl font-bold">Talk to the school</h2>
-        <SchoolAdmissionsActions campus={campus} programme={programme} onProgrammeChange={setProgramme} intent={intent} onIntentChange={setIntent} submitEnquiry={submitEnquiry} />
+        {detail.segment === 'fees' ? <Link to={campus.path + '/admissions#school-enquiry'} className={primary + ' mt-4'}>Enquire about fees and admission</Link> : <SchoolAdmissionsActions campus={campus} programme={programme} onProgrammeChange={setProgramme} intent={intent} onIntentChange={setIntent} submitEnquiry={submitEnquiry} />}
       </section>
       <section className={frame + ' py-9 sm:py-12'}>
         <h2 className="text-3xl font-bold">Frequently asked questions</h2>

@@ -7,17 +7,17 @@ import { buildSchoolDetailSeo, createPublishedSchoolSeo, PUBLIC_SCHOOL_INDEXABLE
 import { readFileSync } from 'node:fs';
 
 const campus=getSchoolPreview('dundigal');
-const paths=['pre-primary','daycare','curriculum','admissions','contact'];
+const paths=['pre-primary','daycare','curriculum','admissions','contact','fees'];
 test('finite detail catalogue respects current offering and page availability',()=>{
   assert.deepEqual(getSchoolDetailPages(campus).map(page=>page.segment),paths);
-  for(const invalid of ['primary','fees','teachers','campus','unknown','__proto__']) assert.equal(getSchoolDetailPage(campus,invalid),null);
+  for(const invalid of ['primary','teachers','campus','unknown','__proto__']) assert.equal(getSchoolDetailPage(campus,invalid),null);
   assert.equal(getSchoolDetailPage({...campus,offerings:campus.offerings.filter(item=>item.key!=='daycare')},'daycare'),null);
   assert.equal(getSchoolDetailPage({...campus,detailSegments:[]},'pre-primary'),null);
 });
 test('each page has distinct metadata, parent content and campus identity',()=>{
   const pages=getSchoolDetailPages(campus);
-  assert.equal(new Set(pages.map(page=>page.title)).size,5);
-  assert.equal(new Set(pages.map(page=>page.description)).size,5);
+  assert.equal(new Set(pages.map(page=>page.title)).size,6);
+  assert.equal(new Set(pages.map(page=>page.description)).size,6);
   for(const detail of pages){
     const seo=buildSchoolDetailSeo(campus,detail.segment);
     assert.equal(seo.canonicalPath,campus.path+'/'+detail.segment);
@@ -27,14 +27,15 @@ test('each page has distinct metadata, parent content and campus identity',()=>{
     assert.equal(web.about['@id'],'https://tinystepslearning.com/schools/dundigal#school');
     assert.equal(seo.jsonLd.find(node=>node['@type']==='BreadcrumbList').itemListElement.length,4);
     assert.equal(seo.jsonLd.some(node=>node['@type']==='Preschool'||node['@type']==='FAQPage'),false);
-    assert.doesNotMatch(JSON.stringify(detail),/₹|9:00 AM|CBSE|IB curriculum|Grade 1|guaranteed/i);
+    assert.doesNotMatch(JSON.stringify(detail),/9:00 AM|CBSE|IB curriculum|Grade 1|guaranteed/i);
+    if(detail.segment!=='fees') assert.doesNotMatch(JSON.stringify(detail),/₹/);
   }
 });
 test('publication metadata supports known detail pages only when parity is explicitly satisfied',()=>{
   assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,EXPECTED_SCHOOL_PATHS);
   const requestedPaths=['/schools',campus.path,...paths.map(segment=>campus.path+'/'+segment)];
   const result=createPublishedSchoolSeo({requestedPaths,renderedPaths:requestedPaths,campuses:getSchoolPreviewDirectory()});
-  assert.equal(Object.keys(result).length,7);
+  assert.equal(Object.keys(result).length,8);
   assert.match(result[campus.path+'/daycare'].robots,/^index, follow/);
   assert.throws(()=>createPublishedSchoolSeo({requestedPaths:['/schools',campus.path+'/daycare'],renderedPaths:['/schools',campus.path+'/daycare'],campuses:getSchoolPreviewDirectory()}),/campus homepage/);
 });
@@ -68,4 +69,24 @@ test('parent search vocabulary and decision guidance remain on distinct approved
   assert.ok(getSchoolDetailPage(campus,'daycare').faq.some(([q])=>q.includes('near my home')));
   assert.ok(getSchoolDetailPage(campus,'admissions').faq.some(([q])=>q.includes('compare before enrolling')));
   assert.match(getSchoolDetailPage(campus,'curriculum').title,/Play-Based Early Learning/);
+});
+
+test('approved 2027–28 Dundigal fees are public, conditional, and isolated from billing',()=>{
+  const detail=getSchoolDetailPage(campus,'fees');
+  assert.equal(detail.heading,'Preschool fees for 2027–28');
+  for(const [pattern,monthly,annual] of [[/^Pre-K/,'4,000','40,000'],[/^K1/,'4,500','45,000'],[/^K2/,'5,000','50,000'],[/Up to 2 km/,'1,500','15,000'],[/Over 2 to 4 km/,'2,000','20,000'],[/Over 4 to 6 km/,'2,500','25,000']]){
+    const row=detail.sections.find(([name])=>pattern.test(name));
+    assert.ok(row);
+    assert.ok(row[1].includes('₹'+monthly+' per month; ₹'+annual+' for 10 payable months.'));
+  }
+  assert.match(detail.introduction,/not yet confirmed operational/);
+  assert.match(detail.sections.find(([name])=>name.includes('Over 4 to 6 km'))[1],/Future coverage/);
+  assert.match(detail.faq.find(([q])=>q.includes('existing contracts'))[1],/unchanged/);
+  assert.equal(getSchoolDetailPage({...campus,slug:'other'},'fees'),null);
+  assert.equal(getSchoolDetailPage({...campus,earlyYears:null},'fees'),null);
+  assert.ok(PUBLIC_SCHOOL_INDEXABLE_PATHS.includes(campus.path+'/fees'));
+  const page=readFileSync(new URL('../../src/pages/public/schools/SchoolWebsitePreviewPage.tsx',import.meta.url),'utf8');
+  assert.ok(page.includes("getSchoolDetailPage(campus, 'fees')"));
+  assert.ok(page.includes("fees.sections.slice(0, 3)"));
+  assert.ok(page.includes("campus.path + '/admissions#school-enquiry'"));
 });

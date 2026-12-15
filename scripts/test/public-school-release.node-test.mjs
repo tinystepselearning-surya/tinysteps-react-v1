@@ -11,13 +11,13 @@ import { SITEMAP_STATIC_ROUTES, PRERENDER_STATIC_ROUTES } from '../seo-route-inv
 const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
 const campuses=getSchoolPreviewDirectory();
 const root=campuses[0].path;
-test('current release publishes exactly the seven owner-approved routes and no draft routes',()=>{
+test('current release publishes exactly the eight owner-approved routes and no draft routes',()=>{
   assert.deepEqual(getPublishedSchoolPaths(),EXPECTED_SCHOOL_PATHS);
   assert.deepEqual(SCHOOL_PRODUCTION_RENDERED_PATHS,EXPECTED_SCHOOL_PATHS);
   assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,EXPECTED_SCHOOL_PATHS);
   const published=getPublishedSchoolDirectory(SCHOOL_PRODUCTION_RENDERED_PATHS);
   assert.equal(published.length,1);
-  assert.deepEqual(published[0].detailSegments,['pre-primary','daycare','curriculum','admissions','contact']);
+  assert.deepEqual(published[0].detailSegments,['pre-primary','daycare','curriculum','admissions','fees','contact']);
   assert.equal(published[0].admissionsPhone,null);
   assert.equal(published[0].admissionsWhatsApp,null);
   assert.equal(published[0].address,'Dundigal - Naguloor Rd, beside Sundara Chaitanya Ashram, Dundigal, Telangana 500043, India');
@@ -29,7 +29,7 @@ test('exact production routes are limited to implemented approved pages',()=>{
   const projected=getPublishedSchoolDirectory(approved);
   assert.equal(projected.length,1);
   assert.deepEqual(projected[0].detailSegments,['pre-primary']);
-  for(const path of [root+'/primary',root+'/fees','/school','/schools/unknown']) assert.throws(()=>resolveSchoolProductionPaths([...approved,path],campuses),/publication mismatch/);
+  for(const path of [root+'/primary',root+'/teachers','/school','/schools/unknown']) assert.throws(()=>resolveSchoolProductionPaths([...approved,path],campuses),/publication mismatch/);
 });
 test('production uses exact registry paths and draft-only preview routes',()=>{
   const routes=read('src/app/routes.tsx');
