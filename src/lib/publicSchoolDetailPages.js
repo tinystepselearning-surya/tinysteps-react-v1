@@ -1,3 +1,5 @@
+import { schoolCatchmentGuidance } from './publicSchoolCampuses.js';
+
 // Finite editorial catalogue for physical school pages. Confirmed class facts
 // are read from the campus configuration; no inferred operational facts.
 // Owner-approved public disclosure for Dundigal, academic year 2027–28 only.
@@ -91,6 +93,8 @@ const definitions = Object.freeze({
       ['Purposeful play', 'A child building a tower can explore balance, size and problem-solving. Thoughtful questions encourage observation rather than simply giving an answer.'],
       ['Hands-on early learning', 'Activities such as matching objects, pouring water between containers and sorting materials by shape or size can help children practise coordination, concentration and reasoning. These are examples of purposeful learning.'],
       ['Language and communication', 'Talking about a story, asking questions and explaining an idea are ways to build expression and listening.'],
+      ['Montessori-inspired practical experiences', 'Examples include transferring objects with a spoon, matching shapes and returning materials to their places. These activities can support concentration, coordination and independence; they do not imply formal Montessori certification.'],
+      ['Physical development and expression', 'Movement games, balancing, drawing, music and simple dramatic play give children ways to explore their bodies, express ideas and practise coordination.'],
       ['Growing independence', 'Small everyday choices and manageable responsibilities can help children develop confidence and self-direction.'],
       ['Learning with others', 'Cooperative activities, turn-taking and respectful conversation support social development.'],
       ['Observing progress', 'Meaningful observation starts with what a child can do, what they are beginning to understand and where they may need guidance. Progress should reflect the child, not just a completed worksheet.'],
@@ -111,6 +115,7 @@ const definitions = Object.freeze({
       ['Choose a programme', 'Consider pre-primary education, daycare or ask the school for guidance about your family’s needs.'],
       ['Visit the campus', 'See where the school is located and arrange a suitable time to visit.'],
       ['Confirm admission details', 'Review eligibility, class placement, available places, fees and required documents before enrolment.'],
+      ['Prepare for your first visit', 'Bring questions about the child’s daily routine, language, interests, care needs and previous learning experience. Ask which enrolment documents are required; do not send sensitive records through an initial enquiry.'],
     ],
     faq: [
       ['How do I enquire about admission?', 'Choose a programme and enquiry purpose below. Contact the school using the available contact options.'],
@@ -145,8 +150,13 @@ export function getSchoolDetailPage(campus, segment) {
   if (definition.programme !== 'not-sure' && !campus.offerings.some(item => item.key === definition.programme)) return null;
   return {
     ...definition,
+    sections: [
+      ...definition.sections,
+      ...(segment === 'contact' && schoolCatchmentGuidance(campus) ? [['Visiting from nearby areas', schoolCatchmentGuidance(campus)]] : []),
+    ],
     faq: [
       ...definition.faq,
+      ...(segment === 'contact' && campus.address ? [['What is the exact campus address?', campus.address + '. Use the Google Maps directions link on this page.']] : []),
       ...(['pre-primary', 'admissions'].includes(segment) && campus.offerings.some(item => item.key === 'pre-primary') && campus.earlyYears?.classes?.length ? [[
         'Which Early Years classes are available?',
         campus.earlyYears.classes.map(level => level.name + ' (' + level.familiarName + '), ages ' + level.minAge + '–' + level.maxAge + ' years — ' + level.theme).join('; ') + '. Confirm the age cut-off and class placement with the school.',
