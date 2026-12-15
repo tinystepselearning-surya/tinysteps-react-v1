@@ -6,10 +6,10 @@ import { toSchoolPreview } from './publicSchoolPreviewModel.js';
 // Editorial intent ownership, not keyword volumes or measured rankings.
 export function getSchoolSearchIntents(campus) {
   const groups = [
-    ['brand-and-location', 'home', ['school name', 'preschool in the campus locality']],
-    ['early-education', 'pre-primary', ['preschool', 'pre-primary', 'class eligibility']],
-    ['childcare', 'daycare', ['daycare', 'childcare']],
-    ['learning-approach', 'curriculum', ['play-based learning', 'early childhood education']],
+    ['brand-and-location', 'home', ['school name', 'preschool in the campus locality', 'play school near me', 'preschool comparison']],
+    ['early-education', 'pre-primary', ['preschool', 'play school', 'nursery', 'kindergarten', 'LKG', 'UKG', 'pre-primary', 'class eligibility']],
+    ['childcare', 'daycare', ['daycare', 'childcare', 'daycare near me']],
+    ['learning-approach', 'curriculum', ['play-based learning', 'early childhood education', 'early learning centre']],
     ['admission-decision', 'admissions', ['admissions', 'fees and eligibility enquiries']],
     ['visit-and-directions', 'contact', ['school location', 'campus visit', 'directions']],
   ];
