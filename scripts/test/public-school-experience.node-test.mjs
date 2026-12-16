@@ -102,6 +102,8 @@ test('founder section uses only approved leadership media and links to the canon
   const asset=campus.media.find(asset=>asset.placement==='leadership');
   assert.ok(asset);
   assert.equal(asset.src,'/images/schools/dundigal/priya-office.webp');
+  assert.ok(existsSync(new URL('../../public'+asset.src,import.meta.url)));
+  assert.equal(getSchoolPreview('dundigal').media.find(item=>item.placement==='leadership')?.src,asset.src);
   assert.deepEqual([asset.width,asset.height],[1672,941]);
   assert.deepEqual(getApprovedSchoolMedia({...campus,media:[{...asset,publication:'draft'}]}),[]);
   assert.deepEqual(getApprovedSchoolMedia({...campus,media:[{...asset,publication:'approved',publicationRightsConfirmed:false}]}),[]);
