@@ -154,7 +154,7 @@ function Campus({ campus, preview, submitEnquiry }: { campus: SchoolPreview; pre
           <div className="lc-hero-copy">
             <p className="lc-hero-location"><span className="lc-status-dot" aria-hidden="true" /> {campus.locality} · Managed by {campus.managementName}</p>
             <h1 id="school-landing-title" className="lc-hero-title font-heading font-bold">{campus.brandName}<span>{campus.offerings.map(item => item.key === 'pre-primary' ? 'Preschool' : item.label.toLowerCase()).join(' & ')} in {campus.locality}</span></h1>
-            <p className="lc-hero-tagline font-heading">Little learners.<br /> Big possibilities.</p>
+            <p className="lc-hero-tagline font-heading">A joyful start to learning.</p>
             <div className="lc-hero-actions">
               <a href="#admissions" onClick={() => setIntent('admissions')} className="lc-hero-primary">{enquiryAvailable ? 'Enquire now' : 'Explore admissions'} <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" /></a>
               <a href="#visit" className="lc-hero-secondary">Visit campus</a>
