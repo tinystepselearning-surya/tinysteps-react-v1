@@ -47,6 +47,7 @@ test('photo-free layout never displays a fake or placeholder campus photograph',
   assert.match(visuals,/loading="eager" fetchPriority="high"/);
   assert.match(visuals,/width=\{hero.width\} height=\{hero.height\}/);
   assert.match(visuals,/motion-reduce:transform-none/);
+  assert.match(visuals,/lc-hero-image/);
   assert.match(visuals,/h-auto w-full/);
   assert.match(visuals,/width=\{asset.width\} height=\{asset.height\}/);
   assert.match(visuals,/loading="lazy"/);
@@ -78,7 +79,8 @@ test('school pages reuse Tiny Steps public sunrise tokens and motion conventions
   assert.match(page,/ts-sunrise-hero/);
   assert.match(page,/logo-header-compact\.webp/);
   assert.match(page,/font-heading font-bold/);
-  assert.match(visuals,/ts-sunrise-dark-band/);
+  assert.match(page,/ts-sunrise-dark-band/); // Preserve shared footer treatment.
+  assert.match(read('src/pages/public/schools/school-landing.css'),/\.lc-hero-fallback\s*\{/);
   assert.match(visuals,/motion-safe:transition-transform/);
   assert.match(actions,/motion-safe:transition-colors/);
   for(const source of [page,visuals,actions]){
@@ -120,4 +122,30 @@ test('founder section uses only approved leadership media and links to the canon
   assert.ok(visuals.includes('to="/team/vannala-ravali-priya"'));
   assert.ok(page.indexOf('<SchoolFounderSection campus={campus} />')>page.indexOf('<SchoolHeroVisual campus={campus} />'));
   assert.ok(page.indexOf('<SchoolFounderSection campus={campus} />')<page.indexOf('<section id="programmes"'));
+});
+
+test('immersive campus hero uses a real image and scoped responsive styling',()=>{
+  const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
+  const page=read('src/pages/public/schools/SchoolWebsitePreviewPage.tsx');
+  const css=read('src/pages/public/schools/school-landing.css');
+  assert.match(page,/lc-hero-photo/);
+  assert.match(page,/lc-hero-content/);
+  assert.ok(page.indexOf('<SchoolHeroVisual campus={campus} />')<page.indexOf('className="lc-hero-content"'));
+  assert.match(css,/object-fit:\s*cover/);
+  assert.match(css,/prefers-reduced-motion/);
+  assert.match(css,/\.lc-landing/);
+  assert.doesNotMatch(css,/background-attachment:\s*fixed|@import\s+url/);
+});
+
+test('campus discovery links and founder topics are functional, with no synthetic audio or autoplay',()=>{
+  const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
+  const page=read('src/pages/public/schools/SchoolWebsitePreviewPage.tsx');
+  const visual=read('src/pages/public/schools/SchoolVisuals.tsx');
+  const css=read('src/pages/public/schools/school-landing.css');
+  assert.match(page,/aria-label="Explore Little Champs"/);
+  assert.match(page,/href="#visit"/);
+  assert.match(visual,/<details key=\{title\}/);
+  assert.match(css,/\.lc-hero-copy\s*\{[^}]*margin-left:auto/);
+  assert.match(css,/aspect-ratio:16\/9/);
+  assert.doesNotMatch(visual,/<audio|autoplay/i);
 });

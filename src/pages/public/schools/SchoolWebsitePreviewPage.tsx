@@ -1,10 +1,11 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link, NavLink, useParams } from 'react-router-dom';
 import { Menu, X, MapPin, BookOpen, HeartHandshake, ArrowRight } from 'lucide-react';
 import ScrollToTop from '../../../components/common/ScrollToTop';
 import { SchoolHeroVisual, SchoolFounderSection, SchoolLearningPrinciples, SchoolCampusGallery, SchoolLinkArrow, SchoolDetailVisual, SchoolDetailContent, SchoolFaq } from './SchoolVisuals';
 import { getSchoolDetailPage, getSchoolDetailPages, getSchoolDecisionLinks, type SchoolDetailPage } from '../../../lib/publicSchoolDetailPages.js';
 import EarlyYearsPathway from './EarlyYearsPathway';
+import './school-landing.css';
 import { schoolVisitGuidance } from '../../../lib/publicSchoolLocalDiscovery.js';
 import { schoolCatchmentGuidance } from '../../../lib/publicSchoolCampuses.js';
 import Meta from '../../../components/common/Meta';
@@ -73,37 +74,55 @@ function SchoolFooter({ campus }: { campus?: SchoolPreview }) {
 const schoolPosts = ['C5SVoj6yBDA', 'C9upmijSvil', 'C_cc7gXSQl2', 'Dc2203bI_30'];
 
 function DundigalInstagram() {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [index, setIndex] = useState<number | null>(null);
-  const url = index === null ? null : 'https://www.instagram.com/p/' + schoolPosts[index] + '/';
+  const gallery = useRef<HTMLDivElement>(null);
+  const [loadedPosts, setLoadedPosts] = useState<string[]>([]);
 
-  return <section aria-labelledby="school-instagram" className="bg-[var(--ts-sunrise-blue)]">
-    <div className={frame + ' flex flex-wrap items-center justify-between gap-5 py-8'}>
-      <div>
-        <h2 id="school-instagram" className="text-2xl font-bold sm:text-3xl">Life at Little Champs</h2>
-        <a className="mt-2 inline-block font-semibold underline underline-offset-4" href="https://www.instagram.com/tinysteps.littlechamps/" target="_blank" rel="noopener noreferrer">@tinysteps.littlechamps on Instagram</a>
-      </div>
-      <button type="button" className={primary} aria-haspopup="dialog" onClick={() => {
-        dialog.current?.showModal();
-        setIndex(0);
-      }}>View {schoolPosts.length} posts <ArrowRight aria-hidden="true" className="ml-2 h-5 w-5" /></button>
-    </div>
-    <dialog ref={dialog} aria-label="Little Champs Instagram posts" onClose={() => setIndex(null)}
-      className="m-auto w-full max-w-md rounded-3xl bg-white p-0 text-[var(--ts-sunrise-ink)] backdrop:bg-black/60">
-      <div className="flex items-center justify-between px-4">
-        <span aria-live="polite" className="font-semibold">{index !== null && <>Post {index + 1} of {schoolPosts.length}</>}</span>
-        <button type="button" aria-label="Close posts" className="p-3" onClick={() => dialog.current?.close()}><X aria-hidden="true" /></button>
-      </div>
-      {url && index !== null && <>
-        <iframe key={url} title={'Little Champs Instagram post ' + (index + 1)} src={url + 'embed/'}
-          className="block h-[min(62dvh,640px)] w-full border-0" referrerPolicy="no-referrer" allowFullScreen />
-        <div className="flex flex-wrap items-center justify-between gap-2 p-3">
-          <button type="button" className="min-h-11 px-2 font-semibold" onClick={() => setIndex((index + schoolPosts.length - 1) % schoolPosts.length)}>Previous</button>
-          <a className="py-2 text-sm underline" href={url} target="_blank" rel="noopener noreferrer">Open in Instagram</a>
-          <button type="button" className="min-h-11 px-2 font-semibold" onClick={() => setIndex((index + 1) % schoolPosts.length)}>Next</button>
+  useEffect(() => {
+    const cards = gallery.current?.querySelectorAll<HTMLElement>('[data-instagram-post]');
+    if (!cards?.length) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      // Native iframe lazy loading is the fallback in older browsers.
+      setLoadedPosts(schoolPosts.slice());
+      return;
+    }
+    const observer = new IntersectionObserver(entries => {
+      const visible: string[] = [];
+      for (const entry of entries) {
+        if (!entry.isIntersecting || entry.intersectionRatio <= 0) continue;
+        const id = (entry.target as HTMLElement).dataset.instagramPost;
+        if (id && schoolPosts.includes(id)) visible.push(id);
+        observer.unobserve(entry.target);
+      }
+      if (visible.length) setLoadedPosts(previous => [...new Set([...previous, ...visible])]);
+    }, { threshold: 0.01 });
+    cards.forEach(card => observer.observe(card));
+    return () => observer.disconnect();
+  }, []);
+
+  return <section aria-labelledby="school-instagram" className="lc-social-section bg-[var(--ts-sunrise-blue)]">
+    <div className="lc-social-inner">
+      <div className="lc-social-header">
+        <div>
+          <p className="lc-eyebrow">A little glimpse into our days</p>
+          <h2 id="school-instagram" className={display + ' text-3xl sm:text-4xl'}>Life at Little Champs</h2>
         </div>
-      </>}
-    </dialog>
+        <a className="lc-social-profile" href="https://www.instagram.com/tinysteps.littlechamps/" target="_blank" rel="noopener noreferrer">@tinysteps.littlechamps <ArrowRight aria-hidden="true" className="h-4 w-4" /></a>
+      </div>
+      <p className="lc-social-swipe">Swipe to explore more school moments.</p>
+      <div ref={gallery} className="lc-social-grid" role="region" aria-label="School Instagram gallery" tabIndex={0}>
+        {schoolPosts.map((post,index)=>{
+          const url='https://www.instagram.com/p/'+post+'/';
+          return <article key={post} data-instagram-post={post} className={'lc-social-card lc-social-card-'+(index+1)}>
+            <div className="lc-social-media">
+              {loadedPosts.includes(post) ?
+                <iframe title={'Little Champs Instagram post '+(index+1)} src={url+'embed/'} loading="lazy" referrerPolicy="no-referrer" allowFullScreen className="lc-social-embed" /> :
+                <div className="lc-social-placeholder" aria-hidden="true"><span className="lc-social-placeholder-icon">▷</span><span>School moments</span></div>}
+            </div>
+            <a className="lc-social-post-link" href={url} target="_blank" rel="noopener noreferrer" aria-label={'Open post '+(index+1)+' on Instagram'}>Open in Instagram <ArrowRight aria-hidden="true" className="h-4 w-4" /></a>
+          </article>;
+        })}
+      </div>
+    </div>
   </section>;
 }
 
@@ -142,72 +161,82 @@ function Campus({ campus, preview, submitEnquiry }: { campus: SchoolPreview; pre
   const [intent, setIntent] = useState<SchoolEnquiryIntent>('admissions');
   const enquiryAvailable = import.meta.env.DEV || Boolean(submitEnquiry || campus.admissionsPhone || campus.admissionsWhatsApp);
   const chooseClass = (key: string) => { setProgramme(key); setIntent('admissions'); };
-  return <div data-ts-surface="public" className="flex min-h-screen flex-col font-body print:block print:min-h-0">
+  return <div data-ts-surface="public" className="lc-landing flex min-h-screen flex-col font-body print:block print:min-h-0">
     <Meta title={seo.title} description={seo.description} canonical={seo.canonical} robots={seo.robots} jsonLd={seo.jsonLd} ogImage={seo.ogImage} />
     <Header campus={campus} preview={preview} enquiryHref={enquiryAvailable ? "#admissions" : undefined} enquiryAvailable={enquiryAvailable} />
     <main id="school-main" tabIndex={-1} className="flex-1 print:block">
-      <section className="ts-sunrise-hero">
-        <div className={frame + (hasHeroPhoto ? ' grid gap-6 py-7 sm:py-10' : ' grid items-center gap-7 py-10 sm:py-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-12')}>
-          <div className={hasHeroPhoto ? 'grid items-center gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)]' : undefined}><div><p className="mb-4 text-sm font-semibold uppercase tracking-wider text-[var(--ts-sunrise-text-purple)]">{campus.locality}, {campus.region} · Managed by {campus.managementName}</p>
-            <h1 className={display + ' text-[clamp(2.6rem,6vw,4.6rem)]'}>{campus.brandName} <span className="mt-2 block text-2xl sm:text-3xl">{campus.offerings.map(item => item.label).join(' & ')} in {campus.locality}</span></h1>
-            {!hasHeroPhoto && <p className="mt-4 text-xl font-medium sm:text-2xl">{campus.offerings.map(item => item.label).join(' · ')}</p>}
-            <p className="mt-3 font-heading text-xl font-semibold leading-snug text-[var(--ts-sunrise-text-purple)] sm:text-2xl">Little learners. Big possibilities.</p>
-            </div><div><p className="mt-5 max-w-xl text-lg leading-relaxed">{schoolCampusSummary(campus)}</p>
-            <p className="mt-3 max-w-xl text-base leading-relaxed text-[var(--ts-sunrise-body)]">Our vision is to nurture curiosity, confidence and independence through meaningful early learning.</p>
-            <div className="mt-8 flex flex-wrap gap-3"><a href="#admissions" onClick={() => setIntent('admissions')} className={primary}>{enquiryAvailable ? 'Enquire about admissions' : 'Explore admissions'}</a><a href="#programmes" className={secondary}>Our programmes</a></div></div>
+      <section className={'ts-sunrise-hero lc-hero ' + (hasHeroPhoto ? 'lc-hero-photo' : 'lc-hero-fallback')} aria-labelledby="school-landing-title">
+        <SchoolHeroVisual campus={campus} />
+        <div className="lc-hero-content">
+          {hasHeroPhoto && <div className="lc-hero-caption"><MapPin aria-hidden="true" className="h-4 w-4" /> Inside our {campus.locality} campus</div>}
+          <div className="lc-hero-copy">
+            <p className="lc-hero-location"><span className="lc-status-dot" aria-hidden="true" /> {campus.locality} · Managed by {campus.managementName}</p>
+            <h1 id="school-landing-title" className="lc-hero-title font-heading font-bold">{campus.brandName}<span>{campus.offerings.map(item => item.key === 'pre-primary' ? 'Preschool' : item.label.toLowerCase()).join(' & ')} in {campus.locality}</span></h1>
+            <p className="lc-hero-tagline font-heading">A joyful start to learning.</p>
+            <div className="lc-hero-actions">
+              <a href="#admissions" onClick={() => setIntent('admissions')} className="lc-hero-primary">{enquiryAvailable ? 'Enquire now' : 'Explore admissions'} <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" /></a>
+              <a href="#visit" className="lc-hero-secondary">Visit campus</a>
+            </div>
           </div>
-          <SchoolHeroVisual campus={campus} />
         </div>
       </section>
-      <section id="approach" className={frame + ' scroll-mt-8 py-10 sm:py-14'}>
+      <nav className="lc-quick-dock" aria-label="Explore Little Champs">
+        {[
+          { href: campus.earlyYears?.classes.length ? '#early-years' : '#programmes', Icon: BookOpen, title: 'Early years', detail: campus.earlyYears?.classes.length ? 'Ages '+Math.min(...campus.earlyYears.classes.map(level=>level.minAge))+'–'+Math.max(...campus.earlyYears.classes.map(level=>level.maxAge)) : 'Explore programmes' },
+          { href: '#school-offering-daycare', Icon: HeartHandshake, title: 'Daycare', detail: 'Care & discovery' },
+          { href: '#approach', Icon: ArrowRight, title: 'Our approach', detail: 'Learn through play' },
+          { href: '#meet-priya', Icon: MapPin, title: 'Meet Priya', detail: 'Academic leadership' }
+        ].filter(item=>item.title!=='Daycare'||campus.offerings.some(offering=>offering.key==='daycare')).filter(item=>item.title!=='Meet Priya'||campus.slug==='dundigal').map(({href,Icon,title,detail},index)=><a key={title} href={href} className={'lc-dock-item lc-tone-'+index}><span className="lc-dock-icon"><Icon aria-hidden="true" className="h-5 w-5" /></span><span><strong>{title}</strong><small>{detail}</small></span><ArrowRight aria-hidden="true" className="lc-dock-arrow h-4 w-4" /></a>)}
+      </nav>
+      <section id="approach" className={frame + ' lc-section lc-approach scroll-mt-8 py-10 sm:py-14'}>
         <p className="text-sm font-semibold uppercase tracking-widest text-[var(--ts-sunrise-text-purple)]">Our educational vision</p>
         <h2 className={display + ' mt-3 text-3xl sm:text-5xl'}>Childhood is a time to discover</h2>
-        <p className="mt-4 max-w-3xl text-lg leading-relaxed">We believe a strong foundation begins with children who enjoy asking questions, trying new ideas and expressing themselves.</p>
+        <p className="lc-intro">{schoolCampusSummary(campus)} We believe in childhood filled with questions, creativity and meaningful discovery.</p>
         <SchoolLearningPrinciples />
         {getSchoolDetailPage(campus, 'curriculum') && <Link to={campus.path + '/curriculum'} className="mt-7 inline-flex items-center gap-2 font-semibold underline underline-offset-4">Explore our learning approach <SchoolLinkArrow /></Link>}
       </section>
       <SchoolFounderSection campus={campus} />
-      <section id="programmes" className="scroll-mt-8 bg-[var(--ts-sunrise-lavender)]">
-        <div className={frame + ' py-10 sm:py-14'}>
-          <h2 className={display + ' text-3xl sm:text-5xl'}>Two offerings. One thoughtful beginning.</h2>
+      <section id="programmes" className="lc-programmes scroll-mt-8 bg-[var(--ts-sunrise-lavender)]">
+        <div className={frame + ' lc-section py-10 sm:py-14'}>
+          <p className="lc-eyebrow">Find your child's path</p><h2 className={display + ' text-3xl sm:text-5xl'}>Small steps. Different journeys.</h2>
           <p className="mt-3 max-w-2xl text-lg">Explore early education and childcare as separate offerings, each with its own purpose.</p>
           <div className="mt-8 grid gap-5 md:grid-cols-2">{campus.offerings.map(offering => {
             const copy = offeringCopy[offering.key];
-            return <article key={offering.key} className={card}><span className="mb-5 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--ts-sunrise-blue)] text-[var(--ts-sunrise-navy)]">{offering.key === 'daycare' ? <HeartHandshake aria-hidden="true" className="h-7 w-7" /> : <BookOpen aria-hidden="true" className="h-7 w-7" />}</span><h3 className="text-2xl font-bold">{copy?.title ?? offering.label}</h3>{offering.key === 'pre-primary' && campus.earlyYears && <p className="mt-2 text-sm font-semibold text-[var(--ts-sunrise-text-purple)]">{campus.earlyYears.title} · {campus.earlyYears.classes.map(level => level.name).join(' · ')}</p>}<p className="mt-4 leading-relaxed">{copy?.description ?? 'Contact the school for programme details.'}</p>
+            return <article id={'school-offering-'+offering.key} key={offering.key} className={card + ' lc-offering lc-offering-'+offering.key}><span className="mb-5 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--ts-sunrise-blue)] text-[var(--ts-sunrise-navy)]">{offering.key === 'daycare' ? <HeartHandshake aria-hidden="true" className="h-7 w-7" /> : <BookOpen aria-hidden="true" className="h-7 w-7" />}</span><h3 className="text-2xl font-bold">{copy?.title ?? offering.label}</h3>{offering.key === 'pre-primary' && campus.earlyYears && <p className="mt-2 text-sm font-semibold text-[var(--ts-sunrise-text-purple)]">{campus.earlyYears.title} · {campus.earlyYears.classes.map(level => level.name).join(' · ')}</p>}<p className="mt-4 leading-relaxed">{copy?.description ?? 'Contact the school for programme details.'}</p>
               {copy && <><p className="mt-5 text-xs font-semibold uppercase tracking-wider text-[var(--ts-sunrise-text-purple)]">Explore the essentials</p><ul className="mt-3 list-disc space-y-2 pl-5">{copy.questions.map(question => <li key={question}>{question}</li>)}</ul></>}
               <div className="mt-6 flex flex-wrap gap-4">{getSchoolDetailPage(campus, offering.key) && <Link to={campus.path + '/' + offering.key} className="font-semibold underline">Explore {copy?.title ?? offering.label}</Link>}{enquiryAvailable && <a href="#admissions" onClick={() => chooseClass(offering.key)} className="inline-flex min-h-11 items-center font-semibold underline">Enquire about {copy?.title ?? offering.label}</a>}</div>
             </article>;
           })}</div>
         </div>
       </section>
-      {campus.earlyYears && <section className={frame + ' py-9 sm:py-12'}><EarlyYearsPathway programme={campus.earlyYears} enquiryHref={enquiryAvailable ? "#admissions" : undefined} onChooseClass={chooseClass} /></section>}
-      {fees && <section id="fees" aria-labelledby="school-fees-heading" className={frame + ' scroll-mt-8 py-9 sm:py-12'}>
-        <h2 id="school-fees-heading" className={display + ' text-3xl sm:text-4xl'}>{fees.heading}</h2>
+      {campus.earlyYears && <section id="early-years" className={frame + ' lc-section lc-pathway scroll-mt-8 py-9 sm:py-12'}><EarlyYearsPathway programme={campus.earlyYears} enquiryHref={enquiryAvailable ? "#admissions" : undefined} onChooseClass={chooseClass} /></section>}
+      {fees && <section id="fees" aria-labelledby="school-fees-heading" className={frame + ' lc-section lc-fees scroll-mt-8 py-9 sm:py-12'}>
+        <p className="lc-eyebrow">Plan ahead with clarity</p><h2 id="school-fees-heading" className={display + ' text-3xl sm:text-4xl'}>{fees.heading}</h2>
         <p className="mt-3 max-w-3xl leading-relaxed">{fees.introduction}</p>
         <dl className="mt-6 grid gap-4 sm:grid-cols-3">{fees.sections.slice(0, 3).map(([label, amount]) => <div key={label} className={card}><dt className="font-semibold">{label}</dt><dd className="mt-2 leading-relaxed">{amount}</dd></div>)}</dl>
         <Link to={fees.path} className="mt-5 inline-flex min-h-11 items-center gap-2 font-semibold underline underline-offset-4">View full fees and planned transport pricing <SchoolLinkArrow /></Link>
       </section>}
       <SchoolCampusGallery campus={campus} />
       {campus.slug === 'dundigal' && <DundigalInstagram />}
-      <section id="admissions" tabIndex={-1} className={frame + ' scroll-mt-8 py-10 sm:py-14'}>
-        <h2 className={display + ' text-3xl sm:text-5xl'}>Find the right start for your child</h2>
+      <section id="admissions" tabIndex={-1} className={frame + ' lc-section lc-admissions scroll-mt-8 py-10 sm:py-14'}>
+        <p className="lc-eyebrow">Your next step</p><h2 className={display + ' text-3xl sm:text-5xl'}>Find the right start for your child</h2>
         <p className="mt-4 max-w-3xl text-lg">We encourage families to understand the learning approach, ask questions and experience the campus before making a decision.</p>
         <SchoolAdmissionsActions campus={campus} programme={programme} onProgrammeChange={setProgramme} intent={intent} onIntentChange={setIntent} submitEnquiry={submitEnquiry} />
         <div className="mt-6 grid gap-3 md:grid-cols-3">{[['01', 'Explore the offerings', 'Understand the difference between early education and daycare.'], ['02', 'Plan a campus visit', 'Find the campus and prepare questions about learning, routines and care.'], ['03', 'Discuss admission', 'Confirm eligibility, availability, fees and next steps with the school.']].map(([num, title, description]) => <article key={num} className={card}><p className="font-semibold text-[var(--ts-sunrise-text-purple)]">{num}</p><h3 className="mt-3 text-xl font-bold">{title}</h3><p className="mt-3">{description}</p></article>)}</div>
       </section>
-      <section id="visit" className="scroll-mt-8 bg-[var(--ts-sunrise-blue)]">
+      <section id="visit" className="lc-visit scroll-mt-8 bg-[var(--ts-sunrise-blue)]">
         <div className={frame + ' grid gap-8 py-14 md:grid-cols-2 sm:py-20'}>
           <div><h2 className="text-3xl font-bold">Visit our campus</h2><p className="mt-4 text-lg font-semibold">{campus.brandName}</p><p className="mt-2">{campus.address ?? campus.locality + ', ' + campus.region + ' ' + campus.postalCode + ', ' + campus.country}</p><p className="mt-5">Ask about the learning spaces, classroom routines, teacher guidance and care arrangements when visiting.</p>{enquiryAvailable && <a href="#admissions" onClick={() => setIntent('campus-visit')} className={primary + ' mt-5'}>Request a campus visit</a>}</div>
           <PreviewMap key={campus.slug} campus={campus} />
         </div>
       </section>
-      <section aria-labelledby="school-journey-heading" className={frame + ' py-9 sm:py-12'}>
+      <section aria-labelledby="school-journey-heading" className={frame + ' lc-section lc-journey py-9 sm:py-12'}>
         <h2 id="school-journey-heading" className="text-3xl font-bold">Planning your journey to {campus.brandName}</h2>
         {schoolCatchmentGuidance(campus) && <p className="mt-3 max-w-3xl leading-relaxed">{schoolCatchmentGuidance(campus)}</p>}
         <div className="mt-6 grid gap-5 md:grid-cols-3">{schoolVisitGuidance(campus).map(([title, copy], index) => <article key={title} className="border-t border-[var(--ts-sunrise-border)] pt-4"><span className="text-sm font-semibold text-[var(--ts-sunrise-text-purple)]">0{index + 1}</span><h3 className="mt-2 text-lg font-bold">{title}</h3><p className="mt-2 text-sm leading-relaxed text-[var(--ts-sunrise-body)]">{copy}</p></article>)}</div>
         {getSchoolDetailPage(campus, 'contact') && <Link to={campus.path + '/contact'} className="mt-6 inline-flex items-center gap-2 font-semibold underline underline-offset-4">Campus location and directions <SchoolLinkArrow /></Link>}
       </section>
-      <section id="faq" className={frame + ' py-10 sm:py-14'}>
+      <section id="faq" className={frame + ' lc-section lc-faq py-10 sm:py-14'}>
         <h2 className="text-3xl font-bold">Questions parents often ask</h2>
         <SchoolFaq entries={faq} />
       </section>
