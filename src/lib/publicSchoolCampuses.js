@@ -28,7 +28,19 @@ export const PUBLIC_SCHOOL_CAMPUSES = freeze([{
   region: 'Telangana',
   country: 'India',
   postalCode: '500043',
-  media: [], // Add actual campus photos only after rights and content approval.
+  // Owner confirmed parental permission for the original campus photograph on 16 December 2026.
+  media: [{
+    src: '/images/schools/dundigal/indoor-playroom.webp',
+    alt: 'Indoor playroom at Little Champs Preschool and Day Care in Dundigal with slides, a swing, colourful murals and green play flooring',
+    width: 1672, height: 941, placement: 'hero', kind: 'campus-photo',
+    publication: 'approved', publicationRightsConfirmed: true, depictsActualCampus: true,
+  }, {
+    // Original office photograph selected by the owner; remote asset verified.
+    src: '/images/schools/dundigal/priya-office.webp',
+    alt: 'Priya, founder of Tiny Steps Learning, in the Little Champs school office in Dundigal',
+    width: 1672, height: 941, placement: 'leadership', kind: 'campus-photo',
+    publication: 'approved', publicationRightsConfirmed: true, depictsActualCampus: true,
+  }],
   earlyYears: {
     title: 'Early Years Programme',
     classes: [

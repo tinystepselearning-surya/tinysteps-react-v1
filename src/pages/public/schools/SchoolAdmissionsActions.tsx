@@ -14,7 +14,7 @@ export function trackSchoolContact(campus: SchoolPreview, programme: string, int
   if (event) trackEvent(event.name, event.params);
 }
 
-export default function SchoolAdmissionsActions({ campus, programme, onProgrammeChange, initialIntent = 'admissions', intent: selectedIntent, onIntentChange, submitEnquiry }: { campus: SchoolPreview; programme: string; onProgrammeChange: (value: string) => void; initialIntent?: SchoolEnquiryIntent; intent?: SchoolEnquiryIntent; onIntentChange?: (intent: SchoolEnquiryIntent) => void; submitEnquiry?: SubmitSchoolEnquiry }) {
+export default function SchoolAdmissionsActions({ campus, programme, onProgrammeChange, initialIntent = 'admissions', intent: selectedIntent, onIntentChange, submitEnquiry, contactOnly = false }: { campus: SchoolPreview; programme: string; onProgrammeChange: (value: string) => void; initialIntent?: SchoolEnquiryIntent; intent?: SchoolEnquiryIntent; onIntentChange?: (intent: SchoolEnquiryIntent) => void; submitEnquiry?: SubmitSchoolEnquiry; contactOnly?: boolean }) {
   const [localIntent, setLocalIntent] = useState<SchoolEnquiryIntent>(initialIntent);
   const intent = selectedIntent ?? localIntent;
   const setIntent = onIntentChange ?? setLocalIntent;
@@ -22,7 +22,7 @@ export default function SchoolAdmissionsActions({ campus, programme, onProgramme
   const actions = buildSchoolContactActions(campus, contactGroup, intent);
   const options = schoolEnquiryChoices(campus);
   const track = (channel: SchoolContactChannel) => trackSchoolContact(campus, contactGroup, intent, channel, 'admissions');
-  const showForm = import.meta.env.DEV || Boolean(submitEnquiry);
+  const showForm = !contactOnly && (import.meta.env.DEV || Boolean(submitEnquiry));
   const hasContact = Boolean(actions.phoneHref || actions.whatsappHref);
   return <div className="mt-5 ts-sunrise-card rounded-[1.75rem] p-4 sm:p-6">
     {showForm ? <SchoolEnquiryForm campus={campus} programme={programme} onProgrammeChange={onProgrammeChange} intent={intent} onIntentChange={setIntent} submitEnquiry={submitEnquiry} /> : <>

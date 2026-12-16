@@ -592,7 +592,8 @@ export default function AdminDashboard({ portal = 'admin' }: AdminDashboardProps
     const validTabs = isFounderPortal ? FOUNDER_VALID_TABS : ADMIN_VALID_TABS;
 
     if (tabFromUrl === 'leads') {
-      setLeadsWorkspaceView(params.get('leadView') === 'demos' ? 'demos' : 'leads');
+      const leadView = params.get('leadView');
+      setLeadsWorkspaceView(leadView === 'demos' || leadView === 'offline-schools' ? leadView : 'leads');
     } else {
       setLeadsWorkspaceView('leads');
     }
@@ -620,7 +621,7 @@ export default function AdminDashboard({ portal = 'admin' }: AdminDashboardProps
       setLeadsWorkspaceView(nextView);
       const params = new URLSearchParams(location.search);
       params.set('tab', 'leads');
-      if (nextView === 'demos') params.set('leadView', 'demos');
+      if (nextView !== 'leads') params.set('leadView', nextView);
       else params.delete('leadView');
       navigate(`${basePath}?${params.toString()}`, { replace: true });
     });

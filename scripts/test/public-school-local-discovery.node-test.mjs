@@ -68,7 +68,10 @@ test('Business Profile handoff preserves the existing identity and uses only cur
   assert.equal(draft.businessHours,null);
   assert.equal(draft.reviewRequestLink,null);
   assert.equal(draft.approvedPhone,'+919618398383');
-  assert.deepEqual(draft.approvedCampusPhotos,[]);
+  assert.deepEqual(draft.approvedCampusPhotos,preview.media);
+  assert.ok(draft.approvedCampusPhotos.some(photo=>photo.placement==='leadership'&&photo.src.endsWith('/priya-office.webp')));
+  assert.deepEqual(getSchoolBusinessProfileDraft({...campus,media:[]}).approvedCampusPhotos,[]);
+  assert.deepEqual(getSchoolBusinessProfileDraft({...campus,media:campus.media.map(photo=>({...photo,publicationRightsConfirmed:false}))}).approvedCampusPhotos,[]);
   assert.equal(getSchoolBusinessProfileDraft({...campus,offerings:campus.offerings.filter(item=>item.key!=='daycare')}).categoryCandidates.includes('Day care center'),false);
 });
 test('profile website handoff cannot infer ownership or live verification',()=>{

@@ -14,3 +14,5 @@ export interface SchoolDetailPage {
 export const SCHOOL_DETAIL_SEGMENTS: readonly string[];
 export function getSchoolDetailPage(campus: SchoolPreview | null, segment: string): SchoolDetailPage | null;
 export function getSchoolDetailPages(campus: SchoolPreview): SchoolDetailPage[];
+
+export function getSchoolDecisionLinks(campus: SchoolPreview | null, segment: string): {path:string;label:string}[];

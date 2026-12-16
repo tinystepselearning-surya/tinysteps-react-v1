@@ -84,6 +84,8 @@ export function buildSchoolCampusSeo(campus, { preview = true } = {}) {
   if (!campus || !campus.offerings.length) throw new TypeError('Campus with current offerings required');
   const title = campus.brandName + ' | ' + currentLabels(campus).join(' & ') + ' in ' + campus.locality;
   const meta = metadata(campus.path, title, schoolCampusSummary(campus), preview);
+  const hero = campus.media?.find(asset => asset.placement === 'hero');
+  if (hero) meta.ogImage = href(hero.src);
   const schoolId = schoolCampusEntityId(campus);
   const placeId = meta.canonical + '#campus-location';
   // The broad internal campus model is independent of its current schema type.
@@ -103,6 +105,7 @@ export function buildSchoolCampusSeo(campus, { preview = true } = {}) {
     mainEntityOfPage: ref(meta.canonical + '#webpage'), location: ref(placeId),
     ...(campus.address ? { address } : {}),
     ...(campus.admissionsPhone ? { telephone: campus.admissionsPhone } : {}),
+    ...(hero ? { image: { '@type': 'ImageObject', contentUrl: href(hero.src), width: hero.width, height: hero.height, caption: hero.alt } } : {}),
   };
   const place = {
     '@context': context, '@type': 'Place', '@id': placeId,
@@ -168,7 +171,7 @@ export function createPublishedSchoolSeo({ requestedPaths, renderedPaths, campus
         ? buildSchoolDetailSeo(byPath.get(path).campus, byPath.get(path).segment, { preview: false })
         : buildSchoolCampusSeo(byPath.get(path).campus, { preview: false });
     // Build-time registry is metadata only; JSON-LD is rendered by the page.
-    return [path, { title: meta.title, description: meta.description, canonicalPath: meta.canonicalPath, ogType: meta.ogType, robots: meta.robots }];
+    return [path, { title: meta.title, description: meta.description, canonicalPath: meta.canonicalPath, ogType: meta.ogType, robots: meta.robots, ...(meta.ogImage ? { ogImage: meta.ogImage } : {}) }];
   }));
 }
 

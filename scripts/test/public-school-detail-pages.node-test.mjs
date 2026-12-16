@@ -2,7 +2,7 @@ import { EXPECTED_SCHOOL_PATHS } from './fixtures/school-publication-paths.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getSchoolPreview, getSchoolPreviewDirectory } from '../../src/lib/publicSchoolPreviewModel.js';
-import { getSchoolDetailPage, getSchoolDetailPages } from '../../src/lib/publicSchoolDetailPages.js';
+import { getSchoolDetailPage, getSchoolDetailPages, getSchoolDecisionLinks } from '../../src/lib/publicSchoolDetailPages.js';
 import { buildSchoolDetailSeo, createPublishedSchoolSeo, PUBLIC_SCHOOL_INDEXABLE_PATHS } from '../../src/lib/publicSchoolSeo.js';
 import { readFileSync } from 'node:fs';
 
@@ -44,7 +44,10 @@ test('preview routes and inquiry reuse stay behind development gate',()=>{
   assert.match(read('src/app/routes.tsx'),/path: 'schools\/:campusSlug\/:section'/);
   const page=read('src/pages/public/schools/SchoolWebsitePreviewPage.tsx');
   assert.match(page,/getSchoolDetailPage\(campus, section\)/);
-  assert.match(page,/useState\(detail.programme\)/);
+  assert.match(page,/useState\(detail\.programme === 'pre-primary' \? 'not-sure' : detail\.programme\)/);
+  assert.match(page,/contactOnly=\{detail\.segment === 'fees'\}/);
+  const actions=read('src/pages/public/schools/SchoolAdmissionsActions.tsx');
+  assert.match(actions,/const showForm = !contactOnly && \(import\.meta\.env\.DEV \|\| Boolean\(submitEnquiry\)\)/);
   assert.match(page,/SchoolAdmissionsActions campus=\{campus\}/);
   assert.match(page,/getSchoolDetailPages\(campus\)/);
 });
@@ -103,6 +106,17 @@ test('class learning goals, Montessori-inspired examples and local parent guidan
   assert.ok(getSchoolDetailPage(campus,'admissions').sections.some(([q])=>q==='Prepare for your first visit'));
   assert.equal(getSchoolDetailPage({...campus,slug:'other'},'contact').sections.some(([q])=>q==='Visiting from nearby areas'),false);
 });
+
+ test('contextual parent decision links respect campus scope and published projection',()=>{
+  const links=getSchoolDecisionLinks(campus,'admissions');
+  assert.deepEqual(links.map(l=>l.path),['pre-primary','fees','contact'].map(s=>campus.path+'/'+s));
+  assert.ok(links.every(l=>PUBLIC_SCHOOL_INDEXABLE_PATHS.includes(l.path)));
+  assert.equal(getSchoolDecisionLinks({...campus,detailSegments:campus.detailSegments.filter(s=>s!=='fees')},'admissions').some(l=>l.path.endsWith('/fees')),false);
+  assert.deepEqual(getSchoolDecisionLinks(campus,'__proto__'),[]);
+  assert.deepEqual(getSchoolDecisionLinks(null,'admissions'),[]);
+  assert.ok(getSchoolDetailPage(campus,'admissions').sections.some(([title])=>title==='Observe the learning environment'));
+});
+
 
 test('parent learning guidance adds practical advice without promising campus procedures or adding routes',()=>{
   const pre=getSchoolDetailPage(campus,'pre-primary');
