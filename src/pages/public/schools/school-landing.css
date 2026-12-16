@@ -167,29 +167,36 @@
   .lc-dock-icon { display:none; }
 }
 
-/* One-row Instagram gallery. Defer third-party frames until their cards enter the viewport. */
+/* Compact one-row gallery; size each third-party frame for its media format. */
 .lc-landing .lc-social-section { background:linear-gradient(135deg,#e5f5ff,#f3edff 65%,#fcecf4); }
-.lc-social-inner { max-width:1480px; margin-inline:auto; padding:clamp(32px,5vw,64px) 24px; }
-.lc-social-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+.lc-social-inner { max-width:1440px; margin-inline:auto; padding:clamp(22px,2.8vw,36px) 24px; }
+.lc-social-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+.lc-social-header .lc-eyebrow { margin-bottom:5px; }
 .lc-social-profile { display:inline-flex; align-items:center; gap:6px; min-height:44px; font-weight:650; color:#553b78; text-decoration:underline; text-underline-offset:4px; }
-.lc-social-swipe { display:none; color:#405678; font-size:.82rem; margin-top:8px; }
-.lc-social-grid { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(320px,1fr); align-items:start; gap:12px; margin-top:20px; padding:2px 1px 12px; overflow-x:auto; overscroll-behavior-inline:contain; scroll-snap-type:x proximity; scrollbar-width:thin; scrollbar-color:#a99acb transparent; }
-.lc-social-card { min-width:0; scroll-snap-align:start; border:1px solid #e2e5ef; border-radius:18px; overflow:hidden; background:#fff; }
-.lc-social-media { position:relative; height:660px; background:#fff; }
-.lc-social-card-1 .lc-social-media { height:600px; }
-.lc-social-card-4 .lc-social-media { height:410px; }
+.lc-social-swipe { display:none; color:#405678; font-size:.82rem; margin-top:4px; }
+.lc-social-grid { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(320px,1fr); align-items:start; gap:10px; margin-top:12px; padding:2px 1px 6px; overflow-x:auto; overscroll-behavior-inline:contain; scroll-snap-type:x proximity; scrollbar-width:thin; scrollbar-color:#a99acb transparent; }
+.lc-social-card { min-width:0; scroll-snap-align:start; border:1px solid #e2e5ef; border-radius:14px; overflow:hidden; background:#fff; container-type:inline-size; }
+.lc-social-media { position:relative; height:640px; background:#fff; }
+.lc-social-card-1 .lc-social-media { height:570px; }
+.lc-social-card-4 .lc-social-media { height:400px; }
+/* Preserve the native media controls: no CSS scaling or clipping of the iframe.
+   Account for Instagram's own header/footer as well as the observed media ratios. */
+@supports (height: 1cqw) {
+  .lc-social-media { height:calc(177.78cqw + 70px); }
+  .lc-social-card-1 .lc-social-media { height:calc(125cqw + 170px); }
+  .lc-social-card-4 .lc-social-media { height:calc(56.25cqw + 205px); }
+}
 .lc-social-embed { display:block; width:100%; height:100%; border:0; background:white; }
-.lc-social-placeholder { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; color:#553b78; background:linear-gradient(150deg,#dceeff,#eee7fb,#ffe4ef); font-size:.86rem; font-weight:650; }
-.lc-social-placeholder-icon { display:grid; place-items:center; border:1px solid #fff; background:#ffffffb3; width:50px; height:50px; border-radius:50%; font-size:1.6rem; }
-.lc-social-post-link { display:flex; justify-content:center; align-items:center; gap:6px; min-height:44px; padding:8px 10px; font-size:.8rem; font-weight:650; color:#5542a6; text-decoration:underline; text-underline-offset:3px; border-top:1px solid #edf0f5; }
+.lc-social-placeholder { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; color:#553b78; background:linear-gradient(150deg,#dceeff,#eee7fb,#ffe4ef); font-size:.86rem; font-weight:650; }
+.lc-social-placeholder-icon { display:grid; place-items:center; border:1px solid #fff; background:#ffffffb3; width:44px; height:44px; border-radius:50%; font-size:1.4rem; }
+.lc-social-post-link { display:flex; justify-content:center; align-items:center; gap:6px; min-height:44px; padding:6px 8px; font-size:.78rem; font-weight:650; color:#5542a6; text-decoration:underline; text-underline-offset:3px; border-top:1px solid #edf0f5; }
 .lc-social-section :is(a,.lc-social-grid):focus-visible { outline:3px solid #604577; outline-offset:2px; }
 @media screen and (min-width:1360px) { .lc-social-grid { grid-template-columns:repeat(4,minmax(0,1fr)); } }
 @media screen and (max-width:1359px) { .lc-social-swipe { display:block; } }
 @media screen and (max-width:767px) {
-  .lc-social-inner { padding-inline:16px; }
-  .lc-social-header { gap:4px; }
-  .lc-social-grid { grid-auto-columns:min(326px,100%); gap:10px; margin-top:12px; scroll-snap-type:x mandatory; }
-  .lc-social-card { border-radius:16px; }
+  .lc-social-inner { padding:24px 16px; }
+  .lc-social-header { gap:2px; }
+  .lc-social-grid { grid-auto-columns:min(326px,100%); gap:10px; margin-top:8px; scroll-snap-type:x mandatory; }
   .lc-social-swipe { display:block; }
 }
 @media print { .lc-social-grid,.lc-social-swipe { display:none !important; } }
