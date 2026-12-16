@@ -55,12 +55,23 @@ for (const width of [320,390,768,1366]) {
     expect(heroBounds).not.toBeNull(); expect(titleBounds).not.toBeNull(); expect(bannerBounds).not.toBeNull();
     expect(titleBounds!.y).toBeGreaterThanOrEqual(bannerBounds!.y-1);
     expect(titleBounds!.y+titleBounds!.height).toBeLessThanOrEqual(bannerBounds!.y+bannerBounds!.height+1);
-    expect(heroBounds!.width).toBeGreaterThanOrEqual(width-2);
     if(width>767) {
+      expect(heroBounds!.width).toBeGreaterThanOrEqual(width-2);
       expect(titleBounds!.y+titleBounds!.height).toBeLessThanOrEqual(heroBounds!.y+heroBounds!.height+1);
       if(width>=1000) expect(titleBounds!.x).toBeGreaterThan(width*.48);
     }
-    else expect(heroBounds!.width/heroBounds!.height).toBeGreaterThan(1.15);
+    else {
+      expect(heroBounds!.x).toBeGreaterThanOrEqual(15);
+      expect(heroBounds!.width).toBeGreaterThanOrEqual(width-33);
+      expect(Math.abs(heroBounds!.width/heroBounds!.height-16/9)).toBeLessThan(0.03);
+      expect(titleBounds!.y).toBeGreaterThanOrEqual(heroBounds!.y+heroBounds!.height);
+      const actions=page.locator('.lc-hero-actions');
+      await expect(actions).toHaveCSS('display','grid');
+      const [first,second]=await Promise.all([actions.locator('a').nth(0).boundingBox(),actions.locator('a').nth(1).boundingBox()]);
+      expect(first).not.toBeNull();expect(second).not.toBeNull();
+      expect(Math.abs(first!.width-second!.width)).toBeLessThan(2);
+      expect(first!.height).toBeGreaterThanOrEqual(44);expect(second!.height).toBeGreaterThanOrEqual(44);
+    }
     for(const photo of [hero,portrait]) {
       const bounds=await photo.boundingBox();
       expect(bounds).not.toBeNull();
@@ -84,7 +95,9 @@ for (const width of [320,390,768,1366]) {
     await expect(page.locator('#early-years')).toBeInViewport();
     const layout=await page.evaluate(()=>({width:document.documentElement.clientWidth,content:document.documentElement.scrollWidth}));
     expect(layout.content).toBeLessThanOrEqual(layout.width+1);
-    await expect(page.locator('.lc-hero-tagline')).toContainText('Little learners. Big possibilities.');
+    await expect(page.locator('.lc-hero-tagline')).toHaveText('A joyful start to learning.');
+    const taglineLines=await page.locator('.lc-hero-tagline').evaluate(el=>el.getBoundingClientRect().height/parseFloat(getComputedStyle(el).lineHeight));
+    expect(taglineLines).toBeLessThan(1.1);
     await expect(page.getByRole('region',{name:'Life at Little Champs'})).toBeVisible();
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content',/indoor-playroom\.webp$/);
     await page.evaluate(()=>window.scrollTo(0,0));
