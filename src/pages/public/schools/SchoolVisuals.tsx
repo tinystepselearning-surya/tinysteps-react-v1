@@ -4,17 +4,29 @@ import type { SchoolPreview } from '../../../lib/publicSchoolPreviewModel.js';
 
 export function SchoolHeroVisual({ campus }: { campus: SchoolPreview }) {
   const hero = campus.media.find(asset => asset.placement === 'hero');
-  return <div className="relative isolate flex min-h-[280px] flex-col justify-end overflow-hidden rounded-[2rem] ts-sunrise-dark-band text-white shadow-[var(--ts-sunrise-shadow)] sm:min-h-[360px]">
-    {hero ? <>
-      <img src={hero.src} alt={hero.alt} width={hero.width} height={hero.height} decoding="async" className="absolute inset-0 h-full w-full object-cover" />
-      <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/50 to-transparent" />
-    </> : <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+  // Keep the genuine photograph visible at its natural aspect ratio on every viewport.
+  // Decorative elements are CSS-only; do not delay the LCP image or require motion.
+  return hero ? <figure className="group overflow-hidden rounded-[2rem] border border-[var(--ts-sunrise-border)] bg-white shadow-[var(--ts-sunrise-shadow)]">
+    <div className="relative isolate overflow-hidden">
+      <img src={hero.src} alt={hero.alt} width={hero.width} height={hero.height} loading="eager" fetchPriority="high" decoding="async" className="block h-auto w-full" />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-32 bg-gradient-to-t from-slate-950/75 to-transparent sm:block" />
+      <span className="absolute left-3 top-3 inline-flex items-center gap-2 rounded-full bg-white px-3 py-2 text-xs font-semibold text-[var(--ts-sunrise-ink)] shadow-sm sm:left-5 sm:top-5 sm:text-sm"><MapPin aria-hidden="true" className="h-4 w-4 shrink-0" /> Inside our Dundigal campus</span>
+      <div className="pointer-events-none absolute bottom-5 left-5 right-5 hidden flex-wrap gap-2 sm:flex">
+        {[{ Icon: BookOpen, label: 'Purposeful play' }, { Icon: Sprout, label: 'Early learning' }, { Icon: Heart, label: 'Growing independence' }].map(({ Icon, label }) => <span key={label} className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-semibold text-[var(--ts-sunrise-ink)] shadow-sm motion-safe:transition-transform motion-safe:duration-300 group-hover:-translate-y-1 motion-reduce:transform-none"><Icon aria-hidden="true" className="h-4 w-4 text-[var(--ts-sunrise-text-purple)]" />{label}</span>)}
+      </div>
+    </div>
+    <figcaption className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 sm:px-7">
+      <span className="text-sm font-semibold text-[var(--ts-sunrise-ink)]">A joyful start. A foundation for life.</span>
+      <span className="text-sm text-[var(--ts-sunrise-body)]">Play. Explore. Express. Grow.</span>
+    </figcaption>
+  </figure> : <div className="relative isolate flex min-h-[280px] flex-col justify-end overflow-hidden rounded-[2rem] ts-sunrise-dark-band text-white shadow-[var(--ts-sunrise-shadow)] sm:min-h-[360px]">
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
       <div className="absolute -right-10 -top-16 h-64 w-64 rounded-full bg-[var(--ts-sunrise-ocean)] opacity-15 sm:h-80 sm:w-80" />
       <div className="absolute right-10 top-10 h-40 w-40 rounded-full border border-white/25" />
       <div className="absolute -left-12 bottom-16 h-52 w-52 rounded-full bg-[var(--ts-sunrise-sunset)] opacity-10" />
       <Sprout className="absolute right-8 top-8 h-28 w-28 text-[var(--ts-sunrise-text-on-dark)] opacity-40 sm:h-36 sm:w-36" strokeWidth={1} />
-    </div>}
-    <div className={'relative p-7 sm:p-10 ' + (hero ? 'bg-[var(--ts-sunrise-navy)]' : '')}>
+    </div>
+    <div className="relative p-7 sm:p-10">
       <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--ts-sunrise-blue)]">Our educational vision</p>
       <p className="mt-4 max-w-md font-heading text-3xl font-bold leading-tight sm:text-5xl">A joyful start. A foundation for life.</p>
       <p className="mt-5 text-base text-[var(--ts-sunrise-blue)]">Play. Explore. Express. Grow.</p>
