@@ -47,6 +47,7 @@ test('photo-free layout never displays a fake or placeholder campus photograph',
   assert.match(visuals,/loading="eager" fetchPriority="high"/);
   assert.match(visuals,/width=\{hero.width\} height=\{hero.height\}/);
   assert.match(visuals,/motion-reduce:transform-none/);
+  assert.match(visuals,/lc-hero-image/);
   assert.match(visuals,/h-auto w-full/);
   assert.match(visuals,/width=\{asset.width\} height=\{asset.height\}/);
   assert.match(visuals,/loading="lazy"/);
@@ -120,4 +121,17 @@ test('founder section uses only approved leadership media and links to the canon
   assert.ok(visuals.includes('to="/team/vannala-ravali-priya"'));
   assert.ok(page.indexOf('<SchoolFounderSection campus={campus} />')>page.indexOf('<SchoolHeroVisual campus={campus} />'));
   assert.ok(page.indexOf('<SchoolFounderSection campus={campus} />')<page.indexOf('<section id="programmes"'));
+});
+
+test('immersive campus hero uses a real image and scoped responsive styling',()=>{
+  const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
+  const page=read('src/pages/public/schools/SchoolWebsitePreviewPage.tsx');
+  const css=read('src/pages/public/schools/school-landing.css');
+  assert.match(page,/lc-hero-photo/);
+  assert.match(page,/lc-hero-content/);
+  assert.ok(page.indexOf('<SchoolHeroVisual campus={campus} />')<page.indexOf('className="lc-hero-content"'));
+  assert.match(css,/object-fit:\s*cover/);
+  assert.match(css,/prefers-reduced-motion/);
+  assert.match(css,/\.lc-landing/);
+  assert.doesNotMatch(css,/background-attachment:\s*fixed|@import\s+url/);
 });
