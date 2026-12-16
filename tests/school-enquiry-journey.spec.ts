@@ -118,6 +118,7 @@ for (const width of [320,390,768,1366]) {
   test('school route family preserves navigation and enquiry usability at '+width+'px', async ({page},testInfo)=>{
     await page.setViewportSize({width,height:850});
     await page.emulateMedia({reducedMotion:'reduce'});
+    test.setTimeout(120_000);
     await page.goto(campus);
     for (const item of routeCases) {
       await page.goto(campus+'/'+item.segment);
@@ -132,10 +133,20 @@ for (const width of [320,390,768,1366]) {
       }
       const enquiry=page.locator('#school-enquiry');
       await expect(enquiry).toBeVisible();
-      await expect(enquiry.getByRole('form',{name:"Begin your child's journey with us"})).toBeVisible();
+      if(item.segment==='fees') {
+        await expect(enquiry.getByRole('link',{name:'Enquire about fees and admission'})).toHaveAttribute('href',campus+'/admissions#school-enquiry');
+        await expect(enquiry.getByRole('form')).toHaveCount(0);
+      } else await expect(enquiry.getByRole('form',{name:"Begin your child's journey with us"})).toBeVisible();
       await expect(enquiry.getByRole('link',{name:'Call the school'})).toHaveAttribute('href','tel:+919618398383');
       await expect(enquiry.getByRole('link',{name:'Enquire on WhatsApp'})).toHaveAttribute('href',/^https:\/\/wa\.me\/919618398383/);
-      await expect(enquiry.getByRole('button',{name:'Submit enquiry (preview)'})).toBeDisabled();
+      if(item.segment!=='fees') await expect(enquiry.getByRole('button',{name:'Submit enquiry (preview)'})).toBeDisabled();
+      const faq=page.locator('details').last();
+      await faq.locator('summary').click();
+      await expect(faq).toHaveAttribute('open','');
+      if(item.segment==='contact') {
+        await expect(page.locator('iframe[title^="Google Maps location"]')).toHaveCount(0);
+        await expect(page.getByRole('link',{name:'Open Google Maps for directions'})).toHaveAttribute('href',/^https:\/\/maps\.app\.goo\.gl\//);
+      }
       const layout=await page.evaluate(()=>({width:document.documentElement.clientWidth,content:document.documentElement.scrollWidth}));
       expect(layout.content).toBeLessThanOrEqual(layout.width+1);
       await page.screenshot({path:testInfo.outputPath('school-landing-'+item.segment+'-'+width+'.png'),fullPage:true,animations:'disabled'});
