@@ -92,7 +92,7 @@ test('inbox isolation, status updates, assignment and stale revision protection'
  await f.op(updateSchoolEnquiry,'head',{...update,expectedRevision:1,status:'admission-confirmed',eventKind:'status',note:'Family confirmed interest; separate admission review required'});
  assert(![...f.data.keys()].some(k=>k.includes('/admissionApprovals/')||k.includes('/yearRegistrations/')||k.startsWith('leads/')));
 });
-test('management pagination counts active new records and expires or erases PII without resurrecting a request',async()=>{
+test('pagination retains older records and admin erasure prevents replay',async()=>{
  const f=await fixture();f.enable();const a=await f.submit();
  const erasure={organisationId:o,enquiryId:a.enquiryId,expectedRevision:0,confirmErasure:true};
  await assert.rejects(f.op(eraseSchoolEnquiry,'head',erasure),denied);
@@ -105,7 +105,32 @@ test('management pagination counts active new records and expires or erases PII 
  assert.equal(first.newCount,27);assert.equal(first.enquiries.length,25);assert.equal(second.enquiries.length,2);assert.equal(second.nextCursor,null);
  assert.equal(new Set([...first.enquiries,...second.enquiries].map(e=>e.enquiryId)).size,27);
  const ordered=[...first.enquiries,...second.enquiries].map(e=>e.createdMs);assert.deepEqual(ordered,[...ordered].sort((a,b)=>b-a));
- const expired=await f.op(listSchoolEnquiries,'head',list,now+181*86400000);assert.equal(expired.newCount,0);assert.deepEqual(expired.enquiries,[]);
+ const later=now+730*86400000;
+ const retained=await f.op(listSchoolEnquiries,'head',list,later);
+ assert.deepEqual(retained,first);
+ assert.deepEqual(await f.op(listSchoolEnquiries,'head',{...list,afterId:first.nextCursor},later),second);
+});
+
+test('new and legacy enquiries remain searchable and editable after two years',async()=>{
+ const f=await fixture();f.enable();
+ const later=now+730*86400000;
+ for(const legacy of [false,true]){
+  const {enquiryId}=await f.submit({...payload,requestId:randomUUID()},now+Number(legacy));
+  const path=root+'/enquiries/'+enquiryId;
+  const record=f.data.get(path);
+  assert.equal('expiresMs' in record,false);
+  assert.equal('schoolEnquiryExpiresAt' in record,false);
+  if(legacy)f.data.set(path,{...record,expiresMs:now+180*86400000,schoolEnquiryExpiresAt:new Date(now+180*86400000)});
+  const search={...list,search:enquiryId};
+  const result=await f.op(listSchoolEnquiries,'head',search,later);
+  assert.equal(result.newCount,1);
+  assert.equal(result.enquiries[0].enquiryId,enquiryId);
+  await f.op(updateSchoolEnquiry,'head',{organisationId:o,enquiryId,expectedRevision:0,status:'contacted',followUpDate:null,assignedPersonId:null,eventKind:'call',note:'Synthetic follow-up'},later);
+  const updated=await f.op(listSchoolEnquiries,'head',search,later);
+  assert.equal(updated.newCount,0);
+  assert.equal(updated.enquiries[0].status,'contacted');
+  assert.equal(updated.enquiries[0].history.length,1);
+ }
 });
 test('management parser rejects role injection, unsafe cursors and unconfirmed erasure',()=>{
  assert.deepEqual(parseManageEnquiry({action:'list',...list}),{action:'list',...list});
