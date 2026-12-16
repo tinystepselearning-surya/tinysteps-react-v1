@@ -54,6 +54,7 @@ describe('central enquiry workspace',()=>{
     expect(screen.getByLabelText('Activity')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('School centre'),{target:{value:'centre-b'}});
     await screen.findByText('No enquiries in this batch.');
+    expect(screen.getByRole('button',{name:'Follow-ups due (0)'})).toBeTruthy();
     expect(list).toHaveBeenCalledWith('centre-b',{afterId:null,status:'all',programme:'all',search:''});
     expect(screen.queryByText('Synthetic child · K1')).toBeNull();
     fireEvent.click(screen.getByRole('button',{name:'Online enquiries'}));
