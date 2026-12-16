@@ -70,6 +70,43 @@ function SchoolFooter({ campus }: { campus?: SchoolPreview }) {
     <nav aria-label="School footer" className="grid grid-cols-2 gap-x-5 gap-y-3 text-sm">{detailPages.map(detail => <Link key={detail.segment} to={detail.path} className="underline underline-offset-4">{detail.label}</Link>)}<Link to="/schools" className="underline underline-offset-4">Our schools</Link><Link to="/" className="underline underline-offset-4">Tiny Steps Learning</Link><Link to="/careers" className="underline underline-offset-4">Careers</Link></nav>
   </div></footer>;
 }
+const schoolPosts = ['C5SVoj6yBDA', 'C9upmijSvil', 'C_cc7gXSQl2', 'Dc2203bI_30'];
+
+function DundigalInstagram() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [index, setIndex] = useState<number | null>(null);
+  const url = index === null ? null : 'https://www.instagram.com/p/' + schoolPosts[index] + '/';
+
+  return <section aria-labelledby="school-instagram" className="bg-[var(--ts-sunrise-blue)]">
+    <div className={frame + ' flex flex-wrap items-center justify-between gap-5 py-8'}>
+      <div>
+        <h2 id="school-instagram" className="text-2xl font-bold sm:text-3xl">Life at Little Champs</h2>
+        <a className="mt-2 inline-block font-semibold underline underline-offset-4" href="https://www.instagram.com/slittlechampsplay/" target="_blank" rel="noopener noreferrer">@slittlechampsplay on Instagram</a>
+      </div>
+      <button type="button" className={primary} aria-haspopup="dialog" onClick={() => {
+        dialog.current?.showModal();
+        setIndex(0);
+      }}>View {schoolPosts.length} posts <ArrowRight aria-hidden="true" className="ml-2 h-5 w-5" /></button>
+    </div>
+    <dialog ref={dialog} aria-label="Little Champs Instagram posts" onClose={() => setIndex(null)}
+      className="m-auto w-full max-w-md rounded-3xl bg-white p-0 text-[var(--ts-sunrise-ink)] backdrop:bg-black/60">
+      <div className="flex items-center justify-between px-4">
+        <span aria-live="polite" className="font-semibold">{index !== null && <>Post {index + 1} of {schoolPosts.length}</>}</span>
+        <button type="button" aria-label="Close posts" className="p-3" onClick={() => dialog.current?.close()}><X aria-hidden="true" /></button>
+      </div>
+      {url && index !== null && <>
+        <iframe key={url} title={'Little Champs Instagram post ' + (index + 1)} src={url + 'embed/'}
+          className="block h-[min(62dvh,640px)] w-full border-0" referrerPolicy="no-referrer" allowFullScreen />
+        <div className="flex flex-wrap items-center justify-between gap-2 p-3">
+          <button type="button" className="min-h-11 px-2 font-semibold" onClick={() => setIndex((index + schoolPosts.length - 1) % schoolPosts.length)}>Previous</button>
+          <a className="py-2 text-sm underline" href={url} target="_blank" rel="noopener noreferrer">Open in Instagram</a>
+          <button type="button" className="min-h-11 px-2 font-semibold" onClick={() => setIndex((index + 1) % schoolPosts.length)}>Next</button>
+        </div>
+      </>}
+    </dialog>
+  </section>;
+}
+
 function PreviewMap({ campus }: { campus: SchoolPreview }) {
   const [showMap, setShowMap] = useState(false);
   return <div className="overflow-hidden rounded-3xl border border-[var(--ts-sunrise-border)] bg-white">
@@ -151,6 +188,7 @@ function Campus({ campus, preview, submitEnquiry }: { campus: SchoolPreview; pre
         <Link to={fees.path} className="mt-5 inline-flex min-h-11 items-center gap-2 font-semibold underline underline-offset-4">View full fees and planned transport pricing <SchoolLinkArrow /></Link>
       </section>}
       <SchoolCampusGallery campus={campus} />
+      {campus.slug === 'dundigal' && <DundigalInstagram />}
       <section id="admissions" tabIndex={-1} className={frame + ' scroll-mt-8 py-10 sm:py-14'}>
         <h2 className={display + ' text-3xl sm:text-5xl'}>Find the right start for your child</h2>
         <p className="mt-4 max-w-3xl text-lg">We encourage families to understand the learning approach, ask questions and experience the campus before making a decision.</p>
