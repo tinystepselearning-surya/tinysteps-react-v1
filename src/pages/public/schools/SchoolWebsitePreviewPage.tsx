@@ -150,37 +150,41 @@ function Campus({ campus, preview, submitEnquiry }: { campus: SchoolPreview; pre
       <section className={'ts-sunrise-hero lc-hero ' + (hasHeroPhoto ? 'lc-hero-photo' : 'lc-hero-fallback')} aria-labelledby="school-landing-title">
         <SchoolHeroVisual campus={campus} />
         <div className="lc-hero-content">
+          {hasHeroPhoto && <div className="lc-hero-caption"><MapPin aria-hidden="true" className="h-4 w-4" /> Inside our {campus.locality} campus</div>}
           <div className="lc-hero-copy">
-            <p className="lc-hero-location"><MapPin aria-hidden="true" className="h-4 w-4 shrink-0" /> {campus.locality}, {campus.region} · Managed by {campus.managementName}</p>
-            <h1 id="school-landing-title" className="lc-hero-title font-heading font-bold">{campus.brandName}<span>{campus.offerings.map(item => item.label).join(' & ')} in {campus.locality}</span></h1>
-            <p className="lc-hero-tagline font-heading">Little learners. Big possibilities.</p>
-            <p className="lc-hero-description">A joyful beginning for curious minds, growing confidence and independent discovery through meaningful early learning.</p>
+            <p className="lc-hero-location"><span className="lc-status-dot" aria-hidden="true" /> {campus.locality} · Managed by {campus.managementName}</p>
+            <h1 id="school-landing-title" className="lc-hero-title font-heading font-bold">{campus.brandName}<span>{campus.offerings.map(item => item.key === 'pre-primary' ? 'Preschool & pre-primary' : item.label).join(' · ')} in {campus.locality}</span></h1>
+            <p className="lc-hero-tagline font-heading">Little learners.<br />Big possibilities.</p>
             <div className="lc-hero-actions">
-              <a href="#admissions" onClick={() => setIntent('admissions')} className="lc-hero-primary">{enquiryAvailable ? 'Enquire about admissions' : 'Explore admissions'} <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" /></a>
-              <a href="#programmes" className="lc-hero-secondary">Our programmes</a>
+              <a href="#admissions" onClick={() => setIntent('admissions')} className="lc-hero-primary">{enquiryAvailable ? 'Enquire now' : 'Explore admissions'} <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" /></a>
+              <a href="#visit" className="lc-hero-secondary">Visit campus</a>
             </div>
           </div>
-          {hasHeroPhoto && <div className="lc-hero-caption"><MapPin aria-hidden="true" className="h-4 w-4" /> Inside our {campus.locality} campus</div>}
         </div>
       </section>
-      <div className="lc-values-strip" aria-label="Our learning values">
-        {['Play with purpose', 'Explore with curiosity', 'Express with confidence', 'Grow in independence'].map((label,index)=><span key={label}><i aria-hidden="true" className={'lc-value-dot lc-tone-'+index} />{label}</span>)}
-      </div>
+      <nav className="lc-quick-dock" aria-label="Explore Little Champs">
+        {[
+          { href: '#programmes', Icon: BookOpen, title: 'Early years', detail: campus.earlyYears ? 'Ages '+Math.min(...campus.earlyYears.classes.map(level=>level.minAge))+'–'+Math.max(...campus.earlyYears.classes.map(level=>level.maxAge)) : 'Explore programmes' },
+          { href: '#school-offering-daycare', Icon: HeartHandshake, title: 'Daycare', detail: 'Care & discovery' },
+          { href: '#approach', Icon: ArrowRight, title: 'Our approach', detail: 'Learn through play' },
+          { href: '#meet-priya', Icon: MapPin, title: 'Meet Priya', detail: 'Academic leadership' }
+        ].filter(item=>item.title!=='Daycare'||campus.offerings.some(offering=>offering.key==='daycare')).filter(item=>item.title!=='Meet Priya'||campus.slug==='dundigal').map(({href,Icon,title,detail},index)=><a key={title} href={href} className={'lc-dock-item lc-tone-'+index}><span className="lc-dock-icon"><Icon aria-hidden="true" className="h-5 w-5" /></span><span><strong>{title}</strong><small>{detail}</small></span><ArrowRight aria-hidden="true" className="lc-dock-arrow h-4 w-4" /></a>)}
+      </nav>
       <section id="approach" className={frame + ' lc-section lc-approach scroll-mt-8 py-10 sm:py-14'}>
         <p className="text-sm font-semibold uppercase tracking-widest text-[var(--ts-sunrise-text-purple)]">Our educational vision</p>
         <h2 className={display + ' mt-3 text-3xl sm:text-5xl'}>Childhood is a time to discover</h2>
-        <p className="lc-intro">{schoolCampusSummary(campus)} We believe a strong foundation begins with children who enjoy asking questions, trying new ideas and expressing themselves.</p>
+        <p className="lc-intro">{schoolCampusSummary(campus)} We believe in childhood filled with questions, creativity and meaningful discovery.</p>
         <SchoolLearningPrinciples />
         {getSchoolDetailPage(campus, 'curriculum') && <Link to={campus.path + '/curriculum'} className="mt-7 inline-flex items-center gap-2 font-semibold underline underline-offset-4">Explore our learning approach <SchoolLinkArrow /></Link>}
       </section>
       <SchoolFounderSection campus={campus} />
       <section id="programmes" className="lc-programmes scroll-mt-8 bg-[var(--ts-sunrise-lavender)]">
         <div className={frame + ' lc-section py-10 sm:py-14'}>
-          <p className="lc-eyebrow">Find your child's path</p><h2 className={display + ' text-3xl sm:text-5xl'}>Two offerings. One thoughtful beginning.</h2>
+          <p className="lc-eyebrow">Find your child's path</p><h2 className={display + ' text-3xl sm:text-5xl'}>Small steps. Different journeys.</h2>
           <p className="mt-3 max-w-2xl text-lg">Explore early education and childcare as separate offerings, each with its own purpose.</p>
           <div className="mt-8 grid gap-5 md:grid-cols-2">{campus.offerings.map(offering => {
             const copy = offeringCopy[offering.key];
-            return <article key={offering.key} className={card + ' lc-offering lc-offering-'+offering.key}><span className="mb-5 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--ts-sunrise-blue)] text-[var(--ts-sunrise-navy)]">{offering.key === 'daycare' ? <HeartHandshake aria-hidden="true" className="h-7 w-7" /> : <BookOpen aria-hidden="true" className="h-7 w-7" />}</span><h3 className="text-2xl font-bold">{copy?.title ?? offering.label}</h3>{offering.key === 'pre-primary' && campus.earlyYears && <p className="mt-2 text-sm font-semibold text-[var(--ts-sunrise-text-purple)]">{campus.earlyYears.title} · {campus.earlyYears.classes.map(level => level.name).join(' · ')}</p>}<p className="mt-4 leading-relaxed">{copy?.description ?? 'Contact the school for programme details.'}</p>
+            return <article id={'school-offering-'+offering.key} key={offering.key} className={card + ' lc-offering lc-offering-'+offering.key}><span className="mb-5 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--ts-sunrise-blue)] text-[var(--ts-sunrise-navy)]">{offering.key === 'daycare' ? <HeartHandshake aria-hidden="true" className="h-7 w-7" /> : <BookOpen aria-hidden="true" className="h-7 w-7" />}</span><h3 className="text-2xl font-bold">{copy?.title ?? offering.label}</h3>{offering.key === 'pre-primary' && campus.earlyYears && <p className="mt-2 text-sm font-semibold text-[var(--ts-sunrise-text-purple)]">{campus.earlyYears.title} · {campus.earlyYears.classes.map(level => level.name).join(' · ')}</p>}<p className="mt-4 leading-relaxed">{copy?.description ?? 'Contact the school for programme details.'}</p>
               {copy && <><p className="mt-5 text-xs font-semibold uppercase tracking-wider text-[var(--ts-sunrise-text-purple)]">Explore the essentials</p><ul className="mt-3 list-disc space-y-2 pl-5">{copy.questions.map(question => <li key={question}>{question}</li>)}</ul></>}
               <div className="mt-6 flex flex-wrap gap-4">{getSchoolDetailPage(campus, offering.key) && <Link to={campus.path + '/' + offering.key} className="font-semibold underline">Explore {copy?.title ?? offering.label}</Link>}{enquiryAvailable && <a href="#admissions" onClick={() => chooseClass(offering.key)} className="inline-flex min-h-11 items-center font-semibold underline">Enquire about {copy?.title ?? offering.label}</a>}</div>
             </article>;
