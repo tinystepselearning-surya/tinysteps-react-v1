@@ -167,27 +167,28 @@
   .lc-dock-icon { display:none; }
 }
 
-/* Inline, opt-in Instagram gallery. Embed content remains controlled by Instagram. */
+/* One-row Instagram gallery. Defer third-party frames until their cards enter the viewport. */
 .lc-landing .lc-social-section { background:linear-gradient(135deg,#e5f5ff,#f3edff 65%,#fcecf4); }
-.lc-social-inner { padding-block:clamp(32px,5vw,64px); }
-.lc-social-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:18px; }
-.lc-social-intro { margin-top:10px; color:#405678; line-height:1.6; }
+.lc-social-inner { max-width:1480px; margin-inline:auto; padding:clamp(32px,5vw,64px) 24px; }
+.lc-social-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
 .lc-social-profile { display:inline-flex; align-items:center; gap:6px; min-height:44px; font-weight:650; color:#553b78; text-decoration:underline; text-underline-offset:4px; }
-.lc-social-toggle { flex-shrink:0; background:#5542a6; }
-.lc-social-toggle:hover { background:#44318f; }
-.lc-social-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:18px; margin-top:24px; }
-.lc-social-grid[hidden] { display:none; }
-.lc-social-card { min-width:0; border:1px solid #e2e5ef; border-radius:22px; overflow:hidden; background:#fff; box-shadow:0 10px 30px rgba(33,43,92,.08); }
-.lc-social-card-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; padding:10px 16px; font-size:.82rem; font-weight:650; color:#405678; border-bottom:1px solid #edf0f5; }
-.lc-social-card-header a { display:inline-flex; align-items:center; gap:5px; min-height:44px; color:#5542a6; text-decoration:underline; text-underline-offset:3px; }
-.lc-social-embed { display:block; width:100%; height:clamp(620px,60vw,780px); border:0; background:white; }
-.lc-social-section :is(a,button):focus-visible { outline:3px solid #604577; outline-offset:3px; }
+.lc-social-swipe { display:none; color:#405678; font-size:.82rem; margin-top:8px; }
+.lc-social-grid { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(320px,1fr); align-items:start; gap:12px; margin-top:20px; padding:2px 1px 12px; overflow-x:auto; overscroll-behavior-inline:contain; scroll-snap-type:x proximity; scrollbar-width:thin; scrollbar-color:#a99acb transparent; }
+.lc-social-card { min-width:0; scroll-snap-align:start; border:1px solid #e2e5ef; border-radius:18px; overflow:hidden; background:#fff; }
+.lc-social-media { position:relative; height:660px; background:#fff; }
+.lc-social-card-1 .lc-social-media { height:600px; }
+.lc-social-card-4 .lc-social-media { height:410px; }
+.lc-social-embed { display:block; width:100%; height:100%; border:0; background:white; }
+.lc-social-placeholder { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; color:#553b78; background:linear-gradient(150deg,#dceeff,#eee7fb,#ffe4ef); font-size:.86rem; font-weight:650; }
+.lc-social-placeholder-icon { display:grid; place-items:center; border:1px solid #fff; background:#ffffffb3; width:50px; height:50px; border-radius:50%; font-size:1.6rem; }
+.lc-social-post-link { display:flex; justify-content:center; align-items:center; gap:6px; min-height:44px; padding:8px 10px; font-size:.8rem; font-weight:650; color:#5542a6; text-decoration:underline; text-underline-offset:3px; border-top:1px solid #edf0f5; }
+.lc-social-section :is(a,.lc-social-grid):focus-visible { outline:3px solid #604577; outline-offset:2px; }
+@media screen and (max-width:1350px) { .lc-social-swipe { display:block; } }
 @media screen and (max-width:767px) {
-  .lc-social-inner { padding-inline:12px; }
-  .lc-social-header { padding-inline:8px; }
-  .lc-social-grid { grid-template-columns:minmax(0,1fr); gap:14px; margin-top:18px; }
-  .lc-social-card { border-radius:18px; }
-  .lc-social-card-header { padding-inline:12px; }
-  .lc-social-embed { height:clamp(580px,165vw,720px); }
+  .lc-social-inner { padding-inline:16px; }
+  .lc-social-header { gap:4px; }
+  .lc-social-grid { grid-auto-columns:min(326px,100%); gap:10px; margin-top:12px; scroll-snap-type:x mandatory; }
+  .lc-social-card { border-radius:16px; }
+  .lc-social-swipe { display:block; }
 }
-@media print { .lc-social-toggle,.lc-social-grid { display:none !important; } }
+@media print { .lc-social-grid,.lc-social-swipe { display:none !important; } }
