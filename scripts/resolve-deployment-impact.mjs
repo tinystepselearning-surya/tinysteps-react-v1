@@ -6,6 +6,8 @@ import { buildDependencyGraph, classifyArtifactChanges, resolveFunctionsImpact }
 import { SCHOOL_BROWSER_CALLABLES } from './school-callable-contract.mjs';
 import { AVS_BROWSER_CALLABLES } from './avs-callable-contract.mjs';
 
+import { hostingBuildImpact } from './hosting-build-impact.mjs';
+
 const args = new Map();
 for (let index = 2; index < process.argv.length; index += 2) args.set(process.argv[index], process.argv[index + 1]);
 const before = args.get('--before');
@@ -68,6 +70,14 @@ const firestoreRulesChangedFiles = changedPaths(firestoreRulesBefore, sha);
 const firestoreIndexesChangedFiles = changedPaths(firestoreIndexesBefore, sha);
 const currentFirebase = firebaseAt(sha);
 
+const workflow = '.github/workflows/deploy.yml';
+function buildImpactSince(baseline, files) {
+  if (!files.includes(workflow)) return {};
+  const read = revision => gitText(['ls-tree', revision, '--', workflow])
+    ? gitText(['show', `${revision}:${workflow}`]) : '';
+  return hostingBuildImpact(read(baseline), read(sha));
+}
+
 const artifactResult = resolveFunctionsImpact({
   changedFiles,
   beforeSources: sourceSnapshot(before),
@@ -76,7 +86,9 @@ const artifactResult = resolveFunctionsImpact({
   afterFirebase: currentFirebase,
 });
 const functionsResult = resolveFunctionsImpact({
-  changedFiles: functionsChangedFiles,
+  changedFiles: buildImpactSince(functionsBefore, functionsChangedFiles).onlyBuildEnv
+    ? functionsChangedFiles.filter(file => file !== workflow)
+    : functionsChangedFiles,
   beforeSources: sourceSnapshot(functionsBefore),
   afterSources: sourceSnapshot(sha),
   beforeFirebase: firebaseAt(functionsBefore),
@@ -105,6 +117,7 @@ const indexnowHostingChanged = hostingChangedFiles.some(file =>
   file === 'scripts/indexnow-submit.mjs'
     || file === 'scripts/indexnow-change-detection.mjs');
 if (indexnowHostingChanged) hostingResult.hostingChanged = true;
+if (buildImpactSince(hostingBefore, hostingChangedFiles).changed) hostingResult.hostingChanged = true;
 
 const result = {
   ...artifactResult,
