@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { preloadSchoolHero } from "./school-hero-preload.mjs";
 import { spawn } from "child_process";
 import fs from "fs/promises";
 import path from "path";
@@ -285,7 +286,7 @@ async function writeRouteHtml(route, html) {
   }
 
   // Inject SEO metadata before writing
-  const seoInjectedHtml = injectSeoMetadata(sanitizedHtml, route);
+  const seoInjectedHtml = injectSeoMetadata(preloadSchoolHero(sanitizedHtml, route), route);
 
   if (route === "/") {
     const outFile = path.join(DIST, "index.html");
