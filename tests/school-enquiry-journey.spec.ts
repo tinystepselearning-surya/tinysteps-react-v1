@@ -104,3 +104,50 @@ for (const width of [320,390,768,1366]) {
     await page.screenshot({path:testInfo.outputPath('school-landing-'+width+'.png'),fullPage:true,animations:'disabled'});
   });
 }
+
+// Exercise the complete public school route family, not just the campus homepage.
+const routeCases = [
+  {segment:'pre-primary',label:'Pre-primary'},
+  {segment:'daycare',label:'Daycare'},
+  {segment:'curriculum',label:'Our approach'},
+  {segment:'contact',label:'Contact & visit'},
+  {segment:'fees',label:'Fees'},
+  {segment:'admissions',label:'Admissions'},
+] as const;
+for (const width of [320,390,768,1366]) {
+  test('school route family preserves navigation and enquiry usability at '+width+'px', async ({page},testInfo)=>{
+    await page.setViewportSize({width,height:850});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.goto(campus);
+    for (const item of routeCases) {
+      await page.goto(campus+'/'+item.segment);
+      await expect(page.getByRole('heading',{level:1})).toHaveCount(1);
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href','https://tinystepslearning.com'+campus+'/'+item.segment);
+      const menu=page.getByRole('button',{name:'Open school menu'});
+      if(width<1024) {
+        await menu.click();
+        await expect(page.getByRole('navigation',{name:'School navigation'})).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(menu).toBeFocused();
+      }
+      const enquiry=page.locator('#school-enquiry');
+      await expect(enquiry).toBeVisible();
+      await expect(enquiry.getByRole('form',{name:"Begin your child's journey with us"})).toBeVisible();
+      await expect(enquiry.getByRole('link',{name:'Call the school'})).toHaveAttribute('href','tel:+919618398383');
+      await expect(enquiry.getByRole('link',{name:'Enquire on WhatsApp'})).toHaveAttribute('href',/^https:\/\/wa\.me\/919618398383/);
+      await expect(enquiry.getByRole('button',{name:'Submit enquiry (preview)'})).toBeDisabled();
+      const layout=await page.evaluate(()=>({width:document.documentElement.clientWidth,content:document.documentElement.scrollWidth}));
+      expect(layout.content).toBeLessThanOrEqual(layout.width+1);
+      await page.screenshot({path:testInfo.outputPath('school-landing-'+item.segment+'-'+width+'.png'),fullPage:true,animations:'disabled'});
+    }
+    await page.goto('/schools');
+    await expect(page.getByRole('heading',{level:1})).toHaveCount(1);
+    const photo=page.locator('.lc-directory-photo img');
+    await photo.scrollIntoViewIfNeeded();
+    await expect.poll(()=>photo.evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
+    await expect(page.getByRole('link',{name:'Explore campus'})).toHaveAttribute('href',campus);
+    await page.getByRole('link',{name:'Explore campus'}).click();
+    await expect(page).toHaveURL(new RegExp(campus+'$'));
+    await expect(page.locator('#school-landing-title')).toBeVisible();
+  });
+}
