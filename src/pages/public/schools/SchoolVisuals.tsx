@@ -112,17 +112,22 @@ const detailStyles = {
 export function SchoolDetailVisual({ segment, compact = false }: { segment: string; compact?: boolean }) {
   const style = detailStyles[segment as keyof typeof detailStyles] ?? detailStyles.curriculum;
   const { Icon } = style;
-  return <div className={'relative isolate flex flex-col justify-end overflow-hidden ' + (compact ? 'min-h-[220px]' : 'min-h-[260px] rounded-[1.75rem] sm:min-h-[300px]')} style={{ backgroundColor: style.bg, color: style.ink }}>
+  return <div className={'lc-detail-visual relative isolate flex flex-col justify-end overflow-hidden ' + (compact ? 'min-h-[220px]' : 'min-h-[260px] rounded-[1.75rem] sm:min-h-[300px]')} style={{ backgroundColor: style.bg, color: style.ink }}>
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden"><span className="absolute -right-12 -top-20 h-64 w-64 rounded-full opacity-30" style={{backgroundColor: style.accent}} /><span className="absolute right-9 top-9 h-32 w-32 rounded-full border border-current opacity-20" /><span className="absolute -left-12 bottom-0 h-36 w-36 rounded-full bg-white/30" /><Icon className="absolute right-8 top-7 h-24 w-24 opacity-30" strokeWidth={1.25} /></div>
     <div className="relative p-6 sm:p-8"><p className="text-xs font-bold uppercase tracking-[0.18em]">{style.label}</p><p className="mt-3 max-w-xs font-heading font-semibold text-3xl leading-tight sm:text-4xl">{style.thought}</p><p className="mt-5 text-xs font-semibold tracking-wide sm:text-sm">{style.words.join(' · ')}</p></div>
   </div>;
+}
+
+export function SchoolDirectoryPhoto({campus}: {campus: SchoolPreview}) {
+  const hero = campus.media.find(asset => asset.placement === 'hero');
+  return hero ? <figure className="lc-directory-photo"><img src={hero.src} alt={hero.alt} width={hero.width} height={hero.height} loading="lazy" decoding="async" /><figcaption>Inside our {campus.locality} campus</figcaption></figure> : <SchoolDetailVisual segment="pre-primary" compact />;
 }
 
 export function SchoolDetailContent({ detail }: { detail: SchoolDetailPage }) {
   const isCurriculum = detail.segment === 'curriculum';
   const isJourney = detail.segment === 'admissions' || detail.segment === 'contact';
   const heading = detail.segment === 'fees' ? 'Academic fees and planned transport' : isCurriculum ? 'Ideas that guide our learning' : detail.segment === 'daycare' ? 'Care that fits your family' : detail.segment === 'pre-primary' ? 'Foundations that matter' : detail.segment === 'admissions' ? 'Three steps towards admission' : 'Make the most of your visit';
-  return <div>
+  return <div className={'lc-detail-content lc-content-'+detail.segment}>
     <h2 className="font-heading font-semibold text-3xl leading-tight tracking-tight sm:text-4xl">{heading}</h2>
     {isCurriculum ? <div className="mt-5 divide-y divide-[var(--ts-sunrise-border)] rounded-[1.5rem] border border-[var(--ts-sunrise-border)] bg-white px-5 sm:px-8">{detail.sections.map(([title, copy], index) => <article key={title} className="grid gap-2 py-5 sm:grid-cols-[3rem_1fr_1.6fr] sm:items-baseline sm:gap-5"><span className="font-heading font-semibold text-2xl text-[var(--ts-sunrise-text-purple)]">0{index + 1}</span><h3 className="text-lg font-bold">{title}</h3><p className="leading-relaxed text-[var(--ts-sunrise-body)]">{copy}</p></article>)}</div>
       : isJourney ? <ol className={'mt-5 grid gap-4 ' + (detail.segment === 'admissions' ? 'md:grid-cols-3' : 'md:grid-cols-2')}>{detail.sections.map(([title, copy], index) => <li key={title} className="border-t-2 border-[var(--ts-sunrise-border)] pt-4"><span className="font-heading font-semibold text-3xl text-[var(--ts-sunrise-text-purple)]">0{index + 1}</span><h3 className="mt-2 text-lg font-bold">{title}</h3><p className="mt-2 leading-relaxed text-[var(--ts-sunrise-body)]">{copy}</p></li>)}</ol>
