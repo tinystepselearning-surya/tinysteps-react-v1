@@ -47,16 +47,29 @@ for (const width of [390,1366]) {
     await expect(portrait).toHaveAttribute('loading','lazy');
     await portrait.scrollIntoViewIfNeeded();
     await expect.poll(()=>portrait.evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
+    const banner=page.locator('.lc-hero-photo');
+    const title=page.getByRole('heading',{level:1});
+    await expect(banner).toBeVisible();
+    await expect(hero).toHaveCSS('object-fit','cover');
+    const [heroBounds,titleBounds,bannerBounds]=await Promise.all([hero.boundingBox(),title.boundingBox(),banner.boundingBox()]);
+    expect(heroBounds).not.toBeNull(); expect(titleBounds).not.toBeNull(); expect(bannerBounds).not.toBeNull();
+    expect(titleBounds!.y).toBeGreaterThanOrEqual(bannerBounds!.y-1);
+    expect(titleBounds!.y+titleBounds!.height).toBeLessThanOrEqual(bannerBounds!.y+bannerBounds!.height+1);
+    expect(heroBounds!.width).toBeGreaterThanOrEqual(width-2);
+    if(width>767) expect(titleBounds!.y+titleBounds!.height).toBeLessThanOrEqual(heroBounds!.y+heroBounds!.height+1);
+    else expect(heroBounds!.width/heroBounds!.height).toBeGreaterThan(1.15);
     for(const photo of [hero,portrait]) {
       const bounds=await photo.boundingBox();
       expect(bounds).not.toBeNull();
       expect(bounds!.x).toBeGreaterThanOrEqual(-1);
       expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(width+1);
-      expect(Math.abs(bounds!.width/bounds!.height-1672/941)).toBeLessThan(0.03);
+      const intrinsic=await photo.evaluate((img:HTMLImageElement)=>img.naturalWidth/img.naturalHeight);
+      expect(Math.abs(intrinsic-1672/941)).toBeLessThan(0.03);
     }
     await expect(page.getByRole('heading',{name:'Meet Priya'})).toBeVisible();
     await expect(page.getByRole('region',{name:'Life at Little Champs'})).toBeVisible();
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content',/indoor-playroom\.webp$/);
+    await page.evaluate(()=>window.scrollTo(0,0));
     await page.screenshot({path:testInfo.outputPath('school-landing-'+width+'.png'),fullPage:true,animations:'disabled'});
   });
 }
