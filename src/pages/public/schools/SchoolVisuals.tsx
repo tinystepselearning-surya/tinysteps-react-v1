@@ -33,23 +33,32 @@ export function SchoolFounderSection({ campus }: { campus: SchoolPreview }) {
   }, [isDundigal]);
   if (!isDundigal) return null;
 
-  return <section ref={section} id="meet-priya" aria-labelledby="school-founder-heading" className="lc-founder scroll-mt-8 bg-[var(--ts-sunrise-lavender)]">
-    <div className={'lc-founder-inner mx-auto grid w-full max-w-6xl items-center gap-8 px-5 py-12 motion-safe:transition-transform motion-safe:duration-500 motion-reduce:transform-none sm:px-8 sm:py-16 ' + (entered ? 'translate-y-0 ' : 'motion-safe:translate-y-4 ') + (portrait ? 'lg:grid-cols-2' : '')}>
-      {portrait && <figure className="lc-founder-photo overflow-hidden rounded-[2rem] border border-[var(--ts-sunrise-border)] bg-white shadow-[var(--ts-sunrise-shadow)]">
-        <img src={portrait.src} alt={portrait.alt} width={portrait.width} height={portrait.height} loading="lazy" decoding="async" className="block h-auto w-full" />
-        <figcaption className="lc-founder-caption"><span className="font-semibold">Vannala Ravali Priya</span><span>At our Dundigal campus</span></figcaption>
-      </figure>}
-      <div className="lc-founder-copy max-w-xl">
-        <p className="text-sm font-semibold uppercase tracking-wider text-[var(--ts-sunrise-text-purple)]">The people behind the learning</p>
-        <h2 id="school-founder-heading" className="mt-3 font-heading text-3xl font-bold leading-tight text-[var(--ts-sunrise-ink)] sm:text-5xl">Meet Priya</h2>
-        <p className="mt-2 text-lg font-semibold text-[var(--ts-sunrise-ink)]">Vannala Ravali Priya</p>
-        <p className="mt-1 text-sm font-medium text-[var(--ts-sunrise-text-purple)]">Founder, Tiny Steps Learning · Academic leadership</p>
-        <p className="lc-founder-statement font-heading">Learning begins with curiosity.</p>
-        <p className="mt-5 text-lg leading-relaxed text-[var(--ts-sunrise-body)]">Priya leads curriculum development, lesson planning and teacher guidance at Tiny Steps. At Little Champs, the educational vision is to give children time to explore, express their ideas, learn through play and grow in independence.</p>
-        <p className="mt-3 leading-relaxed text-[var(--ts-sunrise-body)]">Families are invited to learn about our approach, ask questions and get to know the school before choosing the right beginning for their child.</p>
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Link to="/team/vannala-ravali-priya" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[var(--ts-sunrise-navy)] px-6 py-3 font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">About Priya <ArrowUpRight aria-hidden="true" className="h-4 w-4" /></Link>
-          <a href="#visit" className="inline-flex min-h-12 items-center justify-center rounded-full border border-[var(--ts-sunrise-text-ocean)] bg-white px-6 py-3 font-semibold text-[var(--ts-sunrise-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">Visit our campus</a>
+  return <section ref={section} id="meet-priya" aria-labelledby="school-founder-heading" className="lc-founder scroll-mt-8">
+    <div className={'lc-founder-inner mx-auto w-full max-w-6xl px-5 py-12 sm:px-8 sm:py-16 motion-safe:transition-transform motion-safe:duration-500 motion-reduce:transform-none ' + (entered ? 'translate-y-0' : 'motion-safe:translate-y-4')}>
+      <div className="lc-founder-top">
+        <div><p className="lc-eyebrow">The people behind the learning</p><h2 id="school-founder-heading" className="font-heading font-bold">Meet Priya</h2></div>
+        <p>Thoughtful beginnings.<br />Meaningful learning.</p>
+      </div>
+      <div className={'lc-founder-grid ' + (portrait ? 'lc-founder-with-photo' : '')}>
+        {portrait && <figure className="lc-founder-photo">
+          <img src={portrait.src} alt={portrait.alt} width={portrait.width} height={portrait.height} loading="lazy" decoding="async" className="block h-auto w-full" />
+          <figcaption className="lc-founder-caption"><span><strong>Vannala Ravali Priya</strong><small>Founder · Tiny Steps Learning</small></span><span className="lc-founder-caption-tag"><span className="lc-status-dot" aria-hidden="true" /> Academic leadership</span></figcaption>
+        </figure>}
+        <div className="lc-founder-copy">
+          <span className="lc-founder-kicker">THE EDUCATIONAL VISION</span>
+          <h3 className="lc-founder-statement font-heading">Learning begins with curiosity.</h3>
+          <p className="leading-relaxed text-[var(--ts-sunrise-body)]">Priya leads curriculum development, lesson planning and teacher guidance at Tiny Steps. At Little Champs, the focus is meaningful early learning through play, exploration and independence.</p>
+          <div className="lc-founder-topics" aria-label="Priya's educational approach">
+            {[
+              { title: 'Curriculum & pedagogy', Icon: BookOpen, copy: 'Purposeful learning experiences that invite children to explore ideas, ask questions and express their thinking.' },
+              { title: 'Teacher guidance', Icon: MessageCircle, copy: 'Planning and guiding learning experiences around the needs of young children.' },
+              { title: 'Child independence', Icon: Sprout, copy: 'Giving children opportunities to make choices, try new tasks and develop confidence.' }
+            ].map(({title,Icon,copy})=><details key={title} className="lc-founder-topic"><summary><Icon aria-hidden="true" className="h-5 w-5 shrink-0" /><span>{title}</span><ChevronDown aria-hidden="true" className="lc-topic-chevron h-4 w-4" /></summary><p>{copy}</p></details>)}
+          </div>
+          <div className="lc-founder-actions">
+            <Link to="/team/vannala-ravali-priya" className="lc-founder-link">About Priya <ArrowUpRight aria-hidden="true" className="h-4 w-4" /></Link>
+            <a href="#visit" className="lc-founder-visit">Visit our campus</a>
+          </div>
         </div>
       </div>
     </div>
@@ -64,10 +73,10 @@ const learningPrinciples = [
 ];
 
 export function SchoolLearningPrinciples() {
-  return <div className="lc-principles mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+  return <div className="lc-principles mt-8 grid gap-4 sm:grid-cols-2">
     {learningPrinciples.map(({ title, description, Icon },index) => <article key={title} className={'ts-sunrise-card lc-principle rounded-3xl p-6 lc-tone-'+index}>
       <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--ts-sunrise-blue)] text-[var(--ts-sunrise-navy)]"><Icon aria-hidden="true" className="h-6 w-6" strokeWidth={1.7} /></span>
-      <h3 className="mt-5 text-xl font-bold">{title}</h3><p className="mt-3 leading-relaxed text-[var(--ts-sunrise-body)]">{description}</p>
+      <span className="lc-principle-number" aria-hidden="true">0{index+1}</span><h3 className="mt-5 text-xl font-bold">{title}</h3><p className="mt-3 leading-relaxed text-[var(--ts-sunrise-body)]">{description}</p>
     </article>)}
   </div>;
 }
