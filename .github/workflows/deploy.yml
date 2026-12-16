@@ -206,6 +206,7 @@ jobs:
         if: needs.analyze-changes.outputs.hosting_changed == 'true'
         env:
           # Public intake also requires a verified, enabled Firestore campus mapping.
+          # Rebuild for the December 2026 approved Dundigal enquiry activation.
           VITE_OWNED_SCHOOL_ENQUIRY_ENABLED: ${{ vars.VITE_OWNED_SCHOOL_ENQUIRY_ENABLED || 'false' }}
         run: npm run build:deploy
 
