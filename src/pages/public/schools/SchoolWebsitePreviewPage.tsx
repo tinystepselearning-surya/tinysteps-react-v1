@@ -81,7 +81,7 @@ function DundigalInstagram() {
     <div className={frame + ' flex flex-wrap items-center justify-between gap-5 py-8'}>
       <div>
         <h2 id="school-instagram" className="text-2xl font-bold sm:text-3xl">Life at Little Champs</h2>
-        <a className="mt-2 inline-block font-semibold underline underline-offset-4" href="https://www.instagram.com/slittlechampsplay/" target="_blank" rel="noopener noreferrer">@slittlechampsplay on Instagram</a>
+        <a className="mt-2 inline-block font-semibold underline underline-offset-4" href="https://www.instagram.com/tinysteps.littlechamps/" target="_blank" rel="noopener noreferrer">@tinysteps.littlechamps on Instagram</a>
       </div>
       <button type="button" className={primary} aria-haspopup="dialog" onClick={() => {
         dialog.current?.showModal();
