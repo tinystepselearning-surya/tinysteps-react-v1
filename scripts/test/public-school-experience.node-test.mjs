@@ -79,7 +79,8 @@ test('school pages reuse Tiny Steps public sunrise tokens and motion conventions
   assert.match(page,/ts-sunrise-hero/);
   assert.match(page,/logo-header-compact\.webp/);
   assert.match(page,/font-heading font-bold/);
-  assert.match(visuals,/ts-sunrise-dark-band/);
+  assert.match(page,/ts-sunrise-dark-band/); // Preserve shared footer treatment.
+  assert.match(read('src/pages/public/schools/school-landing.css'),/\.lc-hero-fallback\s*\{/);
   assert.match(visuals,/motion-safe:transition-transform/);
   assert.match(actions,/motion-safe:transition-colors/);
   for(const source of [page,visuals,actions]){
