@@ -18,7 +18,7 @@ type Attribution={channel:Channel;campaign:string|null};
 export type PublicEnquiry={requestId:string;campusSlug:'dundigal';parentName:string;childName:string;phone:string;programmeInterest:Programme;intent:Intent;contactPermission:true;sourcePath:string;attribution?:Attribution};
 const paths=new Set(['','/pre-primary','/daycare','/curriculum','/admissions','/contact'].map(s=>'/schools/dundigal'+s));
 const root=(o:string)=>'ownedSchoolCentres/'+o;
-const HOUR=3600000,DAY=24*HOUR,RETENTION=180*DAY;
+const HOUR=3600000,DAY=24*HOUR,REQUEST_WINDOW=180*DAY;
 const rec=(v:unknown):v is RecordData=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const exact=(d:RecordData,keys:string[])=>Object.keys(d).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(d,k));
 const one=<T extends string>(v:unknown,values:readonly T[]):v is T=>typeof v==='string'&&values.includes(v as T);
@@ -73,7 +73,7 @@ export interface EnquiryAuthority{
  requireAdmin(tx:CentreTransaction,keys:IdentityKeys,uid:string):Promise<string>;
 }
 function hash(secret:string,value:unknown){return createHmac('sha256',secret).update(JSON.stringify(value)).digest('hex');}
-function expiry(ms:number){return {expiresMs:ms,schoolEnquiryExpiresAt:new Date(ms)};}
+// Time windows govern retries and duplicate detection only. Enquiries have no age cutoff.
 function live(d:RecordData|null,now:number):boolean{return !!d&&typeof d.expiresMs==='number'&&d.expiresMs>now;}
 export async function submitSchoolEnquiry(tx:EnquiryTransaction,authority:EnquiryAuthority,input:PublicEnquiry,secret:string,ip:string,now:number){
  const parsed=parsePublicSchoolEnquiry(input);
@@ -94,7 +94,7 @@ export async function submitSchoolEnquiry(tx:EnquiryTransaction,authority:Enquir
  if(claim){
   if(!live(claim,now)||!valid(claim,{schemaVersion:1,organisationId:o,fingerprint})||!eid(claim.enquiryId))throw new EnquiryError('already-exists');
   const existing=await tx.get(base+'/enquiries/'+claim.enquiryId);
-  state(valid(existing,{schemaVersion:1,organisationId:o,enquiryId:claim.enquiryId})&&live(existing,now));
+  state(valid(existing,{schemaVersion:1,organisationId:o,enquiryId:claim.enquiryId}));
   return {enquiryId:claim.enquiryId};
  }
  const bucket=Math.floor(now/HOUR);
@@ -113,13 +113,13 @@ export async function submitSchoolEnquiry(tx:EnquiryTransaction,authority:Enquir
  const duplicateOf=live(family,now)?family!.enquiryId as string:null;
  const enquiryId=String(now).padStart(13,'0')+'-'+randomUUID().replace(/-/g,'');
  state(eid(enquiryId));
- const end=now+RETENTION,stamp=tx.timestamp();
- tx.create(base+'/enquiries/'+enquiryId,{schemaVersion:1,organisationId:o,enquiryId,inboxOrderKey:enquiryInboxOrderKey(enquiryId),campusSlug:parsed.campusSlug,parentName:parsed.parentName,childName:parsed.childName,phone:parsed.phone,programmeInterest:parsed.programmeInterest,intent:parsed.intent,contactPermission:true,permissionScope:'this-enquiry-only',sourcePath:parsed.sourcePath,attribution:attribution??{channel:'other',campaign:null},status:'new',assignedPersonId:null,followUpDate:null,duplicateOf,revision:0,history:[],createdMs:now,updatedMs:now,createdAt:stamp,updatedAt:stamp,...expiry(end)});
- tx.create(requestPath,{schemaVersion:1,organisationId:o,enquiryId,fingerprint,...expiry(end)});
- const marker={schemaVersion:1,organisationId:o,enquiryId,...expiry(now+DAY)};
+ const stamp=tx.timestamp();
+ tx.create(base+'/enquiries/'+enquiryId,{schemaVersion:1,organisationId:o,enquiryId,inboxOrderKey:enquiryInboxOrderKey(enquiryId),campusSlug:parsed.campusSlug,parentName:parsed.parentName,childName:parsed.childName,phone:parsed.phone,programmeInterest:parsed.programmeInterest,intent:parsed.intent,contactPermission:true,permissionScope:'this-enquiry-only',sourcePath:parsed.sourcePath,attribution:attribution??{channel:'other',campaign:null},status:'new',assignedPersonId:null,followUpDate:null,duplicateOf,revision:0,history:[],createdMs:now,updatedMs:now,createdAt:stamp,updatedAt:stamp});
+ tx.create(requestPath,{schemaVersion:1,organisationId:o,enquiryId,fingerprint,expiresMs:now+REQUEST_WINDOW});
+ const marker={schemaVersion:1,organisationId:o,enquiryId,expiresMs:now+DAY};
  if(family)tx.update(familyPath,marker);else tx.create(familyPath,marker);
  for(const rate of rates){
-  const record={schemaVersion:1,organisationId:o,bucket,count:rate.count+1,...expiry((bucket+2)*HOUR)};
+  const record={schemaVersion:1,organisationId:o,bucket,count:rate.count+1};
   if(rate.prior)tx.update(rate.path,record);else tx.create(rate.path,record);
  }
  return {enquiryId};
@@ -157,7 +157,7 @@ async function eligibleHead(tx:CentreTransaction,keys:IdentityKeys,o:string,p:st
  const displayName=name(person.displayName);state(displayName!==null);
  return {personId:p,displayName};
 }
-export async function listSchoolEnquiries(tx:EnquiryTransaction,authority:EnquiryAuthority,uid:string,input:EnquiryList,now:number){
+export async function listSchoolEnquiries(tx:EnquiryTransaction,authority:EnquiryAuthority,uid:string,input:EnquiryList,_now:number){
  const actorPersonId=await manager(tx,authority,uid,input.organisationId);
  const path=root(input.organisationId)+'/enquiries';
  const [rows,newRows,members]=await Promise.all([tx.listEnquiries(path,input.afterId,101),tx.listNewEnquiries(path,501),tx.listCentreMemberships(input.organisationId,101)]);
@@ -170,14 +170,13 @@ export async function listSchoolEnquiries(tx:EnquiryTransaction,authority:Enquir
  const needle=input.search.toLowerCase();
  for(const row of rows.slice(0,100)){
   scanned++;
-  if(!live(row.data,now))continue;
   const r=publicRow(row.data,input.organisationId,row.id);
   if(input.status!=='all'&&r.status!==input.status||input.programme!=='all'&&r.programmeInterest!==input.programme)continue;
   if(needle&&!([r.parentName,r.childName,r.phone,r.enquiryId].some(v=>typeof v==='string'&&v.toLowerCase().includes(needle))))continue;
   results.push(r);
   if(results.length===25)break;
  }
- return {organisationId:input.organisationId,actorPersonId,managers,newCount:newRows.slice(0,500).filter(r=>live(r.data,now)).length,newCountComplete:newRows.length<=500,enquiries:results,nextCursor:scanned&&rows.length>scanned?rows[scanned-1].id:null};
+ return {organisationId:input.organisationId,actorPersonId,managers,newCount:Math.min(newRows.length,500),newCountComplete:newRows.length<=500,enquiries:results,nextCursor:scanned&&rows.length>scanned?rows[scanned-1].id:null};
 }
 const transitions:Record<EnquiryStatus,EnquiryStatus[]>={
  new:['contacted','follow-up','campus-visit','admission-confirmed','not-interested','closed'],
@@ -190,7 +189,7 @@ const transitions:Record<EnquiryStatus,EnquiryStatus[]>={
 export async function updateSchoolEnquiry(tx:EnquiryTransaction,authority:EnquiryAuthority,uid:string,input:EnquiryUpdate,now:number){
  const actor=await manager(tx,authority,uid,input.organisationId);
  const path=root(input.organisationId)+'/enquiries/'+input.enquiryId,raw=await tx.get(path);
- state(raw!==null&&live(raw,now));
+ state(raw!==null);
  const row=publicRow(raw,input.organisationId,input.enquiryId);
  state(row.revision===input.expectedRevision&&row.revision<100);
  state(row.status===input.status||transitions[row.status as EnquiryStatus].includes(input.status));

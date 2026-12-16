@@ -194,7 +194,7 @@ test('real isolated Firestore enquiry persistence, concurrent replay, sibling se
   const sibling=await enquiry.submit({...input,requestId:randomUUID(),childName:'Synthetic Sibling'},secret,'192.0.2.1');assert.notEqual(sibling.enquiryId,one.enquiryId);
   const path='ownedSchoolCentres/'+a.organisationId+'/enquiries';
   assert.equal((await db.collection(path).get()).size,2);
-  const record=(await db.doc(path+'/'+one.enquiryId).get()).data();assert.equal(record.status,'new');assert(record.createdAt);assert(record.schoolEnquiryExpiresAt);
+  const record=(await db.doc(path+'/'+one.enquiryId).get()).data();assert.equal(record.status,'new');assert(record.createdAt);assert.equal('schoolEnquiryExpiresAt' in record,false);assert.equal('expiresMs' in record,false);
   // Unauthenticated client REST requests exercise the emulator's security rules, not the Admin SDK.
   const rest='http://'+host+'/v1/projects/'+projectId+'/databases/(default)/documents/';
   for(const target of [path+'/'+one.enquiryId,'ownedSchoolPublicCampusMappings/dundigal']){
