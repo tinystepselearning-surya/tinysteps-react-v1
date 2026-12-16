@@ -44,6 +44,10 @@ test('photo-free layout never displays a fake or placeholder campus photograph',
   const visuals=readFileSync(new URL('../../src/pages/public/schools/SchoolVisuals.tsx',import.meta.url),'utf8');
   assert.match(visuals,/if \(!assets.length\) return null/);
   assert.match(visuals,/hero \? /);
+  assert.match(visuals,/loading="eager" fetchPriority="high"/);
+  assert.match(visuals,/width=\{hero.width\} height=\{hero.height\}/);
+  assert.match(visuals,/motion-reduce:transform-none/);
+  assert.match(visuals,/h-auto w-full/);
   assert.match(visuals,/width=\{asset.width\} height=\{asset.height\}/);
   assert.match(visuals,/loading="lazy"/);
   assert.doesNotMatch(visuals,/https?:\/\/|placeholder\.jpg|unsplash/);
@@ -83,4 +87,13 @@ test('school pages reuse Tiny Steps public sunrise tokens and motion conventions
     assert.doesNotMatch(source,/data-animate=|opacity-0|animate-floatUp|animate-pulse/);
   }
   assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,EXPECTED_SCHOOL_PATHS);
+});
+
+test('owner-supplied image remains withheld until publication rights are confirmed',()=>{
+  const asset=campus.media.find(asset=>asset.src.endsWith('/indoor-playroom.webp'));
+  assert.ok(asset);
+  assert.deepEqual([asset.width,asset.height],[1672,941]);
+  assert.ok(existsSync(new URL('../../public'+asset.src,import.meta.url)));
+  assert.deepEqual(getApprovedSchoolMedia({...campus,media:[{...asset,publication:'approved',publicationRightsConfirmed:false}]}),[]);
+  assert.equal(getApprovedSchoolMedia({...campus,media:[{...asset,publication:'approved',publicationRightsConfirmed:true}]}).length,1);
 });
