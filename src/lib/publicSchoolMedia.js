@@ -8,7 +8,7 @@ export function getApprovedSchoolMedia(campus) {
   for (const asset of campus.media) {
     if (!asset || asset.publication !== 'approved' || asset.kind !== 'campus-photo' ||
         asset.publicationRightsConfirmed !== true || asset.depictsActualCampus !== true ||
-        !['hero','gallery'].includes(asset.placement) || typeof asset.src !== 'string' ||
+        !['hero','gallery','leadership'].includes(asset.placement) || typeof asset.src !== 'string' ||
         !asset.src.startsWith(prefix) ||
         !/^[a-z0-9][a-z0-9_-]*\.(?:webp|avif|jpg|jpeg|png)$/i.test(asset.src.slice(prefix.length)) ||
         typeof asset.alt !== 'string' || !asset.alt.trim() ||
