@@ -97,3 +97,23 @@ test('owner-supplied image remains withheld until publication rights are confirm
   assert.deepEqual(getApprovedSchoolMedia({...campus,media:[{...asset,publication:'approved',publicationRightsConfirmed:false}]}),[]);
   assert.equal(getApprovedSchoolMedia({...campus,media:[{...asset,publication:'approved',publicationRightsConfirmed:true}]}).length,1);
 });
+
+test('founder section uses only approved leadership media and links to the canonical founder profile',()=>{
+  const asset=campus.media.find(asset=>asset.placement==='leadership');
+  assert.ok(asset);
+  assert.equal(asset.src,'/images/schools/dundigal/priya-office.webp');
+  assert.deepEqual([asset.width,asset.height],[1672,941]);
+  assert.deepEqual(getApprovedSchoolMedia({...campus,media:[{...asset,publication:'draft'}]}),[]);
+  assert.deepEqual(getApprovedSchoolMedia({...campus,media:[{...asset,publication:'approved',publicationRightsConfirmed:false}]}),[]);
+  assert.equal(getApprovedSchoolMedia({...campus,media:[{...asset,publication:'approved',publicationRightsConfirmed:true}]})[0].placement,'leadership');
+  const visuals=readFileSync(new URL('../../src/pages/public/schools/SchoolVisuals.tsx',import.meta.url),'utf8');
+  const page=readFileSync(new URL('../../src/pages/public/schools/SchoolWebsitePreviewPage.tsx',import.meta.url),'utf8');
+  assert.ok(visuals.includes('if (!isDundigal) return null'));
+  assert.ok(visuals.includes('{portrait && <figure'));
+  assert.ok(visuals.includes('loading="lazy" decoding="async"'));
+  assert.ok(visuals.includes('prefers-reduced-motion: reduce'));
+  assert.ok(visuals.includes('observer.disconnect()'));
+  assert.ok(visuals.includes('to="/team/vannala-ravali-priya"'));
+  assert.ok(page.indexOf('<SchoolFounderSection campus={campus} />')>page.indexOf('<SchoolHeroVisual campus={campus} />'));
+  assert.ok(page.indexOf('<SchoolFounderSection campus={campus} />')<page.indexOf('<section id="programmes"'));
+});
