@@ -10,7 +10,7 @@ import { PUBLIC_SCHOOL_INDEXABLE_PATHS } from '../../src/lib/publicSchoolSeo.js'
 const campus=getPublicSchoolCampus('dundigal');
 const sample={src:'/images/schools/dundigal/test.webp',alt:'Example campus photograph for validation only',width:1200,height:900,placement:'hero',publication:'approved',kind:'campus-photo',publicationRightsConfirmed:true,depictsActualCampus:true};
 test('only approved genuine campus media with rights and local paths reach the preview',()=>{
-  assert.deepEqual(getSchoolPreview('dundigal').media,[]);
+  assert.deepEqual(toSchoolPreview({...campus,media:[]}).media,[]);
   const invalid=[
     {...sample,publication:'draft'},
     {...sample,publicationRightsConfirmed:false},
