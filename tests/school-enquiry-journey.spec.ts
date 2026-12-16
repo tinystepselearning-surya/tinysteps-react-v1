@@ -33,3 +33,30 @@ test('detail pages preselect the relevant programme or visit purpose',async({pag
   await expect(page.getByRole('radio',{name:'Campus visit',exact:true})).toBeChecked();
   await expect(page.getByRole('button',{name:'Submit enquiry (preview)'})).toBeDisabled();
 });
+
+for (const width of [390,1366]) {
+  test('approved campus photos load and fit the school landing page at '+width+'px',async({page},testInfo)=>{
+    await page.setViewportSize({width,height:850});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.goto(campus,{waitUntil:'domcontentloaded'});
+    const hero=page.locator('img[src="/images/schools/dundigal/indoor-playroom.webp"]');
+    const portrait=page.locator('img[src="/images/schools/dundigal/priya-office.webp"]');
+    await expect(hero).toBeVisible();
+    await expect(hero).toHaveAttribute('fetchpriority','high');
+    await expect.poll(()=>hero.evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
+    await expect(portrait).toHaveAttribute('loading','lazy');
+    await portrait.scrollIntoViewIfNeeded();
+    await expect.poll(()=>portrait.evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
+    for(const photo of [hero,portrait]) {
+      const bounds=await photo.boundingBox();
+      expect(bounds).not.toBeNull();
+      expect(bounds!.x).toBeGreaterThanOrEqual(-1);
+      expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(width+1);
+      expect(Math.abs(bounds!.width/bounds!.height-1672/941)).toBeLessThan(0.03);
+    }
+    await expect(page.getByRole('heading',{name:'Meet Priya'})).toBeVisible();
+    await expect(page.getByRole('region',{name:'Life at Little Champs'})).toBeVisible();
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content',/indoor-playroom\.webp$/);
+    await page.screenshot({path:testInfo.outputPath('school-landing-'+width+'.png'),fullPage:true,animations:'disabled'});
+  });
+}
