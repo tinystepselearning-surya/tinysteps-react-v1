@@ -56,7 +56,10 @@ for (const width of [390,1366]) {
     expect(titleBounds!.y).toBeGreaterThanOrEqual(bannerBounds!.y-1);
     expect(titleBounds!.y+titleBounds!.height).toBeLessThanOrEqual(bannerBounds!.y+bannerBounds!.height+1);
     expect(heroBounds!.width).toBeGreaterThanOrEqual(width-2);
-    if(width>767) expect(titleBounds!.y+titleBounds!.height).toBeLessThanOrEqual(heroBounds!.y+heroBounds!.height+1);
+    if(width>767) {
+      expect(titleBounds!.y+titleBounds!.height).toBeLessThanOrEqual(heroBounds!.y+heroBounds!.height+1);
+      expect(titleBounds!.x).toBeGreaterThan(width*.48);
+    }
     else expect(heroBounds!.width/heroBounds!.height).toBeGreaterThan(1.15);
     for(const photo of [hero,portrait]) {
       const bounds=await photo.boundingBox();
@@ -67,6 +70,14 @@ for (const width of [390,1366]) {
       expect(Math.abs(intrinsic-1672/941)).toBeLessThan(0.03);
     }
     await expect(page.getByRole('heading',{name:'Meet Priya'})).toBeVisible();
+    const topic=page.locator('.lc-founder-topic').filter({hasText:'Curriculum & pedagogy'});
+    await topic.locator('summary').click();
+    await expect(topic).toHaveAttribute('open','');
+    await expect(topic.locator('p')).toBeVisible();
+    await topic.locator('summary').click();
+    const dock=page.getByRole('navigation',{name:'Explore Little Champs'});
+    await expect(dock.getByRole('link',{name:/Meet Priya/})).toHaveAttribute('href','#meet-priya');
+    await expect(dock.getByRole('link',{name:/Daycare/})).toHaveAttribute('href','#school-offering-daycare');
     await expect(page.getByRole('region',{name:'Life at Little Champs'})).toBeVisible();
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content',/indoor-playroom\.webp$/);
     await page.evaluate(()=>window.scrollTo(0,0));
