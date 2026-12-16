@@ -3,7 +3,7 @@ import { Link, NavLink, useParams } from 'react-router-dom';
 import { Menu, X, MapPin, BookOpen, HeartHandshake, ArrowRight } from 'lucide-react';
 import ScrollToTop from '../../../components/common/ScrollToTop';
 import { SchoolHeroVisual, SchoolLearningPrinciples, SchoolCampusGallery, SchoolLinkArrow, SchoolDetailVisual, SchoolDetailContent, SchoolFaq } from './SchoolVisuals';
-import { getSchoolDetailPage, getSchoolDetailPages, type SchoolDetailPage } from '../../../lib/publicSchoolDetailPages.js';
+import { getSchoolDetailPage, getSchoolDetailPages, getSchoolDecisionLinks, type SchoolDetailPage } from '../../../lib/publicSchoolDetailPages.js';
 import EarlyYearsPathway from './EarlyYearsPathway';
 import { schoolVisitGuidance } from '../../../lib/publicSchoolLocalDiscovery.js';
 import { schoolCatchmentGuidance } from '../../../lib/publicSchoolCampuses.js';
@@ -182,6 +182,7 @@ function Detail({ campus, detail, preview, submitEnquiry }: { campus: SchoolPrev
   const enquiryAvailable = import.meta.env.DEV || Boolean(submitEnquiry || campus.admissionsPhone || campus.admissionsWhatsApp);
   const chooseClass = (key: string) => { setProgramme(key); setIntent('admissions'); };
   const links = getSchoolDetailPages(campus).filter(item => item.segment !== detail.segment);
+  const decisionLinks = getSchoolDecisionLinks(campus, detail.segment);
   return <div data-ts-surface="public" className="flex min-h-screen flex-col font-body print:block print:min-h-0">
     <Meta title={seo.title} description={seo.description} canonical={seo.canonical} robots={seo.robots} jsonLd={seo.jsonLd} />
     <Header campus={campus} preview={preview} enquiryHref={enquiryAvailable ? "#school-enquiry" : undefined} enquiryAvailable={enquiryAvailable} />
@@ -197,6 +198,10 @@ function Detail({ campus, detail, preview, submitEnquiry }: { campus: SchoolPrev
       </section>
       {campus.earlyYears && ['pre-primary', 'curriculum', 'admissions'].includes(detail.segment) && <section className={frame + ' py-9 sm:py-12'}><EarlyYearsPathway programme={campus.earlyYears} enquiryHref={enquiryAvailable ? "#school-enquiry" : undefined} onChooseClass={chooseClass} /></section>}
       <section className={frame + ' py-9 sm:py-12'}><SchoolDetailContent detail={detail} /></section>
+      {decisionLinks.length > 0 && <section aria-labelledby="school-decision-heading" className={frame + ' pb-9 sm:pb-12'}>
+        <h2 id="school-decision-heading" className={display + ' text-2xl sm:text-3xl'}>Plan your next step</h2>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{decisionLinks.map(item => <Link key={item.path} to={item.path} className={card + ' flex min-h-12 items-center justify-between gap-3 font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2'}>{item.label}<SchoolLinkArrow /></Link>)}</div>
+      </section>}
       {detail.segment === 'contact' && <section className="bg-[var(--ts-sunrise-blue)]"><div className={frame + ' grid gap-8 py-12 md:grid-cols-2'}><div><h2 className="text-3xl font-bold">Campus location</h2><p className="mt-4 font-semibold">{campus.brandName}</p><p className="mt-2">{campus.address ?? campus.locality + ', ' + campus.region + ' ' + campus.postalCode + ', ' + campus.country}</p></div><PreviewMap key={campus.slug} campus={campus} /></div></section>}
       <section id="school-enquiry" tabIndex={-1} className={frame + ' scroll-mt-8 py-9 sm:py-12'}>
         <h2 className="text-3xl font-bold">Talk to the school</h2>
