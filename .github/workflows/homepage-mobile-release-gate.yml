@@ -126,6 +126,14 @@ jobs:
             .filter(name => /HomePage|seo-|Meta-|vocabularyAuthoritySeoManifest|grammarProgrammaticSeoManifest|schemas-/.test(name))
             .map(name => ({ name, bytes: fs.statSync('dist/assets/' + name).size })));
           NODE
+      - name: Upload school landing visual review screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: little-champs-landing-visual-review
+          path: test-results/**/school-landing-*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload Playwright failure evidence
         if: failure()
         uses: actions/upload-artifact@v4
