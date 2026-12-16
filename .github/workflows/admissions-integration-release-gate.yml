@@ -183,6 +183,9 @@ jobs:
               src/lib/callFunctions.ts|\
               src/pages/LoginPage.tsx|\
               src/pages/admin/AdminDashboard.tsx|\
+              src/pages/admin/LeadsInquiriesWorkspace.tsx|\
+              src/pages/admin/OfflineSchoolLeadsWorkspace.tsx|\
+              src/tests/components/OfflineSchoolLeadsWorkspace.spec.tsx|\
               src/pages/admin/StudentManagement/CreateStudentForm.tsx|\
               src/pages/admin/components/Sidebar.tsx|\
               src/pages/school/OwnedSchoolAcademicSetup.tsx|\
