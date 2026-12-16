@@ -74,37 +74,33 @@ function SchoolFooter({ campus }: { campus?: SchoolPreview }) {
 const schoolPosts = ['C5SVoj6yBDA', 'C9upmijSvil', 'C_cc7gXSQl2', 'Dc2203bI_30'];
 
 function DundigalInstagram() {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [index, setIndex] = useState<number | null>(null);
-  const url = index === null ? null : 'https://www.instagram.com/p/' + schoolPosts[index] + '/';
+  const [expanded, setExpanded] = useState(false);
+  const galleryId = useId();
 
-  return <section aria-labelledby="school-instagram" className="bg-[var(--ts-sunrise-blue)]">
-    <div className={frame + ' flex flex-wrap items-center justify-between gap-5 py-8'}>
-      <div>
-        <h2 id="school-instagram" className="text-2xl font-bold sm:text-3xl">Life at Little Champs</h2>
-        <a className="mt-2 inline-block font-semibold underline underline-offset-4" href="https://www.instagram.com/tinysteps.littlechamps/" target="_blank" rel="noopener noreferrer">@tinysteps.littlechamps on Instagram</a>
-      </div>
-      <button type="button" className={primary} aria-haspopup="dialog" onClick={() => {
-        dialog.current?.showModal();
-        setIndex(0);
-      }}>View {schoolPosts.length} posts <ArrowRight aria-hidden="true" className="ml-2 h-5 w-5" /></button>
-    </div>
-    <dialog ref={dialog} aria-label="Little Champs Instagram posts" onClose={() => setIndex(null)}
-      className="m-auto w-full max-w-md rounded-3xl bg-white p-0 text-[var(--ts-sunrise-ink)] backdrop:bg-black/60">
-      <div className="flex items-center justify-between px-4">
-        <span aria-live="polite" className="font-semibold">{index !== null && <>Post {index + 1} of {schoolPosts.length}</>}</span>
-        <button type="button" aria-label="Close posts" className="p-3" onClick={() => dialog.current?.close()}><X aria-hidden="true" /></button>
-      </div>
-      {url && index !== null && <>
-        <iframe key={url} title={'Little Champs Instagram post ' + (index + 1)} src={url + 'embed/'}
-          className="block h-[min(62dvh,640px)] w-full border-0" referrerPolicy="no-referrer" allowFullScreen />
-        <div className="flex flex-wrap items-center justify-between gap-2 p-3">
-          <button type="button" className="min-h-11 px-2 font-semibold" onClick={() => setIndex((index + schoolPosts.length - 1) % schoolPosts.length)}>Previous</button>
-          <a className="py-2 text-sm underline" href={url} target="_blank" rel="noopener noreferrer">Open in Instagram</a>
-          <button type="button" className="min-h-11 px-2 font-semibold" onClick={() => setIndex((index + 1) % schoolPosts.length)}>Next</button>
+  return <section aria-labelledby="school-instagram" className="lc-social-section bg-[var(--ts-sunrise-blue)]">
+    <div className={frame + ' lc-social-inner'}>
+      <div className="lc-social-header">
+        <div>
+          <p className="lc-eyebrow">A little glimpse into our days</p>
+          <h2 id="school-instagram" className={display + ' text-3xl sm:text-4xl'}>Life at Little Champs</h2>
+          <p className="lc-social-intro">Explore moments from our school, shared on Instagram.</p>
+          <a className="lc-social-profile" href="https://www.instagram.com/tinysteps.littlechamps/" target="_blank" rel="noopener noreferrer">@tinysteps.littlechamps <ArrowRight aria-hidden="true" className="h-4 w-4" /></a>
         </div>
-      </>}
-    </dialog>
+        <button type="button" className={primary + ' lc-social-toggle'} aria-expanded={expanded} aria-controls={galleryId} onClick={() => setExpanded(value => !value)}>
+          {expanded ? 'Hide posts' : 'View '+schoolPosts.length+' posts'}
+          {expanded ? <X aria-hidden="true" className="ml-2 h-4 w-4" /> : <ArrowRight aria-hidden="true" className="ml-2 h-4 w-4" />}
+        </button>
+      </div>
+      <div id={galleryId} className="lc-social-grid" hidden={!expanded}>
+        {expanded && schoolPosts.map((post,index)=>{
+          const url='https://www.instagram.com/p/'+post+'/';
+          return <article key={post} className="lc-social-card">
+            <div className="lc-social-card-header"><span>Post {index+1} of {schoolPosts.length}</span><a href={url} target="_blank" rel="noopener noreferrer" aria-label={'Open post '+(index+1)+' on Instagram'}>Open in Instagram <ArrowRight aria-hidden="true" className="h-4 w-4" /></a></div>
+            <iframe title={'Little Champs Instagram post '+(index+1)} src={url+'embed/'} loading="lazy" referrerPolicy="no-referrer" allowFullScreen className="lc-social-embed" />
+          </article>;
+        })}
+      </div>
+    </div>
   </section>;
 }
 
