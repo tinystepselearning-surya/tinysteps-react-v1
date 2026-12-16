@@ -142,3 +142,27 @@
 @media(min-width:1024px){.lc-landing .lc-principles { grid-template-columns:repeat(12,minmax(0,1fr)); }.lc-landing .lc-principle:nth-child(1),.lc-landing .lc-principle:nth-child(4){grid-column:span 5}.lc-landing .lc-principle:nth-child(2),.lc-landing .lc-principle:nth-child(3){grid-column:span 7}}
 @media(max-width:767px){.lc-hero-copy{padding:20px 22px 22px;border-radius:24px}.lc-hero-copy::before{margin-bottom:12px;width:42px;height:4px}.lc-hero-location{margin-bottom:9px}.lc-hero-title{font-size:clamp(2rem,8vw,2.8rem)}.lc-hero-tagline{margin-top:12px;font-size:1.42rem}.lc-hero-actions{margin-top:16px}.lc-founder-copy{padding:22px}}
 @media print{.lc-hero-copy,.lc-founder-copy{background:white;box-shadow:none}.lc-hero-copy::before{display:none}.lc-landing .lc-founder-photo{box-shadow:none}}
+
+/* Compact editorial tagline and independent phone composition. */
+.lc-hero-tagline { margin-top:14px; font-size:clamp(1rem,1.45vw,1.2rem); line-height:1.45; letter-spacing:-.015em; font-weight:600; }
+@media screen and (max-width:767px) {
+  .lc-landing .lc-hero { background:#fbfcff; }
+  .lc-hero-media { margin:0 16px; border-radius:22px; overflow:hidden; aspect-ratio:16/9; }
+  .lc-hero-content { margin-top:0; padding:0 24px 20px; }
+  .lc-hero-copy { padding:20px 0 0; border:0; border-radius:0; background:transparent; box-shadow:none; }
+  .lc-hero-copy::before { display:none; }
+  .lc-hero-title { font-size:clamp(2rem,8.2vw,2.8rem); }
+  .lc-hero-location { margin-bottom:10px; }
+  .lc-hero-title span { font-size:.9rem; margin-top:6px; }
+  .lc-hero-tagline { margin-top:10px; font-size:1.05rem; }
+  .lc-hero-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:18px; }
+  .lc-hero-actions a { min-height:48px; padding-inline:8px; font-size:.85rem; }
+  .lc-quick-dock { width:calc(100% - 32px); margin:0 auto; gap:8px; }
+  .lc-dock-item { min-height:65px; padding:9px; }
+  .lc-dock-icon { display:grid; width:30px; height:30px; flex-basis:30px; }
+  .lc-dock-item strong { font-size:.8rem; }.lc-dock-item small { font-size:.69rem; }
+}
+@media screen and (max-width:360px) {
+  .lc-hero-content { padding-inline:20px; }
+  .lc-dock-icon { display:none; }
+}
