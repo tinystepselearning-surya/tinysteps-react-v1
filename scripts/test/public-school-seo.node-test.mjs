@@ -92,8 +92,9 @@ test('campus class FAQ reflects confirmed age ranges without inventing eligibili
 });
 
 test('campus hero is included in social metadata and school schema only from approved media projection',()=>{
-  assert.equal(seo.ogImage,undefined);
-  assert.equal('image' in school,false);
+  const withoutHero=buildSchoolCampusSeo({...campus,media:[]});
+  assert.equal(withoutHero.ogImage,undefined);
+  assert.equal('image' in withoutHero.jsonLd.find(node=>node['@type']==='Preschool'),false);
   const hero={src:'/images/schools/dundigal/test.webp',alt:'Test campus image',width:1672,height:941,placement:'hero'};
   const withHero={...campus,media:[hero]};
   const result=buildSchoolCampusSeo(withHero,{preview:false});
