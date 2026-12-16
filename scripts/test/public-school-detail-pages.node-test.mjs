@@ -44,7 +44,10 @@ test('preview routes and inquiry reuse stay behind development gate',()=>{
   assert.match(read('src/app/routes.tsx'),/path: 'schools\/:campusSlug\/:section'/);
   const page=read('src/pages/public/schools/SchoolWebsitePreviewPage.tsx');
   assert.match(page,/getSchoolDetailPage\(campus, section\)/);
-  assert.match(page,/useState\(detail.programme\)/);
+  assert.match(page,/useState\(detail\.programme === 'pre-primary' \? 'not-sure' : detail\.programme\)/);
+  assert.match(page,/contactOnly=\{detail\.segment === 'fees'\}/);
+  const actions=read('src/pages/public/schools/SchoolAdmissionsActions.tsx');
+  assert.match(actions,/const showForm = !contactOnly && \(import\.meta\.env\.DEV \|\| Boolean\(submitEnquiry\)\)/);
   assert.match(page,/SchoolAdmissionsActions campus=\{campus\}/);
   assert.match(page,/getSchoolDetailPages\(campus\)/);
 });
