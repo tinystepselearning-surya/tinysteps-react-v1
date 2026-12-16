@@ -28,12 +28,12 @@ export const PUBLIC_SCHOOL_CAMPUSES = freeze([{
   region: 'Telangana',
   country: 'India',
   postalCode: '500043',
-  // Owner-supplied actual campus photograph. Keep unpublished until rights and child-image consent are confirmed.
+  // Owner confirmed parental permission for the original campus photograph on 16 December 2026.
   media: [{
     src: '/images/schools/dundigal/indoor-playroom.webp',
     alt: 'Indoor playroom at Little Champs Preschool and Day Care in Dundigal with slides, a swing, colourful murals and green play flooring',
     width: 1672, height: 941, placement: 'hero', kind: 'campus-photo',
-    publication: 'draft', publicationRightsConfirmed: false, depictsActualCampus: true,
+    publication: 'approved', publicationRightsConfirmed: true, depictsActualCampus: true,
   }, {
     // Original office photograph selected by the owner; remote asset verified.
     src: '/images/schools/dundigal/priya-office.webp',
