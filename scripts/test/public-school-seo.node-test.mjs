@@ -90,3 +90,17 @@ test('campus class FAQ reflects confirmed age ranges without inventing eligibili
   assert.match(answer,/Confirm.*age cut-off/);
   assert.equal(schoolCampusFaq({...campus,offerings:campus.offerings.filter(item=>item.key!=='pre-primary')}).some(([question])=>question.includes('Early Years Programme')),false);
 });
+
+test('campus hero is included in social metadata and school schema only from approved media projection',()=>{
+  assert.equal(seo.ogImage,undefined);
+  assert.equal('image' in school,false);
+  const hero={src:'/images/schools/dundigal/test.webp',alt:'Test campus image',width:1672,height:941,placement:'hero'};
+  const withHero={...campus,media:[hero]};
+  const result=buildSchoolCampusSeo(withHero,{preview:false});
+  assert.equal(result.ogImage,'https://tinystepslearning.com'+hero.src);
+  const image=result.jsonLd.find(node=>node['@type']==='Preschool').image;
+  assert.deepEqual(image,{'@type':'ImageObject',contentUrl:result.ogImage,width:1672,height:941,caption:hero.alt});
+  const registry=createPublishedSchoolSeo({requestedPaths:['/schools',path],renderedPaths:['/schools',path],campuses:[withHero]});
+  assert.equal(registry[path].ogImage,result.ogImage);
+  assert.equal(buildSchoolCampusSeo({...campus,media:[{...hero,placement:'gallery'}]}).ogImage,undefined);
+});
