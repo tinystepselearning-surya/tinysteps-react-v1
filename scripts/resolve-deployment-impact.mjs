@@ -116,9 +116,8 @@ const firestoreIndexesResult = classifyArtifactChanges(
 const indexnowHostingChanged = hostingChangedFiles.some(file =>
   file === 'scripts/indexnow-submit.mjs'
     || file === 'scripts/indexnow-change-detection.mjs');
-if (indexnowHostingChanged || buildImpactSince(hostingBefore, hostingChangedFiles).changed) {
-  hostingResult.hostingChanged = true;
-}
+if (indexnowHostingChanged) hostingResult.hostingChanged = true;
+if (buildImpactSince(hostingBefore, hostingChangedFiles).changed) hostingResult.hostingChanged = true;
 
 const result = {
   ...artifactResult,
