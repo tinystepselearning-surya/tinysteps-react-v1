@@ -136,3 +136,16 @@ test('immersive campus hero uses a real image and scoped responsive styling',()=
   assert.match(css,/\.lc-landing/);
   assert.doesNotMatch(css,/background-attachment:\s*fixed|@import\s+url/);
 });
+
+test('campus discovery links and founder topics are functional, with no synthetic audio or autoplay',()=>{
+  const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
+  const page=read('src/pages/public/schools/SchoolWebsitePreviewPage.tsx');
+  const visual=read('src/pages/public/schools/SchoolVisuals.tsx');
+  const css=read('src/pages/public/schools/school-landing.css');
+  assert.match(page,/aria-label="Explore Little Champs"/);
+  assert.match(page,/href="#visit"/);
+  assert.match(visual,/<details key=\{title\}/);
+  assert.match(css,/\.lc-hero-copy\s*\{[^}]*margin-left:auto/);
+  assert.match(css,/aspect-ratio:16\/10/);
+  assert.doesNotMatch(visual,/<audio|autoplay/i);
+});
