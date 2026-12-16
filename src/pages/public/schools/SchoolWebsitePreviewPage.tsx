@@ -2,7 +2,7 @@ import { useId, useRef, useState } from 'react';
 import { Link, NavLink, useParams } from 'react-router-dom';
 import { Menu, X, MapPin, BookOpen, HeartHandshake, ArrowRight } from 'lucide-react';
 import ScrollToTop from '../../../components/common/ScrollToTop';
-import { SchoolHeroVisual, SchoolLearningPrinciples, SchoolCampusGallery, SchoolLinkArrow, SchoolDetailVisual, SchoolDetailContent, SchoolFaq } from './SchoolVisuals';
+import { SchoolHeroVisual, SchoolFounderSection, SchoolLearningPrinciples, SchoolCampusGallery, SchoolLinkArrow, SchoolDetailVisual, SchoolDetailContent, SchoolFaq } from './SchoolVisuals';
 import { getSchoolDetailPage, getSchoolDetailPages, getSchoolDecisionLinks, type SchoolDetailPage } from '../../../lib/publicSchoolDetailPages.js';
 import EarlyYearsPathway from './EarlyYearsPathway';
 import { schoolVisitGuidance } from '../../../lib/publicSchoolLocalDiscovery.js';
@@ -129,6 +129,7 @@ function Campus({ campus, preview, submitEnquiry }: { campus: SchoolPreview; pre
         <SchoolLearningPrinciples />
         {getSchoolDetailPage(campus, 'curriculum') && <Link to={campus.path + '/curriculum'} className="mt-7 inline-flex items-center gap-2 font-semibold underline underline-offset-4">Explore our learning approach <SchoolLinkArrow /></Link>}
       </section>
+      <SchoolFounderSection campus={campus} />
       <section id="programmes" className="scroll-mt-8 bg-[var(--ts-sunrise-lavender)]">
         <div className={frame + ' py-10 sm:py-14'}>
           <h2 className={display + ' text-3xl sm:text-5xl'}>Two offerings. One thoughtful beginning.</h2>
