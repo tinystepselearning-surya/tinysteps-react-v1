@@ -146,6 +146,6 @@ test('campus discovery links and founder topics are functional, with no syntheti
   assert.match(page,/href="#visit"/);
   assert.match(visual,/<details key=\{title\}/);
   assert.match(css,/\.lc-hero-copy\s*\{[^}]*margin-left:auto/);
-  assert.match(css,/aspect-ratio:16\/10/);
+  assert.match(css,/aspect-ratio:16\/9/);
   assert.doesNotMatch(visual,/<audio|autoplay/i);
 });
