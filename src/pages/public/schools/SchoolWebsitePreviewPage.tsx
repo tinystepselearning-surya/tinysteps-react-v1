@@ -154,7 +154,7 @@ function Campus({ campus, preview, submitEnquiry }: { campus: SchoolPreview; pre
           <div className="lc-hero-copy">
             <p className="lc-hero-location"><span className="lc-status-dot" aria-hidden="true" /> {campus.locality} · Managed by {campus.managementName}</p>
             <h1 id="school-landing-title" className="lc-hero-title font-heading font-bold">{campus.brandName}<span>{campus.offerings.map(item => item.key === 'pre-primary' ? 'Preschool & pre-primary' : item.label).join(' · ')} in {campus.locality}</span></h1>
-            <p className="lc-hero-tagline font-heading">Little learners.<br />Big possibilities.</p>
+            <p className="lc-hero-tagline font-heading">Little learners.<br /> Big possibilities.</p>
             <div className="lc-hero-actions">
               <a href="#admissions" onClick={() => setIntent('admissions')} className="lc-hero-primary">{enquiryAvailable ? 'Enquire now' : 'Explore admissions'} <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" /></a>
               <a href="#visit" className="lc-hero-secondary">Visit campus</a>
@@ -164,7 +164,7 @@ function Campus({ campus, preview, submitEnquiry }: { campus: SchoolPreview; pre
       </section>
       <nav className="lc-quick-dock" aria-label="Explore Little Champs">
         {[
-          { href: '#programmes', Icon: BookOpen, title: 'Early years', detail: campus.earlyYears ? 'Ages '+Math.min(...campus.earlyYears.classes.map(level=>level.minAge))+'–'+Math.max(...campus.earlyYears.classes.map(level=>level.maxAge)) : 'Explore programmes' },
+          { href: campus.earlyYears?.classes.length ? '#early-years' : '#programmes', Icon: BookOpen, title: 'Early years', detail: campus.earlyYears?.classes.length ? 'Ages '+Math.min(...campus.earlyYears.classes.map(level=>level.minAge))+'–'+Math.max(...campus.earlyYears.classes.map(level=>level.maxAge)) : 'Explore programmes' },
           { href: '#school-offering-daycare', Icon: HeartHandshake, title: 'Daycare', detail: 'Care & discovery' },
           { href: '#approach', Icon: ArrowRight, title: 'Our approach', detail: 'Learn through play' },
           { href: '#meet-priya', Icon: MapPin, title: 'Meet Priya', detail: 'Academic leadership' }
@@ -191,7 +191,7 @@ function Campus({ campus, preview, submitEnquiry }: { campus: SchoolPreview; pre
           })}</div>
         </div>
       </section>
-      {campus.earlyYears && <section className={frame + ' lc-section lc-pathway py-9 sm:py-12'}><EarlyYearsPathway programme={campus.earlyYears} enquiryHref={enquiryAvailable ? "#admissions" : undefined} onChooseClass={chooseClass} /></section>}
+      {campus.earlyYears && <section id="early-years" className={frame + ' lc-section lc-pathway scroll-mt-8 py-9 sm:py-12'}><EarlyYearsPathway programme={campus.earlyYears} enquiryHref={enquiryAvailable ? "#admissions" : undefined} onChooseClass={chooseClass} /></section>}
       {fees && <section id="fees" aria-labelledby="school-fees-heading" className={frame + ' lc-section lc-fees scroll-mt-8 py-9 sm:py-12'}>
         <p className="lc-eyebrow">Plan ahead with clarity</p><h2 id="school-fees-heading" className={display + ' text-3xl sm:text-4xl'}>{fees.heading}</h2>
         <p className="mt-3 max-w-3xl leading-relaxed">{fees.introduction}</p>
