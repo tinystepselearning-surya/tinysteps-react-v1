@@ -37,7 +37,7 @@ export function SchoolFounderSection({ campus }: { campus: SchoolPreview }) {
     <div className={'lc-founder-inner mx-auto w-full max-w-6xl px-5 py-12 sm:px-8 sm:py-16 motion-safe:transition-transform motion-safe:duration-500 motion-reduce:transform-none ' + (entered ? 'translate-y-0' : 'motion-safe:translate-y-4')}>
       <div className="lc-founder-top">
         <div><p className="lc-eyebrow">The people behind the learning</p><h2 id="school-founder-heading" className="font-heading font-bold">Meet Priya</h2></div>
-        <p>Thoughtful beginnings.<br />Meaningful learning.</p>
+        <p>Thoughtful beginnings.<br /> Meaningful learning.</p>
       </div>
       <div className={'lc-founder-grid ' + (portrait ? 'lc-founder-with-photo' : '')}>
         {portrait && <figure className="lc-founder-photo">
@@ -45,6 +45,7 @@ export function SchoolFounderSection({ campus }: { campus: SchoolPreview }) {
           <figcaption className="lc-founder-caption"><span><strong>Vannala Ravali Priya</strong><small>Founder · Tiny Steps Learning</small></span><span className="lc-founder-caption-tag"><span className="lc-status-dot" aria-hidden="true" /> Academic leadership</span></figcaption>
         </figure>}
         <div className="lc-founder-copy">
+          {!portrait && <p className="font-semibold">Vannala Ravali Priya · Founder, Tiny Steps Learning</p>}
           <span className="lc-founder-kicker">THE EDUCATIONAL VISION</span>
           <h3 className="lc-founder-statement font-heading">Learning begins with curiosity.</h3>
           <p className="leading-relaxed text-[var(--ts-sunrise-body)]">Priya leads curriculum development, lesson planning and teacher guidance at Tiny Steps. At Little Champs, the focus is meaningful early learning through play, exploration and independence.</p>
