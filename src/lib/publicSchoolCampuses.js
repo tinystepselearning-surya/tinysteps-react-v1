@@ -35,11 +35,11 @@ export const PUBLIC_SCHOOL_CAMPUSES = freeze([{
     width: 1672, height: 941, placement: 'hero', kind: 'campus-photo',
     publication: 'draft', publicationRightsConfirmed: false, depictsActualCampus: true,
   }, {
-    // Requested by the owner for the leadership section. Activate only after the binary is present remotely.
+    // Original office photograph selected by the owner; remote asset verified.
     src: '/images/schools/dundigal/priya-office.webp',
     alt: 'Priya, founder of Tiny Steps Learning, in the Little Champs school office in Dundigal',
     width: 1672, height: 941, placement: 'leadership', kind: 'campus-photo',
-    publication: 'draft', publicationRightsConfirmed: true, depictsActualCampus: true,
+    publication: 'approved', publicationRightsConfirmed: true, depictsActualCampus: true,
   }],
   earlyYears: {
     title: 'Early Years Programme',
