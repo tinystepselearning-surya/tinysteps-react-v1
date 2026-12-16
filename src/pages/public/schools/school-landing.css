@@ -200,3 +200,26 @@
   .lc-social-swipe { display:block; }
 }
 @media print { .lc-social-grid,.lc-social-swipe { display:none !important; } }
+
+/* Public school route family: keep the approved homepage untouched. */
+.lc-detail,.lc-directory { background:#fbfcff; }
+.lc-detail .lc-detail-hero { background:linear-gradient(125deg,#e3f4ff,#f0ecff); }
+.lc-detail .lc-detail-daycare { background:linear-gradient(125deg,#e3f6ed,#ffeaf1); }
+.lc-detail .lc-detail-curriculum { background:linear-gradient(125deg,#e9e5fc,#e5f6ff); }
+.lc-detail .lc-detail-contact { background:linear-gradient(125deg,#dcf6e9,#e8f2ff); }
+.lc-detail .lc-detail-fees,.lc-detail .lc-detail-admissions { background:linear-gradient(125deg,#e9e4fb,#fcebf3); }
+.lc-detail .lc-detail-visual { background-color:#f7f5ff !important; border:1px solid white; box-shadow:0 14px 36px rgba(23,40,76,.08); }
+.lc-detail .lc-detail-hero a,.lc-detail #school-enquiry a,.lc-directory article a { min-height:48px; }
+.lc-detail .lc-detail-hero a[href="#school-enquiry"],.lc-directory article a { background:#5542a6; color:#fff; }
+.lc-detail .lc-detail-hero a[href="#school-enquiry"]:hover,.lc-directory article a:hover { background:#44318f; }
+.lc-detail .lc-detail-content article { min-width:0; overflow-wrap:anywhere; }
+.lc-detail .lc-content-fees article { border:1px solid #e0e5ee; background:#fff; }
+.lc-detail .lc-content-fees article:nth-child(-n+3) { background:#e4f5ed; }
+.lc-detail .lc-content-fees article:nth-child(n+4):nth-child(-n+6) { background:#eee7fb; }
+.lc-detail .lc-content-pre-primary article:nth-child(2n) { background:#f1ebff; }
+.lc-directory-photo { position:relative; display:grid; grid-template-rows:1fr auto; min-width:0; margin:0; background:#eef0ff; }
+.lc-directory-photo img { display:block; width:100%; height:100%; min-height:220px; object-fit:cover; object-position:center; }
+.lc-directory-photo figcaption { padding:10px 16px; color:#405678; font-size:.82rem; font-weight:600; background:#f4f1ff; }
+.lc-detail :is(a,summary,button):focus-visible,.lc-directory :is(a,summary,button):focus-visible { outline:3px solid #604577; outline-offset:3px; }
+@media(max-width:767px){.lc-detail .lc-detail-visual{min-height:190px}.lc-detail .lc-detail-visual > div:last-child{padding:22px}.lc-detail .lc-detail-visual > div:last-child > p:nth-child(2){font-size:1.65rem}.lc-directory-photo img{height:auto;min-height:0;aspect-ratio:16/9}}
+@media print{.lc-detail .lc-detail-visual{box-shadow:none}.lc-directory-photo img{height:auto;min-height:0}}
