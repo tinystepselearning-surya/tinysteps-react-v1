@@ -166,3 +166,28 @@
   .lc-hero-content { padding-inline:20px; }
   .lc-dock-icon { display:none; }
 }
+
+/* Inline, opt-in Instagram gallery. Embed content remains controlled by Instagram. */
+.lc-landing .lc-social-section { background:linear-gradient(135deg,#e5f5ff,#f3edff 65%,#fcecf4); }
+.lc-social-inner { padding-block:clamp(32px,5vw,64px); }
+.lc-social-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:18px; }
+.lc-social-intro { margin-top:10px; color:#405678; line-height:1.6; }
+.lc-social-profile { display:inline-flex; align-items:center; gap:6px; min-height:44px; font-weight:650; color:#553b78; text-decoration:underline; text-underline-offset:4px; }
+.lc-social-toggle { flex-shrink:0; background:#5542a6; }
+.lc-social-toggle:hover { background:#44318f; }
+.lc-social-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:18px; margin-top:24px; }
+.lc-social-grid[hidden] { display:none; }
+.lc-social-card { min-width:0; border:1px solid #e2e5ef; border-radius:22px; overflow:hidden; background:#fff; box-shadow:0 10px 30px rgba(33,43,92,.08); }
+.lc-social-card-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; padding:10px 16px; font-size:.82rem; font-weight:650; color:#405678; border-bottom:1px solid #edf0f5; }
+.lc-social-card-header a { display:inline-flex; align-items:center; gap:5px; min-height:44px; color:#5542a6; text-decoration:underline; text-underline-offset:3px; }
+.lc-social-embed { display:block; width:100%; height:clamp(620px,60vw,780px); border:0; background:white; }
+.lc-social-section :is(a,button):focus-visible { outline:3px solid #604577; outline-offset:3px; }
+@media screen and (max-width:767px) {
+  .lc-social-inner { padding-inline:12px; }
+  .lc-social-header { padding-inline:8px; }
+  .lc-social-grid { grid-template-columns:minmax(0,1fr); gap:14px; margin-top:18px; }
+  .lc-social-card { border-radius:18px; }
+  .lc-social-card-header { padding-inline:12px; }
+  .lc-social-embed { height:clamp(580px,165vw,720px); }
+}
+@media print { .lc-social-toggle,.lc-social-grid { display:none !important; } }
