@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ArrowUpRight, BookOpen, Heart, MessageCircle, Sprout, HeartHandshake, MapPin, Compass, ChevronDown } from 'lucide-react';
 import type { SchoolDetailPage } from '../../../lib/publicSchoolDetailPages.js';
 import type { SchoolPreview } from '../../../lib/publicSchoolPreviewModel.js';
@@ -32,6 +34,48 @@ export function SchoolHeroVisual({ campus }: { campus: SchoolPreview }) {
       <p className="mt-5 text-base text-[var(--ts-sunrise-blue)]">Play. Explore. Express. Grow.</p>
     </div>
   </div>;
+}
+
+// A real founder profile, not a testimonial or invented quotation.
+export function SchoolFounderSection({ campus }: { campus: SchoolPreview }) {
+  const section = useRef<HTMLElement>(null);
+  const [entered, setEntered] = useState(false);
+  const isDundigal = campus.slug === 'dundigal';
+  const portrait = campus.media.find(asset => asset.placement === 'leadership');
+  useEffect(() => {
+    const target = section.current;
+    if (!target || typeof IntersectionObserver === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setEntered(true);
+        observer.disconnect();
+      }
+    }, { threshold: 0.1 });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [isDundigal]);
+  if (!isDundigal) return null;
+
+  return <section ref={section} id="meet-priya" aria-labelledby="school-founder-heading" className="scroll-mt-8 bg-[var(--ts-sunrise-cream)]">
+    <div className={'mx-auto grid w-full max-w-6xl items-center gap-8 px-5 py-12 motion-safe:transition-transform motion-safe:duration-500 motion-reduce:transform-none sm:px-8 sm:py-16 ' + (entered ? 'translate-y-0 ' : 'motion-safe:translate-y-2 ') + (portrait ? 'lg:grid-cols-2' : '')}>
+      {portrait && <figure className="overflow-hidden rounded-[2rem] border border-[var(--ts-sunrise-border)] bg-white shadow-[var(--ts-sunrise-shadow)]">
+        <img src={portrait.src} alt={portrait.alt} width={portrait.width} height={portrait.height} loading="lazy" decoding="async" className="block h-auto w-full" />
+        <figcaption className="px-5 py-3 text-sm text-[var(--ts-sunrise-body)]">Priya at our Dundigal campus</figcaption>
+      </figure>}
+      <div className="max-w-xl">
+        <p className="text-sm font-semibold uppercase tracking-wider text-[var(--ts-sunrise-text-purple)]">The people behind the learning</p>
+        <h2 id="school-founder-heading" className="mt-3 font-heading text-3xl font-bold leading-tight text-[var(--ts-sunrise-ink)] sm:text-5xl">Meet Priya</h2>
+        <p className="mt-2 text-lg font-semibold text-[var(--ts-sunrise-ink)]">Vannala Ravali Priya</p>
+        <p className="mt-1 text-sm font-medium text-[var(--ts-sunrise-text-purple)]">Founder, Tiny Steps Learning · Academic leadership</p>
+        <p className="mt-5 text-lg leading-relaxed text-[var(--ts-sunrise-body)]">Priya leads curriculum development, lesson planning and teacher guidance at Tiny Steps. At Little Champs, the educational vision is to give children time to explore, express their ideas, learn through play and grow in independence.</p>
+        <p className="mt-3 leading-relaxed text-[var(--ts-sunrise-body)]">Families are invited to learn about our approach, ask questions and get to know the school before choosing the right beginning for their child.</p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link to="/team/vannala-ravali-priya" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[var(--ts-sunrise-navy)] px-6 py-3 font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">About Priya <ArrowUpRight aria-hidden="true" className="h-4 w-4" /></Link>
+          <a href="#visit" className="inline-flex min-h-12 items-center justify-center rounded-full border border-[var(--ts-sunrise-text-ocean)] bg-white px-6 py-3 font-semibold text-[var(--ts-sunrise-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">Visit our campus</a>
+        </div>
+      </div>
+    </div>
+  </section>;
 }
 
 const learningPrinciples = [
