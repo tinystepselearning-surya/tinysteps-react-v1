@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link, NavLink, useParams } from 'react-router-dom';
 import { Menu, X, MapPin, BookOpen, HeartHandshake, ArrowRight } from 'lucide-react';
 import ScrollToTop from '../../../components/common/ScrollToTop';
@@ -74,29 +74,51 @@ function SchoolFooter({ campus }: { campus?: SchoolPreview }) {
 const schoolPosts = ['C5SVoj6yBDA', 'C9upmijSvil', 'C_cc7gXSQl2', 'Dc2203bI_30'];
 
 function DundigalInstagram() {
-  const [expanded, setExpanded] = useState(false);
-  const galleryId = useId();
+  const gallery = useRef<HTMLDivElement>(null);
+  const [loadedPosts, setLoadedPosts] = useState<string[]>([]);
+
+  useEffect(() => {
+    const cards = gallery.current?.querySelectorAll<HTMLElement>('[data-instagram-post]');
+    if (!cards?.length) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      // Native iframe lazy loading is the fallback in older browsers.
+      setLoadedPosts(schoolPosts.slice());
+      return;
+    }
+    const observer = new IntersectionObserver(entries => {
+      const visible: string[] = [];
+      for (const entry of entries) {
+        if (!entry.isIntersecting || entry.intersectionRatio <= 0) continue;
+        const id = (entry.target as HTMLElement).dataset.instagramPost;
+        if (id && schoolPosts.includes(id)) visible.push(id);
+        observer.unobserve(entry.target);
+      }
+      if (visible.length) setLoadedPosts(previous => [...new Set([...previous, ...visible])]);
+    }, { threshold: 0.01 });
+    cards.forEach(card => observer.observe(card));
+    return () => observer.disconnect();
+  }, []);
 
   return <section aria-labelledby="school-instagram" className="lc-social-section bg-[var(--ts-sunrise-blue)]">
-    <div className={frame + ' lc-social-inner'}>
+    <div className="lc-social-inner">
       <div className="lc-social-header">
         <div>
           <p className="lc-eyebrow">A little glimpse into our days</p>
           <h2 id="school-instagram" className={display + ' text-3xl sm:text-4xl'}>Life at Little Champs</h2>
-          <p className="lc-social-intro">Explore moments from our school, shared on Instagram.</p>
-          <a className="lc-social-profile" href="https://www.instagram.com/tinysteps.littlechamps/" target="_blank" rel="noopener noreferrer">@tinysteps.littlechamps <ArrowRight aria-hidden="true" className="h-4 w-4" /></a>
         </div>
-        <button type="button" className={primary + ' lc-social-toggle'} aria-expanded={expanded} aria-controls={galleryId} onClick={() => setExpanded(value => !value)}>
-          {expanded ? 'Hide posts' : 'View '+schoolPosts.length+' posts'}
-          {expanded ? <X aria-hidden="true" className="ml-2 h-4 w-4" /> : <ArrowRight aria-hidden="true" className="ml-2 h-4 w-4" />}
-        </button>
+        <a className="lc-social-profile" href="https://www.instagram.com/tinysteps.littlechamps/" target="_blank" rel="noopener noreferrer">@tinysteps.littlechamps <ArrowRight aria-hidden="true" className="h-4 w-4" /></a>
       </div>
-      <div id={galleryId} className="lc-social-grid" hidden={!expanded}>
-        {expanded && schoolPosts.map((post,index)=>{
+      <p className="lc-social-swipe">Swipe to explore more school moments.</p>
+      <div ref={gallery} className="lc-social-grid" role="region" aria-label="School Instagram gallery" tabIndex={0}>
+        {schoolPosts.map((post,index)=>{
           const url='https://www.instagram.com/p/'+post+'/';
-          return <article key={post} className="lc-social-card">
-            <div className="lc-social-card-header"><span>Post {index+1} of {schoolPosts.length}</span><a href={url} target="_blank" rel="noopener noreferrer" aria-label={'Open post '+(index+1)+' on Instagram'}>Open in Instagram <ArrowRight aria-hidden="true" className="h-4 w-4" /></a></div>
-            <iframe title={'Little Champs Instagram post '+(index+1)} src={url+'embed/'} loading="lazy" referrerPolicy="no-referrer" allowFullScreen className="lc-social-embed" />
+          return <article key={post} data-instagram-post={post} className={'lc-social-card lc-social-card-'+(index+1)}>
+            <div className="lc-social-media">
+              {loadedPosts.includes(post) ?
+                <iframe title={'Little Champs Instagram post '+(index+1)} src={url+'embed/'} loading="lazy" referrerPolicy="no-referrer" allowFullScreen className="lc-social-embed" /> :
+                <div className="lc-social-placeholder" aria-hidden="true"><span className="lc-social-placeholder-icon">▷</span><span>School moments</span></div>}
+            </div>
+            <a className="lc-social-post-link" href={url} target="_blank" rel="noopener noreferrer" aria-label={'Open post '+(index+1)+' on Instagram'}>Open in Instagram <ArrowRight aria-hidden="true" className="h-4 w-4" /></a>
           </article>;
         })}
       </div>
