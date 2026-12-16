@@ -89,8 +89,10 @@ test('school pages reuse Tiny Steps public sunrise tokens and motion conventions
   assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,EXPECTED_SCHOOL_PATHS);
 });
 
-test('owner-supplied image remains withheld until publication rights are confirmed',()=>{
+test('approved playroom hero is published and remains subject to rights verification',()=>{
   const asset=campus.media.find(asset=>asset.src.endsWith('/indoor-playroom.webp'));
+  assert.equal(getSchoolPreview('dundigal').media.find(item=>item.placement==='hero')?.src,asset?.src);
+  assert.equal(asset?.publicationRightsConfirmed,true);
   assert.ok(asset);
   assert.deepEqual([asset.width,asset.height],[1672,941]);
   assert.ok(existsSync(new URL('../../public'+asset.src,import.meta.url)));
