@@ -274,7 +274,8 @@ function Detail({ campus, detail, preview, submitEnquiry }: { campus: SchoolPrev
       {detail.segment === 'contact' && <section className="bg-[var(--ts-sunrise-blue)]"><div className={frame + ' grid gap-8 py-12 md:grid-cols-2'}><div><h2 className="text-3xl font-bold">Campus location</h2><p className="mt-4 font-semibold">{campus.brandName}</p><p className="mt-2">{campus.address ?? campus.locality + ', ' + campus.region + ' ' + campus.postalCode + ', ' + campus.country}</p></div><PreviewMap key={campus.slug} campus={campus} /></div></section>}
       <section id="school-enquiry" tabIndex={-1} className={frame + ' scroll-mt-8 py-9 sm:py-12'}>
         <h2 className="text-3xl font-bold">Talk to the school</h2>
-        <SchoolAdmissionsActions campus={campus} programme={programme} onProgrammeChange={setProgramme} intent={intent} onIntentChange={setIntent} submitEnquiry={submitEnquiry} />
+        {detail.segment === 'fees' && <Link to={campus.path + '/admissions#school-enquiry'} className={primary + ' mt-4'}>Enquire about fees and admission</Link>}
+        <SchoolAdmissionsActions campus={campus} programme={programme} onProgrammeChange={setProgramme} intent={intent} onIntentChange={setIntent} submitEnquiry={submitEnquiry} contactOnly={detail.segment === 'fees'} />
       </section>
       <section className={frame + ' py-9 sm:py-12'}>
         <h2 className="text-3xl font-bold">Frequently asked questions</h2>
