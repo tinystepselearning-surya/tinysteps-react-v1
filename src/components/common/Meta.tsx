@@ -11,6 +11,7 @@ type MetaProps = {
   keywords?: string;
   canonical?: string;
   robots?: string;
+  ogImage?: string;
   jsonLd?: Record<string, any> | Record<string, any>[];
 };
 
@@ -44,7 +45,7 @@ function withCanonicalOrganizationSameAs(schema: Record<string, any>) {
   };
 }
 
-const Meta: FC<MetaProps> = ({ title, description, keywords, canonical, robots, jsonLd }) => {
+const Meta: FC<MetaProps> = ({ title, description, keywords, canonical, robots, jsonLd, ogImage }) => {
   useEffect(() => {
     const finalTitle = title?.trim() || DEFAULT_TITLE;
     const finalDescription = (description ?? DEFAULT_DESCRIPTION).trim();
@@ -108,6 +109,7 @@ const Meta: FC<MetaProps> = ({ title, description, keywords, canonical, robots, 
       canonicalPath,
       robots: robots?.trim() || 'index, follow',
       ogType: 'website',
+      ogImage,
       jsonLd: mergedJsonLd,
     });
 
@@ -129,7 +131,7 @@ const Meta: FC<MetaProps> = ({ title, description, keywords, canonical, robots, 
     } catch {
       // no-op
     }
-  }, [title, description, keywords, canonical, robots, jsonLd]);
+  }, [title, description, keywords, canonical, robots, jsonLd, ogImage]);
 
   return null;
 };

@@ -2,7 +2,7 @@ import { useId, useRef, useState } from 'react';
 import { Link, NavLink, useParams } from 'react-router-dom';
 import { Menu, X, MapPin, BookOpen, HeartHandshake, ArrowRight } from 'lucide-react';
 import ScrollToTop from '../../../components/common/ScrollToTop';
-import { SchoolHeroVisual, SchoolLearningPrinciples, SchoolCampusGallery, SchoolLinkArrow, SchoolDetailVisual, SchoolDetailContent, SchoolFaq } from './SchoolVisuals';
+import { SchoolHeroVisual, SchoolFounderSection, SchoolLearningPrinciples, SchoolCampusGallery, SchoolLinkArrow, SchoolDetailVisual, SchoolDetailContent, SchoolFaq } from './SchoolVisuals';
 import { getSchoolDetailPage, getSchoolDetailPages, getSchoolDecisionLinks, type SchoolDetailPage } from '../../../lib/publicSchoolDetailPages.js';
 import EarlyYearsPathway from './EarlyYearsPathway';
 import { schoolVisitGuidance } from '../../../lib/publicSchoolLocalDiscovery.js';
@@ -136,24 +136,25 @@ function Directory({ preview, campuses }: { preview: boolean; campuses: SchoolPr
 function Campus({ campus, preview, submitEnquiry }: { campus: SchoolPreview; preview: boolean; submitEnquiry?: SubmitSchoolEnquiry }) {
   const seo = buildSchoolCampusSeo(campus, { preview });
   const faq = schoolCampusFaq(campus);
+  const hasHeroPhoto = campus.media.some(asset => asset.placement === 'hero');
   const fees = getSchoolDetailPage(campus, 'fees');
   const [programme, setProgramme] = useState('not-sure');
   const [intent, setIntent] = useState<SchoolEnquiryIntent>('admissions');
   const enquiryAvailable = import.meta.env.DEV || Boolean(submitEnquiry || campus.admissionsPhone || campus.admissionsWhatsApp);
   const chooseClass = (key: string) => { setProgramme(key); setIntent('admissions'); };
   return <div data-ts-surface="public" className="flex min-h-screen flex-col font-body print:block print:min-h-0">
-    <Meta title={seo.title} description={seo.description} canonical={seo.canonical} robots={seo.robots} jsonLd={seo.jsonLd} />
+    <Meta title={seo.title} description={seo.description} canonical={seo.canonical} robots={seo.robots} jsonLd={seo.jsonLd} ogImage={seo.ogImage} />
     <Header campus={campus} preview={preview} enquiryHref={enquiryAvailable ? "#admissions" : undefined} enquiryAvailable={enquiryAvailable} />
     <main id="school-main" tabIndex={-1} className="flex-1 print:block">
       <section className="ts-sunrise-hero">
-        <div className={frame + ' grid items-center gap-7 py-10 sm:py-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-12'}>
-          <div><p className="mb-4 text-sm font-semibold uppercase tracking-wider text-[var(--ts-sunrise-text-purple)]">{campus.locality}, {campus.region} · Managed by {campus.managementName}</p>
+        <div className={frame + (hasHeroPhoto ? ' grid gap-6 py-7 sm:py-10' : ' grid items-center gap-7 py-10 sm:py-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-12')}>
+          <div className={hasHeroPhoto ? 'grid items-center gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)]' : undefined}><div><p className="mb-4 text-sm font-semibold uppercase tracking-wider text-[var(--ts-sunrise-text-purple)]">{campus.locality}, {campus.region} · Managed by {campus.managementName}</p>
             <h1 className={display + ' text-[clamp(2.6rem,6vw,4.6rem)]'}>{campus.brandName} <span className="mt-2 block text-2xl sm:text-3xl">{campus.offerings.map(item => item.label).join(' & ')} in {campus.locality}</span></h1>
-            <p className="mt-4 text-xl font-medium sm:text-2xl">{campus.offerings.map(item => item.label).join(' · ')}</p>
+            {!hasHeroPhoto && <p className="mt-4 text-xl font-medium sm:text-2xl">{campus.offerings.map(item => item.label).join(' · ')}</p>}
             <p className="mt-3 font-heading text-xl font-semibold leading-snug text-[var(--ts-sunrise-text-purple)] sm:text-2xl">Little learners. Big possibilities.</p>
-            <p className="mt-5 max-w-xl text-lg leading-relaxed">{schoolCampusSummary(campus)}</p>
+            </div><div><p className="mt-5 max-w-xl text-lg leading-relaxed">{schoolCampusSummary(campus)}</p>
             <p className="mt-3 max-w-xl text-base leading-relaxed text-[var(--ts-sunrise-body)]">Our vision is to nurture curiosity, confidence and independence through meaningful early learning.</p>
-            <div className="mt-8 flex flex-wrap gap-3"><a href="#admissions" onClick={() => setIntent('admissions')} className={primary}>{enquiryAvailable ? 'Enquire about admissions' : 'Explore admissions'}</a><a href="#programmes" className={secondary}>Our programmes</a></div>
+            <div className="mt-8 flex flex-wrap gap-3"><a href="#admissions" onClick={() => setIntent('admissions')} className={primary}>{enquiryAvailable ? 'Enquire about admissions' : 'Explore admissions'}</a><a href="#programmes" className={secondary}>Our programmes</a></div></div>
           </div>
           <SchoolHeroVisual campus={campus} />
         </div>
@@ -165,6 +166,7 @@ function Campus({ campus, preview, submitEnquiry }: { campus: SchoolPreview; pre
         <SchoolLearningPrinciples />
         {getSchoolDetailPage(campus, 'curriculum') && <Link to={campus.path + '/curriculum'} className="mt-7 inline-flex items-center gap-2 font-semibold underline underline-offset-4">Explore our learning approach <SchoolLinkArrow /></Link>}
       </section>
+      <SchoolFounderSection campus={campus} />
       <section id="programmes" className="scroll-mt-8 bg-[var(--ts-sunrise-lavender)]">
         <div className={frame + ' py-10 sm:py-14'}>
           <h2 className={display + ' text-3xl sm:text-5xl'}>Two offerings. One thoughtful beginning.</h2>

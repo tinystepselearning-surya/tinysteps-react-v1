@@ -3,6 +3,6 @@ export interface SchoolMediaAsset {
   alt: string;
   width: number;
   height: number;
-  placement: 'hero' | 'gallery';
+  placement: 'hero' | 'gallery' | 'leadership';
 }
 export function getApprovedSchoolMedia(campus: unknown): SchoolMediaAsset[];

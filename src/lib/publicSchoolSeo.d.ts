@@ -7,6 +7,7 @@ export interface SchoolPageSeo {
   canonical: string;
   robots: string;
   ogType: 'website';
+  ogImage?: string;
   jsonLd: Record<string, unknown>[];
 }
 export function schoolCampusSummary(campus: SchoolPreview): string;
