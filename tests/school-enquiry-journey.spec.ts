@@ -34,7 +34,7 @@ test('detail pages preselect the relevant programme or visit purpose',async({pag
   await expect(page.getByRole('button',{name:'Submit enquiry (preview)'})).toBeDisabled();
 });
 
-for (const width of [390,1366]) {
+for (const width of [320,390,768,1366]) {
   test('approved campus photos load and fit the school landing page at '+width+'px',async({page},testInfo)=>{
     await page.setViewportSize({width,height:850});
     await page.emulateMedia({reducedMotion:'reduce'});
@@ -58,7 +58,7 @@ for (const width of [390,1366]) {
     expect(heroBounds!.width).toBeGreaterThanOrEqual(width-2);
     if(width>767) {
       expect(titleBounds!.y+titleBounds!.height).toBeLessThanOrEqual(heroBounds!.y+heroBounds!.height+1);
-      expect(titleBounds!.x).toBeGreaterThan(width*.48);
+      if(width>=1000) expect(titleBounds!.x).toBeGreaterThan(width*.48);
     }
     else expect(heroBounds!.width/heroBounds!.height).toBeGreaterThan(1.15);
     for(const photo of [hero,portrait]) {
@@ -78,6 +78,13 @@ for (const width of [390,1366]) {
     const dock=page.getByRole('navigation',{name:'Explore Little Champs'});
     await expect(dock.getByRole('link',{name:/Meet Priya/})).toHaveAttribute('href','#meet-priya');
     await expect(dock.getByRole('link',{name:/Daycare/})).toHaveAttribute('href','#school-offering-daycare');
+    await expect(dock.getByRole('link',{name:/Early years/})).toHaveAttribute('href','#early-years');
+    await dock.getByRole('link',{name:/Early years/}).click();
+    await expect(page).toHaveURL(/#early-years$/);
+    await expect(page.locator('#early-years')).toBeInViewport();
+    const layout=await page.evaluate(()=>({width:document.documentElement.clientWidth,content:document.documentElement.scrollWidth}));
+    expect(layout.content).toBeLessThanOrEqual(layout.width+1);
+    await expect(page.locator('.lc-hero-tagline')).toContainText('Little learners. Big possibilities.');
     await expect(page.getByRole('region',{name:'Life at Little Champs'})).toBeVisible();
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content',/indoor-playroom\.webp$/);
     await page.evaluate(()=>window.scrollTo(0,0));
