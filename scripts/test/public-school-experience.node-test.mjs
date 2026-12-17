@@ -149,3 +149,19 @@ test('campus discovery links and founder topics are functional, with no syntheti
   assert.match(css,/aspect-ratio:16\/9/);
   assert.doesNotMatch(visual,/<audio|autoplay/i);
 });
+
+test('only the rendered campus hero gets one early image request', async () => {
+  const { preloadSchoolHero } = await import('../school-hero-preload.mjs');
+  const hero = getApprovedSchoolMedia(campus).find(asset => asset.placement === 'hero');
+  const html = `<head><title>School</title></head><body><img src="${hero.src}"></body>`;
+  const path = '/schools/dundigal';
+  const output = preloadSchoolHero(html, path);
+  assert.ok(output.startsWith(`<head><link rel="preload" as="image" href="${hero.src}" fetchpriority="high">`));
+  assert.equal(preloadSchoolHero(output, path), output);
+  for (const other of ['/', '/schools', path + '/fees']) assert.equal(preloadSchoolHero(html, other), html);
+  assert.equal(preloadSchoolHero('<head></head>', path), '<head></head>');
+  const headers = JSON.parse(readFileSync('firebase.json', 'utf8')).hosting.headers;
+  for (const asset of getApprovedSchoolMedia(campus).filter(a => ['hero', 'leadership'].includes(a.placement))) {
+    assert.ok(headers.find(rule => rule.source === asset.src)?.headers.some(h => h.key === 'Cache-Control' && h.value === 'public, max-age=604800'));
+  }
+});
