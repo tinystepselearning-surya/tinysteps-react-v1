@@ -14,6 +14,7 @@ export type ProspectiveSummary = {
   newParentChildEnquiries: number; unresolvedCandidateRecords: number;
   channels: Record<string, number>;
   basis: 'first_observed_canonical_parent_child'; repeatsAvailable: false;
+  measurementVersion?: 'conflict_exclusion_v2';
 };
 export type ProspectiveReport = {
   summary: ProspectiveSummary;
@@ -37,7 +38,7 @@ export function reconcileProspectiveReport(input: unknown, start: string, end: s
       input.cutoverDateKey !== PROSPECTIVE_CUTOVER ||
       input.basis !== 'first_observed_canonical_parent_child' || input.repeatsAvailable !== false ||
       !isCount(input.newParentChildEnquiries) || !isCount(input.unresolvedCandidateRecords) ||
-      !record(input.channels)) return null;
+      !record(input.channels) || (input.measurementVersion !== undefined && input.measurementVersion !== 'conflict_exclusion_v2')) return null;
   const total = input.newParentChildEnquiries;
   let sum = 0;
   const groups = new Map<string, number>();
@@ -56,6 +57,7 @@ export function reconcileProspectiveReport(input: unknown, start: string, end: s
       startDateKey: start, endDateKey: end, cutoverDateKey: PROSPECTIVE_CUTOVER,
       newParentChildEnquiries: total, unresolvedCandidateRecords: input.unresolvedCandidateRecords,
       channels, basis: 'first_observed_canonical_parent_child', repeatsAvailable: false,
+      ...(input.measurementVersion === 'conflict_exclusion_v2' ? { measurementVersion: input.measurementVersion } : {}),
     },
     groups: [...groups.entries()].map(([label, count]) => ({
       label, count, share: total > 0 ? count / total : null,

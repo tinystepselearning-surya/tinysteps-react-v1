@@ -5,6 +5,18 @@ on:
     paths:
       - 'functions/test/seoReadingGrammarAttribution.emulator.spec.ts'
       - 'functions/src/enrichPublicLeadAttribution.ts'
+      - 'functions/src/leadAttributionPathPolicy.ts'
+      - 'functions/test/leadAttributionPathPolicy.spec.ts'
+      - 'src/lib/publicAnalyticsPathPolicy.js'
+      - 'functions/src/websiteLeadDeduplication.ts'
+      - 'functions/test/websiteLeadDeduplication.emulator.spec.ts'
+      - 'functions/test/websiteLeadDeduplication.spec.ts'
+      - 'scripts/seo/lead_growth_guard.py'
+      - 'scripts/seo/test_lead_growth_guard.py'
+      - 'scripts/seo/lead-growth-baseline.mjs'
+      - 'scripts/test/lead-growth-baseline.node-test.mjs'
+      - 'src/lib/acquisitionReportingContract.ts'
+      - 'src/lib/leadAttributionLifetime.ts'
       - 'src/tests/lib/leadAttribution.spec.ts'
       - 'src/tests/lib/publicLeadForm.spec.ts'
       - 'src/lib/leadAttribution.ts'
@@ -32,13 +44,18 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: First-touch, payload and form regressions (mocked, no production writes)
         run: npx vitest run src/tests/lib/leadAttribution.spec.ts src/tests/lib/publicLeadForm.spec.ts src/tests/components/PublicAssessmentForm.spec.tsx
+      - name: Validate offline growth intelligence and cross-runtime CLI (synthetic)
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s scripts/seo -p test_lead_growth_guard.py -v
+          node --experimental-strip-types --test scripts/test/lead-growth-baseline.node-test.mjs
       - name: Validate TypeScript types
         run: npm run typecheck
 
   firestore-emulator:
     name: Synthetic Reading and Grammar server attribution (no production)
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       GCLOUD_PROJECT: demo-tinysteps-seo-attribution
       GOOGLE_CLOUD_PROJECT: demo-tinysteps-seo-attribution
@@ -74,7 +91,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npx --yes firebase-tools@latest emulators:exec \
+          npx --yes firebase-tools@15.30.0 emulators:exec \
             --project demo-tinysteps-seo-attribution \
             --only firestore \
-            'FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 GCLOUD_PROJECT=demo-tinysteps-seo-attribution GOOGLE_CLOUD_PROJECT=demo-tinysteps-seo-attribution npx vitest run --config functions/vitest.config.ts functions/test/seoReadingGrammarAttribution.emulator.spec.ts'
+            'FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 GCLOUD_PROJECT=demo-tinysteps-seo-attribution GOOGLE_CLOUD_PROJECT=demo-tinysteps-seo-attribution npx vitest run --no-file-parallelism --config functions/vitest.config.ts functions/test/seoReadingGrammarAttribution.emulator.spec.ts functions/test/websiteLeadDeduplication.emulator.spec.ts functions/test/websiteLeadDeduplication.spec.ts functions/test/leadAttributionPathPolicy.spec.ts'

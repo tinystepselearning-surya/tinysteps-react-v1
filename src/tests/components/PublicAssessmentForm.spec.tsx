@@ -525,6 +525,65 @@ describe('PublicAssessmentForm analytics', () => {
     warnSpy.mockRestore();
   });
 
+
+  it.each(['functions/unavailable', 'functions/deadline-exceeded', 'functions/aborted'])(
+    'retries one transient enrichment failure with identical evidence: %s', async code => {
+      firestoreMocks.setDoc.mockResolvedValue(undefined);
+      functionsMocks.enrichPublicLeadAttribution
+        .mockRejectedValueOnce(Object.assign(new Error('synthetic transient'), { code }))
+        .mockResolvedValueOnce({ data: { ok: true, alreadyEnriched: true } });
+      render(<PublicAssessmentForm />);
+      fillValidForm();
+      fireEvent.submit(screen.getByRole('button', { name: /(?:book free 35-minute demo on whatsapp|request free 35-minute demo)/i }));
+      await waitFor(() => expect(functionsMocks.enrichPublicLeadAttribution).toHaveBeenCalledTimes(2));
+      expect(functionsMocks.enrichPublicLeadAttribution.mock.calls[0][0])
+        .toEqual(functionsMocks.enrichPublicLeadAttribution.mock.calls[1][0]);
+      expect(firestoreMocks.setDoc).toHaveBeenCalledTimes(1);
+      expect(trackingMocks.trackGenerateLead).toHaveBeenCalledTimes(1);
+      expect(popupLocationReplace).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('status')).toBeInTheDocument();
+    },
+  );
+
+  it('stops after one failed transient retry without affecting enquiry success', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    firestoreMocks.setDoc.mockResolvedValue(undefined);
+    functionsMocks.enrichPublicLeadAttribution.mockRejectedValue(
+      Object.assign(new Error('synthetic transient'), { code: 'functions/unavailable' }),
+    );
+    try {
+      render(<PublicAssessmentForm />);
+      fillValidForm();
+      fireEvent.submit(screen.getByRole('button', { name: /(?:book free 35-minute demo on whatsapp|request free 35-minute demo)/i }));
+      await waitFor(() => expect(warnSpy).toHaveBeenCalledTimes(1));
+      expect(functionsMocks.enrichPublicLeadAttribution).toHaveBeenCalledTimes(2);
+      expect(firestoreMocks.setDoc).toHaveBeenCalledTimes(1);
+      expect(trackingMocks.trackGenerateLead).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('status')).toBeInTheDocument();
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('does not retry a rejected attribution permission request', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    firestoreMocks.setDoc.mockResolvedValue(undefined);
+    functionsMocks.enrichPublicLeadAttribution.mockRejectedValue(
+      Object.assign(new Error('synthetic denied'), { code: 'functions/permission-denied' }),
+    );
+    try {
+      render(<PublicAssessmentForm />);
+      fillValidForm();
+      fireEvent.submit(screen.getByRole('button', { name: /(?:book free 35-minute demo on whatsapp|request free 35-minute demo)/i }));
+      await waitFor(() => expect(warnSpy).toHaveBeenCalledTimes(1));
+      expect(functionsMocks.enrichPublicLeadAttribution).toHaveBeenCalledTimes(1);
+      expect(firestoreMocks.setDoc).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('status')).toBeInTheDocument();
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   it('still opens WhatsApp and shows a warning when lead save fails', async () => {
     firestoreMocks.setDoc.mockRejectedValue(new Error('save failed'));
     render(<PublicAssessmentForm />);
@@ -578,22 +637,58 @@ describe('PublicAssessmentForm analytics', () => {
     expect(anchorClick).not.toHaveBeenCalled();
   });
 
-  it('reuses the same lead id when a save is retried after an ambiguous failure', async () => {
-    firestoreMocks.setDoc
-      .mockRejectedValueOnce(new Error('network response lost'))
-      .mockResolvedValueOnce(undefined);
+  it('recovers an already saved enquiry via the existing callable without repeating the create', async () => {
+    firestoreMocks.setDoc.mockRejectedValueOnce(new Error('network response lost'));
     render(<PublicAssessmentForm />);
     fillValidForm();
+    const button = screen.getByRole('button', { name: /(?:book free 35-minute demo on whatsapp|request free 35-minute demo)/i });
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByText(/could not confirm that your enquiry was saved/i)).toBeInTheDocument());
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByRole('status')).toBeInTheDocument());
+    expect(firestoreMocks.setDoc).toHaveBeenCalledTimes(1);
+    expect(functionsMocks.enrichPublicLeadAttribution).toHaveBeenCalledTimes(1);
+    expect(trackingMocks.trackGenerateLead).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem('ts_public_assessment_pending_lead_id_v1')).toBeNull();
+  });
 
-    const submitButton = screen.getByRole('button', { name: /(?:book free 35-minute demo on whatsapp|request free 35-minute demo)/i });
-    fireEvent.click(submitButton);
-    await waitFor(() => expect(firestoreMocks.setDoc).toHaveBeenCalledTimes(1));
-    expect(window.sessionStorage.getItem('ts_public_assessment_pending_lead_id_v1')).toBe('lead-123');
-
-    fireEvent.click(submitButton);
-    await waitFor(() => expect(firestoreMocks.setDoc).toHaveBeenCalledTimes(2));
+  it('retries a create only after the original receipt is explicitly absent', async () => {
+    firestoreMocks.setDoc.mockRejectedValueOnce(new Error('network response lost')).mockResolvedValueOnce(undefined);
+    functionsMocks.enrichPublicLeadAttribution.mockRejectedValueOnce(Object.assign(new Error('missing'), { code: 'functions/not-found' }));
+    render(<PublicAssessmentForm />);
+    fillValidForm();
+    const button = screen.getByRole('button', { name: /(?:book free 35-minute demo on whatsapp|request free 35-minute demo)/i });
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByText(/could not confirm that your enquiry was saved/i)).toBeInTheDocument());
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByRole('status')).toBeInTheDocument());
+    expect(firestoreMocks.setDoc).toHaveBeenCalledTimes(2);
     expect(firestoreMocks.doc).toHaveBeenLastCalledWith({}, 'leads', 'lead-123');
-    expect(firestoreMocks.setDoc.mock.calls[1]?.[0]).toEqual({ id: 'lead-123' });
+    expect(trackingMocks.trackGenerateLead).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not repeat a create when receipt confirmation is unavailable', async () => {
+    firestoreMocks.setDoc.mockRejectedValueOnce(new Error('network response lost'));
+    functionsMocks.enrichPublicLeadAttribution.mockRejectedValueOnce(Object.assign(new Error('unavailable'), { code: 'functions/unavailable' }));
+    render(<PublicAssessmentForm />);
+    fillValidForm();
+    const button = screen.getByRole('button', { name: /(?:book free 35-minute demo on whatsapp|request free 35-minute demo)/i });
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByText(/could not confirm that your enquiry was saved/i)).toBeInTheDocument());
+    fireEvent.click(button);
+    await waitFor(() => expect(functionsMocks.enrichPublicLeadAttribution).toHaveBeenCalledTimes(1));
+    expect(firestoreMocks.setDoc).toHaveBeenCalledTimes(1);
+    expect(trackingMocks.trackGenerateLead).not.toHaveBeenCalled();
+  });
+
+  it('ignores a stale persisted id from another form', async () => {
+    window.sessionStorage.setItem('ts_public_assessment_pending_lead_id_v1', 'unrelated-id');
+    firestoreMocks.setDoc.mockResolvedValue(undefined);
+    render(<PublicAssessmentForm />);
+    fillValidForm();
+    fireEvent.submit(screen.getByRole('button', { name: /(?:book free 35-minute demo on whatsapp|request free 35-minute demo)/i }));
+    await waitFor(() => expect(screen.getByRole('status')).toBeInTheDocument());
+    expect(firestoreMocks.doc).not.toHaveBeenCalledWith({}, 'leads', 'unrelated-id');
     expect(window.sessionStorage.getItem('ts_public_assessment_pending_lead_id_v1')).toBeNull();
   });
 
