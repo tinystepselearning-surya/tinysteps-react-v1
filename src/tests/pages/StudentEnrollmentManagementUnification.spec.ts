@@ -6,6 +6,10 @@ const studentManagementSource = readFileSync(
   join(process.cwd(), 'src/pages/admin/StudentManagement/StudentManagementTab.tsx'),
   'utf8',
 );
+const studentListSource = readFileSync(
+  join(process.cwd(), 'src/pages/admin/StudentManagement/StudentList.tsx'),
+  'utf8',
+);
 const enrollmentsListSource = readFileSync(
   join(process.cwd(), 'src/pages/admin/EnrollmentManagement/EnrollmentsList.tsx'),
   'utf8',
@@ -35,6 +39,17 @@ describe('unified student and enrollment management', () => {
     expect(studentManagementSource).toContain("switchView('students')");
     expect(studentManagementSource).toContain("switchView('enrollments')");
     expect(studentManagementSource).toContain('<EnrollmentsList reloadKey={refreshKey} />');
+  });
+
+  it('gives student and enrollment search fields a full-width, touch-sized mobile row', () => {
+    expect(studentListSource).toContain('w-full min-w-0 lg:w-auto lg:min-w-[200px] lg:flex-1');
+    expect(studentListSource).toContain('className="h-11 w-full rounded-md text-base lg:h-9 lg:text-sm"');
+    expect(studentListSource).toContain('aria-label="Search students by name or parent email"');
+    expect(enrollmentsListSource).toContain('flex w-full min-w-0 flex-wrap items-center gap-2 text-xs lg:w-auto');
+    expect(enrollmentsListSource).toContain('className="h-11 w-full rounded-md text-base lg:h-8 lg:w-[240px] lg:text-xs"');
+    expect(studentManagementSource.match(/className="h-11 w-full rounded-md text-base lg:h-9 lg:w-64 lg:text-xs"/g)).toHaveLength(2);
+    expect(studentManagementSource).toContain('aria-label="Search matching students"');
+    expect(studentManagementSource).toContain('aria-label="Search active enrollments"');
   });
 
   it('turns the reconciliation summary into actionable, plain-language controls', () => {
