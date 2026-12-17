@@ -24,7 +24,7 @@ const CORS_ORIGINS = [
   'https://tinysteps-react-v1.firebaseapp.com',
 ];
 
-type Request = { startDateKey?: string; endDateKey?: string };
+type Request = { startDateKey?: string; endDateKey?: string; measurementVersion?: 'conflict_exclusion_v2' };
 
 function parseDateKey(value: unknown, field: string): string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
@@ -77,6 +77,13 @@ export const getProspectiveAcquisitionSummary = onCall<Request>(
     if (startDateKey < CUTOVER_DATE_KEY || endDateKey < startDateKey) {
       throw new HttpsError('invalid-argument', 'Reporting starts 1 November 2026 IST.');
     }
+    // Explicit opt-in to the corrected current-snapshot projection. Historical
+    // callers retain v1; no new historical KPI or stored records are rewritten.
+    const requestedVersion = request.data?.measurementVersion;
+    if (requestedVersion !== undefined && requestedVersion !== 'conflict_exclusion_v2') {
+      throw new HttpsError('invalid-argument', 'Unsupported measurement version.');
+    }
+    const version = requestedVersion ?? 'legacy_v1';
     const firstMs = istStartMs(startDateKey);
     const endExclusiveMs = istStartMs(endDateKey) + 24 * 60 * 60 * 1000;
     if (endExclusiveMs - firstMs > MAX_RANGE_DAYS * 24 * 60 * 60 * 1000) {
@@ -107,12 +114,13 @@ export const getProspectiveAcquisitionSummary = onCall<Request>(
       }
     }
 
-    const metrics = summarizeProspectiveLeadCandidates([...byId.values()], firstMs, endExclusiveMs);
+    const metrics = summarizeProspectiveLeadCandidates([...byId.values()], firstMs, endExclusiveMs, version);
     return {
       startDateKey,
       endDateKey,
       cutoverDateKey: CUTOVER_DATE_KEY,
       ...metrics,
+      ...(requestedVersion ? { measurementVersion: version } : {}),
       canonicalizationNote: 'Canonical website leads only. Recently submitted leads may appear after processing.',
       repeatsAvailable: false,
     };
