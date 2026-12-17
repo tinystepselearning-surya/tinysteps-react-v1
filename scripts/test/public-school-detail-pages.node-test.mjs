@@ -116,3 +116,16 @@ test('class learning goals, Montessori-inspired examples and local parent guidan
   assert.deepEqual(getSchoolDecisionLinks(null,'admissions'),[]);
   assert.ok(getSchoolDetailPage(campus,'admissions').sections.some(([title])=>title==='Observe the learning environment'));
 });
+
+
+test('parent learning guidance adds practical advice without promising campus procedures or adding routes',()=>{
+  const pre=getSchoolDetailPage(campus,'pre-primary');
+  assert.ok(pre.sections.some(([title,copy])=>title==='Getting ready for preschool at home'&&copy.includes('not entry tests')));
+  assert.ok(pre.faq.some(([q])=>q==='Does my child need to read or write before preschool?'));
+  const daycare=getSchoolDetailPage(campus,'daycare');
+  assert.ok(daycare.sections.some(([q,a])=>q==='Preparing for the transition to daycare'&&a.includes('Ask whether')));
+  const curriculum=getSchoolDetailPage(campus,'curriculum');
+  assert.ok(curriculum.sections.some(([q,a])=>q==='Try purposeful play at home'&&a.includes('adult supervision')));
+  assert.ok(curriculum.faq.some(([q])=>q==='How can parents support early learning without worksheets?'));
+  assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,EXPECTED_SCHOOL_PATHS);
+});
