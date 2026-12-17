@@ -50,6 +50,7 @@ export function summarizeProspectiveLeadCandidates(
   candidates: AcquisitionLeadCandidate[],
   startInclusiveMs: number,
   endExclusiveMs: number,
+  version: 'legacy_v1' | 'conflict_exclusion_v2' = 'legacy_v1',
 ): {
   newParentChildEnquiries: number;
   unresolvedCandidateRecords: number;
@@ -66,6 +67,16 @@ export function summarizeProspectiveLeadCandidates(
   for (const item of candidates) {
     if (item?.id && !byId.has(item.id)) byId.set(item.id, item.data || {});
   }
+  const claims = new Map<string, number>();
+  if (version === 'conflict_exclusion_v2') {
+    for (const [id, row] of byId) {
+      const identity = typeof row.dedupeIdentityKey === 'string' ? row.dedupeIdentityKey : '';
+      if (row.source === 'website' &&
+          /^[a-f0-9]{64}$/.test(identity) && row.dedupeCanonicalLeadId === id) {
+        claims.set(identity, (claims.get(identity) || 0) + 1);
+      }
+    }
+  }
   for (const [id, row] of byId) {
     if (row.source !== 'website') continue;
     const firstAt = originalReceiptMillis(row);
@@ -76,7 +87,7 @@ export function summarizeProspectiveLeadCandidates(
     if (firstAt < startInclusiveMs) continue; // Known child before this period; not new.
     const identity = typeof row.dedupeIdentityKey === 'string' ? row.dedupeIdentityKey : '';
     const canonicalId = typeof row.dedupeCanonicalLeadId === 'string' ? row.dedupeCanonicalLeadId : '';
-    if (!/^[a-f0-9]{64}$/.test(identity) || canonicalId !== id) {
+    if (!/^[a-f0-9]{64}$/.test(identity) || canonicalId !== id || (claims.get(identity) || 0) > 1) {
       unresolvedCandidateRecords += 1;
       continue; // Pending canonicalization, invalid identity, or merge redirect.
     }

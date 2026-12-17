@@ -14,9 +14,11 @@ export type AcquisitionChannel =
   | 'youtube'
   | 'referral'
   | 'direct'
+  | 'unknown'
   | 'other';
 
 export type AcquisitionInput = {
+  sourceEvidence?: 'expired';
   referrer?: string;
   referrerDomain?: string;
   utmSource?: string;
@@ -58,6 +60,7 @@ export function deriveReferrerDomain(referrer?: string): string | undefined {
 }
 
 export function classifyLeadAcquisition(input: AcquisitionInput): AcquisitionClassification {
+  if (input.sourceEvidence === 'expired') return { channel: 'unknown', source: 'unknown', label: 'Source unavailable' };
   const utmSource = normalize(input.utmSource);
   const utmMedium = normalize(input.utmMedium);
   const referrerDomain = normalize(input.referrerDomain || deriveReferrerDomain(input.referrer));
@@ -86,6 +89,35 @@ export function classifyLeadAcquisition(input: AcquisitionInput): AcquisitionCla
     matchesSource(utmSource, ['claude', 'claude.ai', 'anthropic', 'anthropic.com']) ||
     matchesDomain(referrerDomain, ['claude.ai', 'anthropic.com']);
 
+  const hasGoogle =
+    matchesSource(utmSource, ['google', 'google_ads', 'google-ads', 'googleads', 'adwords']) ||
+    isGoogleDomain(referrerDomain);
+  const hasBing =
+    matchesSource(utmSource, ['bing', 'microsoft', 'microsoft_ads', 'microsoft-ads']) ||
+    matchesDomain(referrerDomain, ['bing.com', 'microsoft.com']);
+  const hasInstagram =
+    matchesSource(utmSource, ['instagram', 'instagram_ads', 'instagram-ads', 'ig']) ||
+    matchesDomain(referrerDomain, ['instagram.com']);
+  const hasFacebook =
+    matchesSource(utmSource, ['facebook', 'facebook_ads', 'facebook-ads', 'fb', 'meta', 'meta_ads', 'meta-ads']) ||
+    matchesDomain(referrerDomain, ['facebook.com', 'fb.com', 'meta.com']);
+  const hasLinkedIn =
+    matchesSource(utmSource, ['linkedin', 'linkedin_ads', 'linkedin-ads']) ||
+    matchesDomain(referrerDomain, ['linkedin.com']);
+  const hasYouTube =
+    matchesSource(utmSource, ['youtube', 'youtube_ads', 'youtube-ads']) ||
+    matchesDomain(referrerDomain, ['youtube.com', 'youtu.be']);
+
+  // Keep the existing server's paid-medium-before-AI precedence for
+  // recognised search providers. Explicit click IDs were handled above.
+  if (hasGoogle && isPaidMedium(utmMedium)) {
+    return { channel: 'google_ads', source: utmSource || 'google', label: 'Google Ads' };
+  }
+
+  if (hasBing && isPaidMedium(utmMedium)) {
+    return { channel: 'microsoft_ads', source: utmSource || 'microsoft', label: 'Microsoft Ads' };
+  }
+
   if (hasChatGpt) {
     return { channel: 'chatgpt', source: utmSource || referrerDomain || 'chatgpt', label: 'ChatGPT / OpenAI' };
   }
@@ -106,32 +138,6 @@ export function classifyLeadAcquisition(input: AcquisitionInput): AcquisitionCla
     return { channel: 'claude', source: utmSource || referrerDomain || 'claude', label: 'Claude' };
   }
 
-  const hasGoogle =
-    matchesSource(utmSource, ['google', 'google_ads', 'google-ads', 'googleads', 'adwords']) ||
-    isGoogleDomain(referrerDomain);
-  const hasBing =
-    matchesSource(utmSource, ['bing', 'microsoft', 'microsoft_ads', 'microsoft-ads']) ||
-    matchesDomain(referrerDomain, ['bing.com', 'microsoft.com']);
-  const hasInstagram =
-    matchesSource(utmSource, ['instagram', 'instagram_ads', 'instagram-ads', 'ig']) ||
-    matchesDomain(referrerDomain, ['instagram.com']);
-  const hasFacebook =
-    matchesSource(utmSource, ['facebook', 'facebook_ads', 'facebook-ads', 'fb', 'meta', 'meta_ads', 'meta-ads']) ||
-    matchesDomain(referrerDomain, ['facebook.com', 'fb.com', 'meta.com']);
-  const hasLinkedIn =
-    matchesSource(utmSource, ['linkedin', 'linkedin_ads', 'linkedin-ads']) ||
-    matchesDomain(referrerDomain, ['linkedin.com']);
-  const hasYouTube =
-    matchesSource(utmSource, ['youtube', 'youtube_ads', 'youtube-ads']) ||
-    matchesDomain(referrerDomain, ['youtube.com', 'youtu.be']);
-
-  if (input.gclid || (hasGoogle && isPaidMedium(utmMedium))) {
-    return { channel: 'google_ads', source: utmSource || 'google', label: 'Google Ads' };
-  }
-
-  if (input.msclkid || (hasBing && isPaidMedium(utmMedium))) {
-    return { channel: 'microsoft_ads', source: utmSource || 'microsoft', label: 'Microsoft Ads' };
-  }
 
   if (hasInstagram) {
     return { channel: 'instagram', source: utmSource || referrerDomain || 'instagram', label: 'Instagram' };
@@ -193,6 +199,7 @@ const ACQUISITION_CHANNELS = new Set<AcquisitionChannel>([
   'youtube',
   'referral',
   'direct',
+  'unknown',
   'other',
 ]);
 
@@ -263,6 +270,8 @@ export function acquisitionChannelLabel(channel: string | null | undefined): str
       return 'YouTube';
     case 'referral':
       return 'Referral';
+    case 'unknown':
+      return 'Source unavailable';
     case 'direct':
       return 'Direct / unknown';
     case 'other':

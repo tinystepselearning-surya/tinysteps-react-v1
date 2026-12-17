@@ -4,6 +4,7 @@ import {
   resolveSimpleLeadAction,
   resolveSimpleLeadBucket,
   resolveSimpleStatusLabel,
+  resolveRecordedDemoOutcome,
   resolveLeadTriage,
   resolveEnquiryContactPreference,
   labelEnquiryContactPreference,
@@ -175,5 +176,24 @@ describe('parent-requested enquiry contact method', () => {
     expect(labelEnquiryContactPreference('phone')).toBe('Phone callback');
     expect(labelEnquiryContactPreference('whatsapp')).toBe('WhatsApp reply');
     expect(labelEnquiryContactPreference('either')).toBe('Phone or WhatsApp');
+  });
+});
+
+describe('LG-06B recorded demo outcome evidence', () => {
+  it.each([
+    ['completed', 'Assessment marked completed'],
+    ['parent_no_show', 'Parent no-show'],
+    ['teacher_no_show', 'Teacher no-show'],
+    ['reschedule_requested', 'Reschedule requested'],
+    ['not_interested', 'Teacher recorded not interested'],
+    ['follow_up_needed', 'Teacher recorded follow-up needed'],
+  ])('distinguishes completed workflow disposition %s', (outcome, label) => {
+    expect(resolveRecordedDemoOutcome('completed', outcome)).toBe(label);
+  });
+  it('does not infer assessment delivery from missing, malformed, pending or cancelled records', () => {
+    expect(resolveRecordedDemoOutcome('completed', null)).toBe('Outcome not recorded or unrecognised');
+    expect(resolveRecordedDemoOutcome('completed', 'unexpected')).toBe('Outcome not recorded or unrecognised');
+    expect(resolveRecordedDemoOutcome('assigned', 'completed')).toBe('Completion not recorded');
+    expect(resolveRecordedDemoOutcome('cancelled', 'completed')).toBe('Cancelled');
   });
 });

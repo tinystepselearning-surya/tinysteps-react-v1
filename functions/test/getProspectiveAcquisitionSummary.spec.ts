@@ -234,3 +234,20 @@ describe('ARG-2 callable authorization and aggregate privacy boundary', () => {
     expect(JSON.stringify(result)).not.toContain('OTHER PRIVATE PARENT');
   });
 });
+
+it('CR-01 returns explicit versioned conflict exclusion only when requested', async () => {
+  principal('admin1', ['admin']);
+  candidate();
+  fixture.leads.push({id:'lead-b', data:{
+    source:'website', firstInquiryAt:new Date('2026-11-01T05:00:00Z'),
+    dedupeIdentityKey:hash, dedupeCanonicalLeadId:'lead-b', acquisitionChannel:'google_organic',
+  }});
+  expect(await invoke('admin1')).toMatchObject({newParentChildEnquiries:1, unresolvedCandidateRecords:0});
+  fixture.leadQueryFields.length = 0;
+  const corrected = await invoke('admin1', {...input, measurementVersion:'conflict_exclusion_v2'});
+  expect(corrected).toMatchObject({measurementVersion:'conflict_exclusion_v2', newParentChildEnquiries:0, unresolvedCandidateRecords:2, channels:{}});
+  expect(fixture.leadQueryFields).toHaveLength(4);
+  fixture.leadQueryFields.length = 0;
+  await expect(invoke('admin1', {...input, measurementVersion:'unknown'})).rejects.toMatchObject({code:'invalid-argument'});
+  expect(fixture.leadQueryFields).toHaveLength(0);
+});

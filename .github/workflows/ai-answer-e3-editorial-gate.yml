@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'src/content/blog/posts/parent-tips/child-gives-one-word-answers.ts'
+      - 'src/content/blog/posts/parent-tips/why-child-reads-words-but-does-not-understand-story.ts'
+      - 'src/content/blog/posts/parent-tips/child-knows-grammar-but-makes-mistakes.ts'
       - 'src/content/blog/posts/parent-tips/child-understands-english-but-does-not-speak.ts'
       - 'src/content/blog/posts/research/phonics-for-parents-guide.ts'
       - 'src/pages/BlogPostPage.tsx'

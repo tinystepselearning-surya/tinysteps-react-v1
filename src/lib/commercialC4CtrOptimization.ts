@@ -184,8 +184,10 @@ const descriptionCandidates: Readonly<Record<string, string>> = freeze({
     'Live online English classes for kids ages 3–12 in Hyderabad. Phonics, reading, grammar, writing and speaking. Start with a free 35-minute 1:1 assessment.',
   '/speaking':
     'Live 1:1 public speaking and communication classes for kids. Build structured answers, storytelling, presentations and confidence in 35-minute classes.',
+  // LG-04C: refresh the unpublished candidate only. Preserve the September
+  // historical control and the separately approved live Pricing description.
   '/pricing':
-    'Online English class fees for kids: live 1:1 ₹400/class or ₹4,800 for 12 classes; small groups ₹180–₹300 per child/class. Compare formats and value.',
+    'Online English class fees for kids: 1:1 ₹400 per 35 minutes; groups of up to 4, ₹250 per child for 50 minutes. Compare programmes and class formats.',
   '/grammar':
     'Live 1:1 online grammar classes for kids. Build sentence formation, tenses, punctuation and clearer school answers. Assessment-led; India + worldwide.',
 });

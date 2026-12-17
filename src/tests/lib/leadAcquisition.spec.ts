@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { classifyLeadAcquisition, deriveReferrerDomain } from '../../lib/leadAcquisition';
+import { FIRST_PARTY_ACQUISITION_PRECEDENCE_CASES } from '../fixtures/firstPartyAcquisitionPrecedence';
 
 describe('leadAcquisition', () => {
   it('classifies organic Google from the referrer', () => {
@@ -58,5 +59,11 @@ describe('leadAcquisition', () => {
 
   it('normalizes referrer domains', () => {
     expect(deriveReferrerDomain('https://www.Google.com/search?q=phonics')).toBe('google.com');
+  });
+});
+
+describe('LG-02C1 first-party classification precedence', () => {
+  it.each(FIRST_PARTY_ACQUISITION_PRECEDENCE_CASES)('$n', ({ input, channel, source }) => {
+    expect(classifyLeadAcquisition(input)).toMatchObject({ channel, source });
   });
 });

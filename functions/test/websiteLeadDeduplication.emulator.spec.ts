@@ -52,7 +52,7 @@ const enrich = (leadId: string, landingPage: string, campaign: string) =>
       leadId,
       attribution: {
         landingPage,
-        conversionPage: '/assessment',
+        conversionPage: '/book-demo',
         utm_source: 'google',
         utm_medium: 'cpc',
         utm_campaign: campaign,
@@ -283,32 +283,32 @@ describeEmulator('website lead deduplication transaction integrity', () => {
     const canonicalId = 'RRRRRRRRRRRRRRRRRRRR';
     const duplicateId = 'SSSSSSSSSSSSSSSSSSSS';
     await db.collection('leads').doc(canonicalId).set(lead('9876543221', 'Child', recent(-2_000)));
-    await enrich(canonicalId, '/first', 'first-campaign');
+    await enrich(canonicalId, '/phonics', 'first-campaign');
     await runDedupe(canonicalId);
     await db.collection('leads').doc(duplicateId).set(lead('9876543221', 'Child', recent(-1_000)));
-    await enrich(duplicateId, '/later', 'later-campaign');
+    await enrich(duplicateId, '/grammar', 'later-campaign');
     await runDedupe(duplicateId);
     const canonical = (await db.collection('leads').doc(canonicalId).get()).data();
-    expect(canonical?.landingPage).toBe('/first');
-    expect(canonical?.lastInquiryLandingPage).toBe('/later');
+    expect(canonical?.landingPage).toBe('/phonics');
+    expect(canonical?.lastInquiryLandingPage).toBe('/grammar');
     expect((await db.collection('leads').doc(canonicalId).collection('inquiries').doc(duplicateId).get()).data()?.landingPage)
-      .toBe('/later');
+      .toBe('/grammar');
   });
 
   it('follows a dedupe redirect for late attribution without overwriting first-touch', async () => {
     const canonicalId = 'TTTTTTTTTTTTTTTTTTTT';
     const duplicateId = 'UUUUUUUUUUUUUUUUUUUU';
     await db.collection('leads').doc(canonicalId).set(lead('9876543222', 'Child', recent(-2_000)));
-    await enrich(canonicalId, '/first', 'first-campaign');
+    await enrich(canonicalId, '/phonics', 'first-campaign');
     await runDedupe(canonicalId);
     await db.collection('leads').doc(duplicateId).set(lead('9876543222', 'Child', recent(-1_000)));
     await runDedupe(duplicateId);
-    await enrich(duplicateId, '/redirected', 'redirected-campaign');
+    await enrich(duplicateId, '/speaking', 'redirected-campaign');
     const canonical = (await db.collection('leads').doc(canonicalId).get()).data();
-    expect(canonical?.landingPage).toBe('/first');
-    expect(canonical?.lastInquiryLandingPage).toBe('/redirected');
+    expect(canonical?.landingPage).toBe('/phonics');
+    expect(canonical?.lastInquiryLandingPage).toBe('/speaking');
     expect((await db.collection('leads').doc(canonicalId).collection('inquiries').doc(duplicateId).get()).data()?.landingPage)
-      .toBe('/redirected');
+      .toBe('/speaking');
   });
 
   it('promotes chronologically earlier redirected attribution to first-touch', async () => {
@@ -317,13 +317,13 @@ describeEmulator('website lead deduplication transaction integrity', () => {
     const earlierAt = recent(-2_000);
     const laterAt = recent(-1_000);
     await db.collection('leads').doc(canonicalId).set(lead('9876543223', 'Child', laterAt));
-    await enrich(canonicalId, '/later-first', 'later-campaign');
+    await enrich(canonicalId, '/reading-classes-for-kids', 'later-campaign');
     await runDedupe(canonicalId);
     await db.collection('leads').doc(earlierId).set(lead('9876543223', 'Child', earlierAt));
     await runDedupe(earlierId);
-    await enrich(earlierId, '/chronologically-first', 'earlier-campaign');
+    await enrich(earlierId, '/phonics-fees-india', 'earlier-campaign');
     const canonical = (await db.collection('leads').doc(canonicalId).get()).data();
-    expect(canonical?.landingPage).toBe('/chronologically-first');
+    expect(canonical?.landingPage).toBe('/phonics-fees-india');
     expect(canonical?.firstInquiryAt.toMillis()).toBe(earlierAt.toMillis());
   });
 

@@ -191,3 +191,21 @@ export function resolveSimpleStatusLabel(input: SimpleLeadWorkflowInput): string
 
   return input.hasFollowUp ? 'Admin follow-up' : 'Demo request not linked';
 }
+
+
+/** A display label for the recorded demo disposition, not an attendance KPI.
+ * A completed workflow can include no-shows or requests to reschedule.
+ */
+export function resolveRecordedDemoOutcome(status: unknown, outcome: unknown): string {
+  if (normalize(status) === 'cancelled') return 'Cancelled';
+  if (normalize(status) !== 'completed') return 'Completion not recorded';
+  switch (normalize(outcome)) {
+    case 'completed': return 'Assessment marked completed';
+    case 'parent_no_show': return 'Parent no-show';
+    case 'teacher_no_show': return 'Teacher no-show';
+    case 'reschedule_requested': return 'Reschedule requested';
+    case 'not_interested': return 'Teacher recorded not interested';
+    case 'follow_up_needed': return 'Teacher recorded follow-up needed';
+    default: return 'Outcome not recorded or unrecognised';
+  }
+}

@@ -61,9 +61,6 @@ const toMillis = (value: unknown): number => {
 const eventTimestamp = (lead: Record<string, unknown>): unknown =>
   lead.receivedAt || lead.requestedAt || lead.createdAt || null;
 
-const eventMillis = (lead: Record<string, unknown>): number =>
-  toMillis(lead.receivedAt) || toMillis(lead.requestedAt) || toMillis(lead.createdAt) || 0;
-
 const stringArray = (...values: unknown[]): string[] => {
   const result = new Set<string>();
   values.forEach((value) => {
@@ -169,10 +166,8 @@ const interactionSnapshot = (
 
 const firstTouchPatch = (
   preferred: Record<string, unknown>,
-  fallback: Record<string, unknown>,
 ): Record<string, unknown> => {
   const patch: Record<string, unknown> = {};
-  const choose = (field: string) => preferred[field] ?? fallback[field];
   const fields = [
     'acquisitionChannel',
     'acquisitionSource',
@@ -181,9 +176,11 @@ const firstTouchPatch = (
     'attribution',
     'attributionEnrichedAt',
   ];
+  // Unknown evidence for the earliest enquiry must not acquire a later
+  // enquiry's fields or completion receipt. Null explicitly clears the
+  // previous projection when a new earlier enquiry has no evidence yet.
   fields.forEach((field) => {
-    const value = choose(field);
-    if (value !== undefined && value !== null) patch[field] = value;
+    patch[field] = preferred[field] ?? null;
   });
   return patch;
 };
@@ -523,15 +520,32 @@ export const onWebsiteLeadIdentityWrite = onDocumentWritten(
         };
       }
 
-      const canonicalMs = eventMillis(canonical);
-      const duplicateMs = eventMillis(current);
-      const promoteFirstTouch = duplicateMs > 0 && (canonicalMs === 0 || duplicateMs < canonicalMs);
+      // The canonical root's receivedAt is immutable, not the bounds of
+      // its accumulated enquiry history. Compare both sides' existing bounds.
+      const firstAt = (record: Record<string, unknown>): unknown =>
+        toMillis(record.firstInquiryAt) > 0 ? record.firstInquiryAt : eventTimestamp(record);
+      const lastAt = (record: Record<string, unknown>): unknown =>
+        toMillis(record.lastInquiryAt) > 0 ? record.lastInquiryAt : eventTimestamp(record);
+      const canonicalFirst = firstAt(canonical);
+      const duplicateFirst = firstAt(current);
+      const canonicalLast = lastAt(canonical);
+      const duplicateLast = lastAt(current);
+      const canonicalFirstMs = toMillis(canonicalFirst);
+      const duplicateFirstMs = toMillis(duplicateFirst);
+      const promoteFirstTouch = duplicateFirstMs > 0 &&
+        (canonicalFirstMs === 0 || duplicateFirstMs < canonicalFirstMs);
       const earliest = promoteFirstTouch ? current : canonical;
-      const later = promoteFirstTouch ? canonical : current;
-      const earliestAt = eventTimestamp(earliest) || eventTimestamp(later) || admin.firestore.FieldValue.serverTimestamp();
-      const latestAt = eventMillis(later) >= eventMillis(earliest)
-        ? eventTimestamp(later)
-        : eventTimestamp(earliest);
+      const earliestAt = (promoteFirstTouch ? duplicateFirst : canonicalFirst) ||
+        duplicateFirst || canonicalFirst || admin.firestore.FieldValue.serverTimestamp();
+      const duplicateLastMs = toMillis(duplicateLast);
+      const canonicalLastMs = toMillis(canonicalLast);
+      const currentIsLatest = duplicateLastMs > 0 &&
+        (canonicalLastMs === 0 || duplicateLastMs >= canonicalLastMs);
+      const latestAt = currentIsLatest ? duplicateLast : canonicalLast;
+      // Preserve the actual merge-selected receipt owner, including ties.
+      // A legacy aggregated boundary without a known owner is not inferred.
+      const boundaryOwner = (record: Record<string, unknown>, id: string, key: string) =>
+        cleanText(record[key], 120) || (inquiryCount(record) <= 1 && !stringArray(record.mergedLeadIds).length ? id : null);
 
       const mergedPatch: Record<string, unknown> = {
         dedupeIdentityKey: identityKey,
@@ -540,6 +554,9 @@ export const onWebsiteLeadIdentityWrite = onDocumentWritten(
         inquiryCount: inquiryCount(canonical) + inquiryCount(current),
         firstInquiryAt: earliestAt,
         lastInquiryAt: latestAt || admin.firestore.FieldValue.serverTimestamp(),
+        firstInquirySourceLeadId: boundaryOwner(earliest, promoteFirstTouch ? leadId : indexedCanonicalId, 'firstInquirySourceLeadId'),
+        lastInquirySourceLeadId: boundaryOwner(currentIsLatest ? current : canonical,
+          currentIsLatest ? leadId : indexedCanonicalId, 'lastInquirySourceLeadId'),
         programInterests: stringArray(
           canonical.programInterests,
           canonical.programInterest,
@@ -565,7 +582,6 @@ export const onWebsiteLeadIdentityWrite = onDocumentWritten(
       // retain an earlier enquiry if a lifecycle-rich later record must remain canonical.
       if (!canonical.receivedAt) mergedPatch.receivedAt = earliestAt;
 
-      const currentIsLatest = duplicateMs >= canonicalMs;
       if (currentIsLatest) {
         const latestFields = ['programInterest', 'interestTrack', 'mainConcern', 'urgency', 'classFormatPreference'];
         // Treat contact permission as an enquiry-specific request; never reuse a
@@ -579,16 +595,20 @@ export const onWebsiteLeadIdentityWrite = onDocumentWritten(
             mergedPatch[field] = current[field];
           }
         });
-        mergedPatch.lastInquirySourcePath = cleanText(current.sourcePath, 220) || null;
-        mergedPatch.lastInquiryLandingPage = cleanText(current.landingPage, 220) || null;
-        mergedPatch.lastInquiryConversionPage = cleanText(current.conversionPage, 220) || null;
-        mergedPatch.lastInquiryAcquisitionChannel = cleanText(current.acquisitionChannel, 120) || null;
-        mergedPatch.lastInquiryAcquisitionSource = cleanText(current.acquisitionSource, 160) || null;
+        const latestField = (summary: string, root: string, maxLength: number) =>
+          cleanText(inquiryCount(current) > 1 ? current[summary] : current[root], maxLength) || null;
+        mergedPatch.lastInquirySourcePath = latestField('lastInquirySourcePath', 'sourcePath', 220);
+        mergedPatch.lastInquiryLandingPage = latestField('lastInquiryLandingPage', 'landingPage', 220);
+        mergedPatch.lastInquiryConversionPage = latestField('lastInquiryConversionPage', 'conversionPage', 220);
+        mergedPatch.lastInquiryAcquisitionChannel = latestField('lastInquiryAcquisitionChannel', 'acquisitionChannel', 120);
+        mergedPatch.lastInquiryAcquisitionSource = latestField('lastInquiryAcquisitionSource', 'acquisitionSource', 160);
       }
 
-      Object.assign(mergedPatch, firstTouchPatch(earliest, later));
+      Object.assign(mergedPatch, firstTouchPatch(earliest));
 
-      tx.set(canonicalRef, mergedPatch, { merge: true });
+      // A top-level update replaces the attribution map as one observation.
+      // set({merge:true}) would retain nested keys from the old observation.
+      tx.update(canonicalRef, mergedPatch);
       tx.set(
         canonicalRef.collection('inquiries').doc(leadId),
         interactionSnapshot(leadId, current),
