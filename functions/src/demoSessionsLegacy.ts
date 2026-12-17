@@ -692,6 +692,30 @@ export const adminUpdateDemoConversion = onCall<AdminUpdateDemoConversionRequest
     );
     const idempotencyKey = cleanOptionalText(request.data?.idempotencyKey, 120);
 
+    // The full-edit forms send all fields, including explicit nulls. Quick
+    // decisions and partial editors omit fields they do not own. Only apply
+    // validated, supplied fields; never replace an omitted value with null.
+    const validatedFields = {
+      conversionStatus,
+      recommendedCourse,
+      recommendedClassType,
+      recommendedFrequency,
+      feeDiscussed,
+      followUpDate,
+      followUpCallStatus,
+      followUpCallCompletedAt,
+      admissionNotConfirmedReason,
+    };
+    const conversionPatch = Object.fromEntries(
+      Object.entries(validatedFields).filter(([key]) =>
+        Object.prototype.hasOwnProperty.call(request.data, key) &&
+        request.data[key as keyof AdminUpdateDemoConversionRequest] !== undefined,
+      ),
+    );
+    if (Object.keys(conversionPatch).length === 0) {
+      throw new HttpsError('invalid-argument', 'At least one conversion field is required');
+    }
+
     const db = admin.firestore();
     const demoRef = db.collection('demoSessions').doc(demoId);
     let currentStatus: DemoStatus = 'open';
@@ -720,15 +744,7 @@ export const adminUpdateDemoConversion = onCall<AdminUpdateDemoConversionRequest
       if (followUpDate) noteParts.push(`Follow-up date: ${followUpDate}`);
 
       tx.update(demoRef, {
-        conversionStatus: conversionStatus || null,
-        recommendedCourse: recommendedCourse || null,
-        recommendedClassType: recommendedClassType || null,
-        recommendedFrequency: recommendedFrequency || null,
-        feeDiscussed: feeDiscussed || null,
-        followUpDate: followUpDate || null,
-        followUpCallStatus: followUpCallStatus || null,
-        followUpCallCompletedAt: followUpCallCompletedAt || null,
-        admissionNotConfirmedReason: admissionNotConfirmedReason || null,
+        ...conversionPatch,
         history: appendHistoryEntry(
           demo.history,
           makeHistoryEntry('follow_up_updated', caller, noteParts.join(' | ')),
