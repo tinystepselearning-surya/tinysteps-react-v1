@@ -48,7 +48,8 @@ export const PUBLIC_ROUTE_MANIFEST = [
   route('/class-samples', 'static'),
   route('/testimonials', 'static'),
   route('/careers', 'static'),
-  route('/careers/preschool-teacher-dundigal', 'static'),
+  route('/schools/dundigal/careers', 'static'),
+  route('/schools/dundigal/careers/preschool-teacher', 'static'),
   route('/courses', 'static'),
   route('/curriculum', 'static'),
   route('/faq', 'static'),
@@ -134,6 +135,8 @@ export const PUBLIC_ROUTE_MANIFEST = [
 ];
 
 export const PUBLIC_REDIRECT_MANIFEST = [
+  { source: '/careers/preschool-teacher-dundigal', destination: '/schools/dundigal/careers/preschool-teacher', status: 301 },
+  { source: '/careers/preschool-teacher-dundigal/', destination: '/schools/dundigal/careers/preschool-teacher', status: 301 },
   { source: '/terms', destination: '/terms-and-conditions', status: 301 },
   { source: '/terms/', destination: '/terms-and-conditions', status: 301 },
   { source: '/online-english-classes-for-kids-india', destination: '/online-english-classes-for-kids', status: 301 },

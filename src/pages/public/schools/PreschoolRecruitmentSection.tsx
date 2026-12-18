@@ -10,8 +10,8 @@ export default function PreschoolRecruitmentSection({ detail = false }: { detail
   return <section id="preschool-openings" aria-labelledby="preschool-recruitment-title" className="scroll-mt-24 border-b border-slate-200 bg-gradient-to-br from-[#F1EDFC] via-white to-[#FFF5DF] px-5 py-12 sm:px-8 md:py-16">
     <div className="mx-auto max-w-6xl">
       <p className="text-sm font-bold uppercase tracking-wider text-[#54345D]">Little Champs · Managed by Tiny Steps</p>
-      <h1 id="preschool-recruitment-title" className="mt-3 max-w-4xl text-4xl font-black tracking-tight text-slate-950 sm:text-5xl">{detail ? 'Preschool Teacher Jobs in Dundigal' : 'Careers at Tiny Steps'}</h1>
-      <p className="mt-4 max-w-3xl text-lg leading-relaxed text-slate-700">Join our preschool teaching team in Dundigal and help young children build a joyful foundation for learning.</p>
+      <h1 id="preschool-recruitment-title" className="mt-3 max-w-4xl text-4xl font-black tracking-tight text-slate-950 sm:text-5xl">{detail ? 'Preschool Teacher Jobs in Hyderabad – Dundigal' : 'Careers at Tiny Steps'}</h1>
+      <p className="mt-4 max-w-3xl text-lg leading-relaxed text-slate-700">Join our preschool teaching team in Dundigal, Hyderabad, and help young children build a joyful foundation for learning.</p>
       <article className="mt-8 rounded-3xl border border-[#E5DDF8] bg-white p-6 shadow-sm md:p-9">
         <div className="flex flex-wrap items-center gap-3">
           <span className="rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-800">{job.status === 'open' ? 'Applications open' : 'Applications closed'}</span>
@@ -34,6 +34,7 @@ export default function PreschoolRecruitmentSection({ detail = false }: { detail
           <div><h3 className="text-xl font-bold">What we look for</h3><ul className="mt-3 list-disc space-y-2 pl-5 text-slate-700">{PRESCHOOL_QUALITIES.map(item => <li key={item}>{item}</li>)}</ul></div>
         </div>
         <div className="mt-7 border-t border-slate-200 pt-6">
+          {detail && <p className="mb-4 text-slate-700">Candidates from across Hyderabad, including Bachupally, Mallampet, Bowrampet, Gandimaisamma and Kompally, are welcome if they can commute to Dundigal or arrange accommodation independently.</p>}
           <h3 className="text-xl font-bold">Apply for this position</h3>
           {job.status === 'open' && <PreschoolApplicationForm sourcePath={detail ? PRESCHOOL_JOB_PATH : '/careers'} />}
           {!detail && <Link className="mt-4 inline-block font-semibold underline" to={PRESCHOOL_JOB_PATH}>View full preschool job details</Link>}

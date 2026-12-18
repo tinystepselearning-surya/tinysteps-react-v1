@@ -158,7 +158,7 @@ export function classifyMarketingPath(pathname: string): MarketingAnalyticsConte
   const path = normalizeAnalyticsPath(pathname);
   const program = inferAnalyticsProgram(path);
 
-  if (path === '/careers' || path === '/careers/preschool-teacher-dundigal') {
+  if (path === '/careers' || path === '/careers/preschool-teacher-dundigal' || path === '/schools/dundigal/careers' || path === '/schools/dundigal/careers/preschool-teacher') {
     return {
       analytics_scope: 'marketing_public',
       audience_type: 'recruitment_visitor',

@@ -18,6 +18,15 @@ describe('preschool recruitment open, online recruitment closed', () => {
     expect(careersSource).toContain('jsonLd: [faqSchema, breadcrumbSchema]');
   });
 
+  it('publishes one canonical campus vacancy and redirects the previous URL', () => {
+    const routes = read('src/lib/publicRouteManifest.js');
+    const hosting = JSON.parse(read('firebase.json'));
+    expect(routes).toContain("route('/schools/dundigal/careers/preschool-teacher', 'static')");
+    expect(routes).not.toContain("route('/careers/preschool-teacher-dundigal', 'static')");
+    expect(hosting.hosting.redirects).toContainEqual({source:'/careers/preschool-teacher-dundigal', destination:'/schools/dundigal/careers/preschool-teacher', type:301});
+    expect(read('src/pages/public/schools/SchoolWebsitePreviewPage.tsx')).toContain("label: 'Careers'");
+  });
+
   it('preserves the closed online cycle and restricts new recruitment to preschool', () => {
     const careersSource = read('src/pages/public/CareersPage.tsx');
     const headerSource = read('src/components/common/Header.tsx');

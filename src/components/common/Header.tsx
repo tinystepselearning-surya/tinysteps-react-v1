@@ -46,7 +46,7 @@ export default function Header() {
 
   const isHomePage = location.pathname === '/';
   const isSchoolsPage = location.pathname === '/for-schools';
-  const isCareersPage = location.pathname === '/careers' || location.pathname === '/careers/preschool-teacher-dundigal';
+  const isCareersPage = location.pathname === '/careers' || location.pathname === '/schools/dundigal/careers/preschool-teacher';
 
   useEffect(() => {
     setIsOpen(false);
