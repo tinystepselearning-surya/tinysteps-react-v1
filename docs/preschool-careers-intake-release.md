@@ -7,3 +7,6 @@ Posting date 2026-12-04 comes from the original published vacancy release; no in
 
 ## Campus URL migration (18 December 2026)
 Campus careers index: /schools/dundigal/careers; single canonical JobPosting: /schools/dundigal/careers/preschool-teacher. Preserve the original job identifier, date, salary, applicant pipeline, and online hiring closure. Legacy URLs 301 to the new detail URL. Deploy and verify the callable accepting both old and new source paths before Hosting; do not submit synthetic production applicant data without approval. Verify initial HTML schema, sitemap, redirect, mobile form, emulator and Search Console before rollout. School-specific legal pages require separately approved policy text and are not published by this change.
+
+### Follow-up verification and recruitment conversion
+The school publication tests retain the original eight campus pages as an independent approved set and check the two separately approved recruitment URLs in the complete SEO, sitemap, prerender and analytics inventories. Added a direct application anchor, Hyderabad intent and answers about nursery/kindergarten class assignment and on-site work; no new role or benefit is advertised. Pin the calendar emulator CLI to the same 15.30.0 version used by the admissions gate; no demo-project protections are removed.

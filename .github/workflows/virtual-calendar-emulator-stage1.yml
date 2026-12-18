@@ -65,7 +65,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npx --yes firebase-tools@latest emulators:exec \
+          npx --yes firebase-tools@15.30.0 emulators:exec \
             --project demo-tinysteps-calendar-test \
             --only auth,firestore,functions \
             'FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 FUNCTIONS_EMULATOR_HOST=127.0.0.1:5001 GCLOUD_PROJECT=demo-tinysteps-calendar-test GOOGLE_CLOUD_PROJECT=demo-tinysteps-calendar-test VIRTUAL_CALENDAR_ATTENDANCE_ENABLED=true npx vitest run --config vitest.virtual-calendar-emulator.config.ts'

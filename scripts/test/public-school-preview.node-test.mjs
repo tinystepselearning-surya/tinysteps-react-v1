@@ -1,4 +1,4 @@
-import { EXPECTED_SCHOOL_PATHS } from './fixtures/school-publication-paths.mjs';
+import { EXPECTED_SCHOOL_PATHS, EXPECTED_SCHOOL_RECRUITMENT_PATHS, EXPECTED_ALL_SCHOOL_PUBLIC_PATHS } from './fixtures/school-publication-paths.mjs';
 import { test } from 'node:test';
 import { isPublicAnalyticsPath } from '../../src/lib/publicAnalyticsPathPolicy.js';
 import assert from 'node:assert/strict';
@@ -59,10 +59,13 @@ test('homepage respects preview robots, deferred map and no unapproved admission
   for(const id of ['approach','programmes','admissions','visit','faq']) assert.ok(page.includes('id="' + id + '"'));
 });
 test('school sitemap stays registry-driven and analytics eligibility is limited to approved public school pages', () => {
-  assert.doesNotMatch(source('src/lib/publicRouteManifest.js'), /['"]\/schools(?:\/|['"])/);
+  const manifest = source('src/lib/publicRouteManifest.js');
+  const explicitlyDeclaredSchoolRoutes = [...manifest.matchAll(/route\(['"](\/schools(?:\/[a-z0-9_-]+)*)['"]/g)].map(match=>match[1]);
+  assert.deepEqual(explicitlyDeclaredSchoolRoutes, EXPECTED_SCHOOL_RECRUITMENT_PATHS);
+  assert.match(manifest, /PUBLIC_SCHOOL_INDEXABLE_PATHS\.map/);
   const policy = source('src/lib/publicAnalyticsPathPolicy.js');
   const explicitSchoolPaths = [...policy.matchAll(/['"](\/schools(?:\/[a-z0-9_-]+)*)['"]/g)].map(match=>match[1]);
-  assert.deepEqual(explicitSchoolPaths,EXPECTED_SCHOOL_PATHS);
-  for(const route of EXPECTED_SCHOOL_PATHS) assert.equal(isPublicAnalyticsPath(route),true,route);
+  assert.deepEqual([...explicitSchoolPaths].sort(),[...EXPECTED_ALL_SCHOOL_PUBLIC_PATHS].sort());
+  for(const route of EXPECTED_ALL_SCHOOL_PUBLIC_PATHS) assert.equal(isPublicAnalyticsPath(route),true,route);
   for(const route of ['/schools/unknown','/schools/dundigal/primary','/schools/dundigal/private','/schools/dundigal/contact/private','/school','/school/owned','/school/owned/login','/school-preview/dundigal']) assert.equal(isPublicAnalyticsPath(route),false,route);
 });

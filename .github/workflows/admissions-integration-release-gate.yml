@@ -227,6 +227,11 @@ jobs:
               .github/workflows/tssa-scq-phase1-inventory.yml|\
               scripts/approved-post-baseline-school-routes.mjs|\
               docs/preschool-careers-intake-release.md|\
+              scripts/test/fixtures/school-publication-paths.mjs|\
+              scripts/test/public-school-preview.node-test.mjs|\
+              scripts/test/public-school-release.node-test.mjs|\
+              scripts/test/public-school-seo.node-test.mjs|\
+              .github/workflows/virtual-calendar-emulator-stage1.yml|\
               firebase.json|\
               src/pages/public/schools/SchoolWebsitePreviewPage.tsx|\
               functions/src/index.ts|\

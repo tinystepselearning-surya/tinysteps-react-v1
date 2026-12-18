@@ -69,6 +69,8 @@ export const PRESCHOOL_JOB_FAQS = Object.freeze([
   { question: 'What are the salary and working hours?', answer: salaryLabel + ' per month, Monday to Friday, ' + hoursLabel + '.' },
   { question: 'What qualifications are required?', answer: PRESCHOOL_RECRUITMENT.qualification + ' Relevant preschool experience or early childhood training is welcome.' },
   { question: 'Can candidates from other parts of Hyderabad apply?', answer: 'Yes. Applicants who can commute to Dundigal or arrange their own accommodation nearby are welcome. This is an on-site role; accommodation is not advertised as a benefit.' },
+  { question: 'Is this a nursery or kindergarten teaching vacancy?', answer: 'This is a preschool and pre-primary teaching role at Little Champs, which offers Pre-K (Nursery), K1 and K2. Class assignment will be confirmed by the school.' },
+  { question: 'Is the job remote or work from home?', answer: 'No. The vacancy is on-site at Little Champs in Dundigal, Hyderabad. Working hours are ' + hoursLabel + ', Monday to Friday.' },
   { question: 'How do I apply?', answer: 'Submit your name and mobile number using the application form. The recruitment team will contact candidates regarding the next steps.' },
   { question: 'Are online English teaching applications open?', answer: 'No. Online English teacher recruitment remains closed. This vacancy is for on-site preschool teaching only.' },
 ]);
@@ -79,7 +81,7 @@ export function buildPreschoolJobSchema() {
     '@context': 'https://schema.org',
     '@type': 'JobPosting',
     title: job.role,
-    description: '<p>On-site preschool and pre-primary teaching at Little Champs, managed by Tiny Steps, Dundigal, Telangana. Four vacancies. ' + salaryLabel + ' per month. ' + hoursLabel + ', Monday to Friday. ' + job.employmentLabel + '. Location: ' + campus.location.approvedPostalAddress + '. ' + job.joining + '</p><h3>Responsibilities</h3><ul>' + PRESCHOOL_RESPONSIBILITIES.map(item => '<li>' + item + '</li>').join('') + '</ul><h3>Qualifications</h3><ul>' + PRESCHOOL_QUALITIES.map(item => '<li>' + item + '</li>').join('') + '</ul>',
+    description: '<p>On-site preschool and pre-primary teaching at Little Champs, managed by Tiny Steps, Dundigal, Hyderabad, Telangana. ' + job.vacancyCount + ' vacancies. ' + salaryLabel + ' per month. ' + hoursLabel + ', Monday to Friday. ' + job.employmentLabel + '. Location: ' + campus.location.approvedPostalAddress + '. ' + job.joining + '</p><h3>Responsibilities</h3><ul>' + PRESCHOOL_RESPONSIBILITIES.map(item => '<li>' + item + '</li>').join('') + '</ul><h3>Qualifications</h3><ul>' + PRESCHOOL_QUALITIES.map(item => '<li>' + item + '</li>').join('') + '</ul>',
     datePosted: job.datePosted,
     employmentType: job.employmentType,
     // Recruitment has no confirmed application deadline. Google recommends omitting validThrough in this case.

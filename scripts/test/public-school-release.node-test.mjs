@@ -1,4 +1,4 @@
-import { EXPECTED_SCHOOL_PATHS } from './fixtures/school-publication-paths.mjs';
+import { EXPECTED_SCHOOL_PATHS, EXPECTED_ALL_SCHOOL_PUBLIC_PATHS } from './fixtures/school-publication-paths.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { SITEMAP_STATIC_ROUTES, PRERENDER_STATIC_ROUTES } from '../seo-route-inv
 const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
 const campuses=getSchoolPreviewDirectory();
 const root=campuses[0].path;
-test('current release publishes exactly the eight owner-approved routes and no draft routes',()=>{
+test('current release keeps approved campus pages and recruitment URLs distinct from draft routes',()=>{
   assert.deepEqual(getPublishedSchoolPaths(),EXPECTED_SCHOOL_PATHS);
   assert.deepEqual(SCHOOL_PRODUCTION_RENDERED_PATHS,EXPECTED_SCHOOL_PATHS);
   assert.deepEqual(PUBLIC_SCHOOL_INDEXABLE_PATHS,EXPECTED_SCHOOL_PATHS);
@@ -21,7 +21,8 @@ test('current release publishes exactly the eight owner-approved routes and no d
   assert.equal(published[0].admissionsPhone,'+91 96183 98383');
   assert.equal(published[0].admissionsWhatsApp,'+91 96183 98383');
   assert.equal(published[0].address,'Dundigal - Naguloor Rd, beside Sundara Chaitanya Ashram, Dundigal, Telangana 500043, India');
-  for(const routes of [PUBLIC_ROUTE_MANIFEST.map(entry=>entry.path),Object.keys(PUBLIC_SCHOOL_SEO),SITEMAP_STATIC_ROUTES,PRERENDER_STATIC_ROUTES]) assert.deepEqual(routes.filter(path=>path==='/schools'||path.startsWith('/schools/')),EXPECTED_SCHOOL_PATHS);
+  assert.deepEqual(Object.keys(PUBLIC_SCHOOL_SEO),EXPECTED_SCHOOL_PATHS);
+  for(const routes of [PUBLIC_ROUTE_MANIFEST.map(entry=>entry.path),SITEMAP_STATIC_ROUTES,PRERENDER_STATIC_ROUTES]) assert.deepEqual(routes.filter(path=>path==='/schools'||path.startsWith('/schools/')).sort(),[...EXPECTED_ALL_SCHOOL_PUBLIC_PATHS].sort());
 });
 test('exact production routes are limited to implemented approved pages',()=>{
   const approved=['/schools',root,root+'/pre-primary'];
