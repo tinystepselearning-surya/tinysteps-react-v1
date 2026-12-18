@@ -4,6 +4,8 @@ export function buildPreschoolRecruitmentMailto(email: unknown): string | null;
 
 export const PRESCHOOL_RECRUITMENT_MESSAGE: string;
 
+export const SCHOOL_CAREERS_PATH: string;
+export const SCHOOL_CAREERS_SEO: typeof CAREERS_SEO;
 export const PRESCHOOL_JOB_PATH: string;
 export const PRESCHOOL_JOB_SEO: typeof CAREERS_SEO;
 export const PRESCHOOL_RESPONSIBILITIES: readonly string[];

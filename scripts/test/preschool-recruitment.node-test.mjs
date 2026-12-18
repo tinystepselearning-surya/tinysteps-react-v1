@@ -33,3 +33,11 @@ test('official recruitment channels use preschool-specific messages and existing
   assert.match(form,/submitPreschoolTeacherInquiry/);
   assert.doesNotMatch(form,/teacherInquiries|generate_lead|localStorage/);
 });
+
+test('campus recruitment search details and conversion path stay aligned', () => {
+  assert.match(PRESCHOOL_JOB_SEO.title,/Hyderabad.*Dundigal/);
+  assert.match(PRESCHOOL_JOB_SEO.canonicalPath,/^\/schools\/dundigal\/careers\/preschool-teacher$/);
+  const page = readFileSync(new URL('../../src/pages/public/schools/PreschoolRecruitmentSection.tsx',import.meta.url),'utf8');
+  assert.match(page,/href="#preschool-apply"/);
+  assert.match(page,/id="preschool-apply"/);
+});

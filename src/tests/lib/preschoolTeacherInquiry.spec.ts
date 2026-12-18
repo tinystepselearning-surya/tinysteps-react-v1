@@ -6,6 +6,7 @@ describe('preschool teacher enquiry contract', () => {
   it('accepts only name, mobile and approved source path', () => {
     expect(parsePreschoolTeacherInquiry(input)).toEqual(input);
     expect(parsePreschoolTeacherInquiry({...input, sourcePath:'/careers'})).not.toBeNull();
+    expect(parsePreschoolTeacherInquiry({...input, sourcePath:'/careers/preschool-teacher-dundigal'})).not.toBeNull();
     for (const bad of [{...input,name:' '},{...input,phone:'123'},{...input,sourcePath:'/admin'},{...input,stage:'closed'},{...input,adminNotes:'test'},{...input,campusSlug:'other'}]) {
       expect(parsePreschoolTeacherInquiry(bad)).toBeNull();
     }

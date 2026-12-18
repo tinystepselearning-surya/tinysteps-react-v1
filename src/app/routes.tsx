@@ -636,6 +636,8 @@ const router = createBrowserRouter(
       element: <Suspense fallback={null}><SchoolWebsitePreviewPage publishedPath={path} /></Suspense>,
       errorElement: <PublicRouteErrorElement />,
     }))),
+    { path: 'schools/dundigal/careers', element: <Suspense fallback={null}><PreschoolTeacherJobPage listing /></Suspense>, errorElement: <PublicRouteErrorElement /> },
+    { path: 'schools/dundigal/careers/preschool-teacher', element: <Suspense fallback={null}><PreschoolTeacherJobPage /></Suspense>, errorElement: <PublicRouteErrorElement /> },
     // Public chrome-less seasonal route (renders without main Layout/header)
     { path: 'seasonal/christmas-tree', element: <ChristmasTreeDecoratePublic /> },
     { path: 'dev/comet-courier', element: <CometCourierGame /> },
@@ -662,7 +664,7 @@ const router = createBrowserRouter(
         { path: 'class-samples', element: <ClassSamplesPage /> },
         { path: 'testimonials', element: <TestimonialsPage /> },
         { path: 'careers', element: <CareersPage /> },
-        { path: 'careers/preschool-teacher-dundigal', element: <PreschoolTeacherJobPage /> },
+        { path: 'careers/preschool-teacher-dundigal', element: <Navigate to="/schools/dundigal/careers/preschool-teacher" replace /> },
         { path: 'courses', element: <CoursesPage /> },
         { path: 'group-phonics-classes-for-kids', element: <GroupPhonicsClassesPage /> },
         { path: 'group-grammar-classes-for-kids', element: <GroupGrammarClassesPage /> },

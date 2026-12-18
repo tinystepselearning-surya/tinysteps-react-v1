@@ -26,7 +26,7 @@ const offeringCopy: Record<string, { title: string; description: string; questio
   'pre-primary': { title: 'Preschool & pre-primary', description: 'A thoughtful start to early education — building language, curiosity and the confidence to learn.', questions: ['Age eligibility and class placement', 'Learning approach and daily routine', 'School hours and admission requirements'] },
   daycare: { title: 'Daycare', description: 'A separate childcare offering for families exploring care that fits their child’s routines and needs.', questions: ['Age eligibility and available care hours', 'Daily routines and care arrangements', 'Pickup arrangements and fees'] },
 };
-function Header({ campus, preview, enquiryHref, enquiryAvailable }: { campus?: SchoolPreview; preview: boolean; enquiryHref?: string; enquiryAvailable?: boolean }) {
+export function Header({ campus, preview, enquiryHref, enquiryAvailable }: { campus?: SchoolPreview; preview: boolean; enquiryHref?: string; enquiryAvailable?: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const navId = useId();
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -34,6 +34,7 @@ function Header({ campus, preview, enquiryHref, enquiryAvailable }: { campus?: S
   const links = campus
     ? [{ path: campus.path, label: 'Home' }, ...detailPages.filter(detail => detail.segment !== 'admissions').map(detail => ({ path: detail.path, label: detail.label }))]
     : [{ path: '/schools', label: 'Our schools' }];
+  if (campus?.path === '/schools/dundigal') links.push({ path: '/schools/dundigal/careers', label: 'Careers' });
   const admissions = campus && detailPages.find(detail => detail.segment === 'admissions');
   return <>
     <ScrollToTop />
@@ -64,11 +65,11 @@ function Header({ campus, preview, enquiryHref, enquiryAvailable }: { campus?: S
   </>;
 }
 
-function SchoolFooter({ campus }: { campus?: SchoolPreview }) {
+export function SchoolFooter({ campus }: { campus?: SchoolPreview }) {
   const detailPages = campus ? getSchoolDetailPages(campus) : [];
   return <footer className="ts-sunrise-dark-band text-white"><div className={frame + ' grid gap-8 py-10 sm:grid-cols-[1.1fr_1fr] sm:py-14'}>
     <div><p className="text-2xl font-bold">{campus?.brandName ?? 'Tiny Steps Schools'}</p>{campus && <p className="mt-2 text-sm text-[var(--ts-sunrise-blue)]">Managed by {campus.managementName} · {campus.locality}, {campus.region}</p>}<p className="mt-4 max-w-sm leading-relaxed text-[var(--ts-sunrise-blue)]">A joyful start. A foundation for life.</p></div>
-    <nav aria-label="School footer" className="grid grid-cols-2 gap-x-5 gap-y-3 text-sm">{detailPages.map(detail => <Link key={detail.segment} to={detail.path} className="underline underline-offset-4">{detail.label}</Link>)}<Link to="/schools" className="underline underline-offset-4">Our schools</Link><Link to="/" className="underline underline-offset-4">Tiny Steps Learning</Link><Link to="/careers" className="underline underline-offset-4">Careers</Link></nav>
+    <nav aria-label="School footer" className="grid grid-cols-2 gap-x-5 gap-y-3 text-sm">{detailPages.map(detail => <Link key={detail.segment} to={detail.path} className="underline underline-offset-4">{detail.label}</Link>)}<Link to="/schools" className="underline underline-offset-4">Our schools</Link><Link to="/" className="underline underline-offset-4">Tiny Steps Learning</Link><Link to={campus?.path === '/schools/dundigal' ? '/schools/dundigal/careers' : '/careers'} className="underline underline-offset-4">Careers</Link></nav>
   </div></footer>;
 }
 const schoolPosts = ['C5SVoj6yBDA', 'C9upmijSvil', 'C_cc7gXSQl2', 'Dc2203bI_30'];

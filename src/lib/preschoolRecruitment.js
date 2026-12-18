@@ -37,10 +37,17 @@ export function buildPreschoolRecruitmentMailto(email) {
   return 'mailto:' + email + '?subject=' + encodeURIComponent(PRESCHOOL_RECRUITMENT.subject) + '&body=' + encodeURIComponent(PRESCHOOL_RECRUITMENT_MESSAGE);
 }
 
-export const PRESCHOOL_JOB_PATH = '/careers/preschool-teacher-dundigal';
+export const SCHOOL_CAREERS_PATH = '/schools/dundigal/careers';
+export const PRESCHOOL_JOB_PATH = '/schools/dundigal/careers/preschool-teacher';
+export const SCHOOL_CAREERS_SEO = Object.freeze({
+  title: 'Careers at Little Champs Preschool | Dundigal, Hyderabad',
+  description: 'Explore teaching opportunities at Little Champs, managed by Tiny Steps, in Dundigal, Hyderabad. View current campus vacancies and apply directly.',
+  canonicalPath: SCHOOL_CAREERS_PATH,
+  ogType: 'website',
+});
 export const PRESCHOOL_JOB_SEO = Object.freeze({
-  title: 'Preschool Teacher Jobs in Dundigal | Little Champs',
-  description: 'Apply for preschool and pre-primary teacher jobs at Little Champs, Dundigal, Telangana. ' + salaryLabel + '/month, Monday–Friday, ' + hoursLabel + '. Name and mobile number only.',
+  title: 'Preschool Teacher Jobs in Hyderabad – Dundigal | Little Champs',
+  description: 'Apply for preschool and pre-primary teacher jobs at Little Champs, Dundigal, Hyderabad, Telangana. ' + salaryLabel + '/month, Monday–Friday, ' + hoursLabel + '. Name and mobile number only.',
   canonicalPath: PRESCHOOL_JOB_PATH,
   ogType: 'website',
 });
@@ -61,6 +68,9 @@ export const PRESCHOOL_JOB_FAQS = Object.freeze([
   { question: 'Where is the preschool teaching job?', answer: 'Little Champs, managed by Tiny Steps, ' + campus.location.approvedPostalAddress + '. This is an on-site preschool and pre-primary teaching role.' },
   { question: 'What are the salary and working hours?', answer: salaryLabel + ' per month, Monday to Friday, ' + hoursLabel + '.' },
   { question: 'What qualifications are required?', answer: PRESCHOOL_RECRUITMENT.qualification + ' Relevant preschool experience or early childhood training is welcome.' },
+  { question: 'Can candidates from other parts of Hyderabad apply?', answer: 'Yes. Applicants who can commute to Dundigal or arrange their own accommodation nearby are welcome. This is an on-site role; accommodation is not advertised as a benefit.' },
+  { question: 'Is this a nursery or kindergarten teaching vacancy?', answer: 'This is a preschool and pre-primary teaching role at Little Champs, which offers Pre-K (Nursery), K1 and K2. Class assignment will be confirmed by the school.' },
+  { question: 'Is the job remote or work from home?', answer: 'No. The vacancy is on-site at Little Champs in Dundigal, Hyderabad. Working hours are ' + hoursLabel + ', Monday to Friday.' },
   { question: 'How do I apply?', answer: 'Submit your name and mobile number using the application form. The recruitment team will contact candidates regarding the next steps.' },
   { question: 'Are online English teaching applications open?', answer: 'No. Online English teacher recruitment remains closed. This vacancy is for on-site preschool teaching only.' },
 ]);
@@ -71,7 +81,7 @@ export function buildPreschoolJobSchema() {
     '@context': 'https://schema.org',
     '@type': 'JobPosting',
     title: job.role,
-    description: '<p>On-site preschool and pre-primary teaching at Little Champs, managed by Tiny Steps, Dundigal, Telangana. Four vacancies. ' + salaryLabel + ' per month. ' + hoursLabel + ', Monday to Friday. ' + job.employmentLabel + '. Location: ' + campus.location.approvedPostalAddress + '. ' + job.joining + '</p><h3>Responsibilities</h3><ul>' + PRESCHOOL_RESPONSIBILITIES.map(item => '<li>' + item + '</li>').join('') + '</ul><h3>Qualifications</h3><ul>' + PRESCHOOL_QUALITIES.map(item => '<li>' + item + '</li>').join('') + '</ul>',
+    description: '<p>On-site preschool and pre-primary teaching at Little Champs, managed by Tiny Steps, Dundigal, Hyderabad, Telangana. ' + job.vacancyCount + ' vacancies. ' + salaryLabel + ' per month. ' + hoursLabel + ', Monday to Friday. ' + job.employmentLabel + '. Location: ' + campus.location.approvedPostalAddress + '. ' + job.joining + '</p><h3>Responsibilities</h3><ul>' + PRESCHOOL_RESPONSIBILITIES.map(item => '<li>' + item + '</li>').join('') + '</ul><h3>Qualifications</h3><ul>' + PRESCHOOL_QUALITIES.map(item => '<li>' + item + '</li>').join('') + '</ul>',
     datePosted: job.datePosted,
     employmentType: job.employmentType,
     // Recruitment has no confirmed application deadline. Google recommends omitting validThrough in this case.

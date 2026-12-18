@@ -5,6 +5,6 @@ export function parsePreschoolTeacherInquiry(value: unknown): {name: string; pho
   const name = v.name.trim();
   if (name.length < 2 || name.length > 100 || /[\u0000-\u001f\u007f]/.test(name) || !/\p{L}/u.test(name)) return null;
   if (!/^\+91[6-9]\d{9}$/.test(v.phone)) return null;
-  if (v.sourcePath !== '/careers' && v.sourcePath !== '/careers/preschool-teacher-dundigal') return null;
+  if (v.sourcePath !== '/careers' && v.sourcePath !== '/careers/preschool-teacher-dundigal' && v.sourcePath !== '/schools/dundigal/careers/preschool-teacher') return null;
   return { name, phone: v.phone, sourcePath: v.sourcePath };
 }
