@@ -7,21 +7,21 @@ import { Header as SchoolHeader, SchoolFooter } from './schools/SchoolWebsitePre
 import { PRESCHOOL_RECRUITMENT, PRESCHOOL_JOB_SEO, PRESCHOOL_JOB_PATH, PRESCHOOL_JOB_FAQS, SCHOOL_CAREERS_PATH, SCHOOL_CAREERS_SEO, buildPreschoolJobSchema } from '../../lib/preschoolRecruitment.js';
 const origin = 'https://tinystepslearning.com';
 const job = buildPreschoolJobSchema();
-const schema = [
-  {'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[
+const breadcrumb = {'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[
     {'@type':'ListItem',position:1,name:'Home',item:origin + '/'},
     {'@type':'ListItem',position:2,name:'Our Schools',item:origin + '/schools'},
     {'@type':'ListItem',position:3,name:'Little Champs, Dundigal',item:origin + '/schools/dundigal'},
     {'@type':'ListItem',position:4,name:'Careers',item:origin + SCHOOL_CAREERS_PATH},
     {'@type':'ListItem',position:5,name:'Preschool Teacher',item:origin + PRESCHOOL_JOB_PATH},
-  ]},
+  ]};
+const schema = [breadcrumb,
   ...(job ? [job, {'@context':'https://schema.org','@type':'FAQPage',mainEntity:PRESCHOOL_JOB_FAQS.map(faq=>({'@type':'Question',name:faq.question,acceptedAnswer:{'@type':'Answer',text:faq.answer}}))}] : []),
 ];
 export default function PreschoolTeacherJobPage({ listing = false }: { listing?: boolean }) {
   const campus = getSchoolPreview(PRESCHOOL_RECRUITMENT.campusSlug);
   const [showMap, setShowMap] = useState(false);
   const crumbs = <nav aria-label="Breadcrumb" className="mx-auto max-w-6xl px-5 py-4 text-sm"><Link to="/schools">Our Schools</Link> / <Link to="/schools/dundigal">Little Champs, Dundigal</Link> / {listing ? "Careers" : <><Link to={SCHOOL_CAREERS_PATH}>Careers</Link> / Preschool Teacher</>}</nav>;
-  if (listing) return <div data-ts-surface="public" className="lc-landing flex min-h-screen flex-col font-body"><Meta title={SCHOOL_CAREERS_SEO.title} description={SCHOOL_CAREERS_SEO.description} canonical={SCHOOL_CAREERS_PATH} jsonLd={[{...schema[0], itemListElement: schema[0].itemListElement.slice(0,4)}]} /><SchoolHeader campus={campus ?? undefined} preview={false} /><main id="school-main" tabIndex={-1} className="flex-1">{crumbs}<section className="mx-auto max-w-6xl px-5 py-10"><h1 className="text-4xl font-bold">Careers at Little Champs</h1><p className="mt-3">Join our early years teaching team in Dundigal, Hyderabad.</p><h2 className="mt-8 text-2xl font-bold">Current vacancies</h2>{job ? <article className="mt-4 rounded-2xl border bg-white p-6"><h3 className="text-xl font-bold">Preschool / Pre-primary Teacher</h3><p className="mt-2">On-site · {PRESCHOOL_RECRUITMENT.vacancyCount} openings · ₹{PRESCHOOL_RECRUITMENT.monthlySalaryINR.toLocaleString("en-IN")}/month · {PRESCHOOL_RECRUITMENT.workingDays}</p><Link className="mt-4 inline-block font-semibold underline" to={PRESCHOOL_JOB_PATH}>View job details and apply</Link></article> : <p className="mt-4">There are no current openings.</p>}</section></main><SchoolFooter campus={campus ?? undefined} /></div>;
+  if (listing) return <div data-ts-surface="public" className="lc-landing flex min-h-screen flex-col font-body"><Meta title={SCHOOL_CAREERS_SEO.title} description={SCHOOL_CAREERS_SEO.description} canonical={SCHOOL_CAREERS_PATH} jsonLd={[{...breadcrumb, itemListElement: breadcrumb.itemListElement.slice(0,4)}]} /><SchoolHeader campus={campus ?? undefined} preview={false} /><main id="school-main" tabIndex={-1} className="flex-1">{crumbs}<section className="mx-auto max-w-6xl px-5 py-10"><h1 className="text-4xl font-bold">Careers at Little Champs</h1><p className="mt-3">Join our early years teaching team in Dundigal, Hyderabad.</p><h2 className="mt-8 text-2xl font-bold">Current vacancies</h2>{job ? <article className="mt-4 rounded-2xl border bg-white p-6"><h3 className="text-xl font-bold">Preschool / Pre-primary Teacher</h3><p className="mt-2">On-site · {PRESCHOOL_RECRUITMENT.vacancyCount} openings · ₹{PRESCHOOL_RECRUITMENT.monthlySalaryINR.toLocaleString("en-IN")}/month · {PRESCHOOL_RECRUITMENT.workingDays}</p><Link className="mt-4 inline-block font-semibold underline" to={PRESCHOOL_JOB_PATH}>View job details and apply</Link></article> : <p className="mt-4">There are no current openings.</p>}</section></main><SchoolFooter campus={campus ?? undefined} /></div>;
   return <div data-ts-surface="public" className="lc-landing flex min-h-screen flex-col font-body"><SchoolHeader campus={campus ?? undefined} preview={false} /><main id="school-main" tabIndex={-1} className="flex-1 bg-slate-50 text-slate-950">
     <Meta title={PRESCHOOL_JOB_SEO.title} description={PRESCHOOL_JOB_SEO.description} canonical={PRESCHOOL_JOB_PATH} jsonLd={schema} robots={job ? undefined : 'noindex, follow'} />
     {crumbs}
