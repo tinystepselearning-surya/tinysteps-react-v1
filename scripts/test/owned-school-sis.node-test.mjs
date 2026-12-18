@@ -5,6 +5,7 @@ import { createSchoolYear, closeSchoolYear, createSchoolSection, registerExistin
 
 import { parseSisReadRequest } from '../../functions/src/schoolOS/ownedSchool/sisReadRequest.ts';
 import { parseSisFamilyRequest } from '../../functions/src/schoolOS/ownedSchool/sisFamilyRequest.ts';
+import {updateSchoolStudentHealth} from '../../functions/src/schoolOS/ownedSchool/sisFoundation.ts';
 
 const keys = {auth: uid=>`auth_${uid}`, role:(p,r,o)=>`role_${p}_${r}_${o??'global'}`,membership:(p,o)=>`member_${p}_${o}`,teacherRole:(p,o)=>`teacher_${p}_${o}`,teacherMembership:(p,o)=>`teacher_member_${p}_${o}`};
 const teacherAuthority={...keys,requireSchoolTeacher,hasCurrentClassroomAssignment,requireClassroomTeacher,authorize:getOwnedCentre};
@@ -1257,4 +1258,52 @@ test('parent fee and receipt access fails closed for unrelated child, revoked gr
  const voided=await f.op(readSchoolParentReceipt,'parent',receipt);assert.equal(voided.payment.status,'void');assert.equal(voided.payment.netRetainedPaise,0);
  await f.op(setSchoolParentAccess,'admin',{...parentGrant,active:false});
  await assert.rejects(f.op(readSchoolParentFees,'parent',lookup),denied);await assert.rejects(f.op(readSchoolParentReceipt,'parent',receipt),denied);
+});
+
+
+const healthUpdate={...schoolProfileScope,expectedRevision:0,health:{bloodGroup:'O+',allergyStatus:'reported',allergyDetails:'Peanuts'},healthPermissionConfirmed:true};
+const profileDoc=`${base}/yearRegistrations/child/schoolDetails/current`;
+test('health details default to unknown, persist with audit, and survive contact and guardian updates',async()=>{
+ const f=await profileReady();const identities=structuredClone([...f.data].filter(([k])=>!k.startsWith('ownedSchoolCentres/')));
+ assert.deepEqual((await f.op(readSchoolStudentProfile,'head',schoolProfileScope)).details.health,{bloodGroup:null,allergyStatus:'unknown',allergyDetails:null});
+ await f.op(updateSchoolStudentDetails,'head',schoolDetailsUpdate);
+ const old=f.data.get(profileDoc);delete old.health; // Old production records have no health field.
+ assert.equal((await f.op(readSchoolStudentProfile,'head',schoolProfileScope)).details.health.allergyStatus,'unknown');
+ assert.deepEqual(await f.op(updateSchoolStudentHealth,'head',{...healthUpdate,expectedRevision:1}),{revision:2});
+ assert.deepEqual((await f.op(readSchoolStudentProfile,'admin',schoolProfileScope)).details.health,healthUpdate.health);
+ assert.equal(f.data.get(profileDoc).updatedBy,'headP');assert.equal(f.data.get(profileDoc).updatedAt,'server-time');
+ await f.op(updateSchoolStudentDetails,'head',{...schoolDetailsUpdate,expectedRevision:2});
+ await f.op(nominateSchoolGuardian,'admin',{...schoolGuardianNomination,expectedRevision:3});
+ assert.deepEqual((await f.op(readSchoolStudentProfile,'head',schoolProfileScope)).details.health,healthUpdate.health);
+ assert.deepEqual([...f.data].filter(([k])=>!k.startsWith('ownedSchoolCentres/')),identities);
+});
+test('health updates share revision checks and clear reported details explicitly',async()=>{
+ const f=await profileReady();await f.op(updateSchoolStudentHealth,'admin',healthUpdate);
+ await assert.rejects(f.op(updateSchoolStudentHealth,'head',healthUpdate),failed);
+ await assert.rejects(f.op(updateSchoolStudentDetails,'head',schoolDetailsUpdate),failed);
+ await assert.rejects(f.op(nominateSchoolGuardian,'admin',schoolGuardianNomination),failed);
+ await f.op(updateSchoolStudentHealth,'head',{...healthUpdate,expectedRevision:1,health:{bloodGroup:null,allergyStatus:'none-reported',allergyDetails:null}});
+ const p=await f.op(readSchoolStudentProfile,'head',schoolProfileScope);assert.equal(p.details.health.allergyDetails,null);assert.equal(p.details.health.allergyStatus,'none-reported');
+});
+test('health requires current centre authority and cannot be read or written across centres or after revocation',async()=>{
+ const f=await profileReady();await f.op(updateSchoolStudentHealth,'head',healthUpdate);
+ for(const [uid,input] of [['outsider',{...healthUpdate,expectedRevision:1}],['head',{...healthUpdate,organisationId:other,expectedRevision:1}]])await assert.rejects(f.op(updateSchoolStudentHealth,uid,input),denied);
+ const m=`organisationMemberships/${keys.membership('headP',org)}`;f.data.set(m,{...f.data.get(m),status:'inactive'});
+ await assert.rejects(f.op(updateSchoolStudentHealth,'head',{...healthUpdate,expectedRevision:1}),denied);
+ await assert.rejects(f.op(readSchoolStudentProfile,'head',schoolProfileScope),denied);
+});
+test('health is hidden for closed years or inactive students, and cannot be changed',async()=>{
+ for(const mode of ['closed','withdrawn','inactive']){
+  const f=await profileReady();await f.op(updateSchoolStudentHealth,'head',healthUpdate);
+  if(mode==='closed')await f.close();
+  if(mode==='withdrawn')f.data.set(registrationDoc,{...f.data.get(registrationDoc),status:'withdrawn'});
+  if(mode==='inactive')f.data.set('people/child',{...f.data.get('people/child'),status:'archived'});
+  assert.equal((await f.op(readSchoolStudentProfile,'head',schoolProfileScope)).details,null);
+  await assert.rejects(f.op(updateSchoolStudentHealth,'head',{...healthUpdate,expectedRevision:1}),failed);
+ }
+});
+test('domain rejects malformed health independently of the callable parser without writes',async()=>{
+ const f=await profileReady(),before=structuredClone([...f.data]);
+ for(const bad of [{...healthUpdate,healthPermissionConfirmed:false},{...healthUpdate,health:{...healthUpdate.health,bloodGroup:'X'}},{...healthUpdate,health:{...healthUpdate.health,allergyDetails:'x'.repeat(501)}},{...healthUpdate,health:{...healthUpdate.health,allergyStatus:'none-reported'}},{...healthUpdate,health:{...healthUpdate.health,allergyDetails:'\u0000'}}])await assert.rejects(f.op(updateSchoolStudentHealth,'head',bad),invalid);
+ assert.deepEqual([...f.data],before);
 });

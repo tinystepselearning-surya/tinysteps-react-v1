@@ -580,11 +580,27 @@ export async function listSchoolIntakes(tx:SisIntakeTransaction,authority:SisAut
 export type SchoolProfileScope={organisationId:string;yearId:string;learnerPersonId:string};
 export type EmergencyContact={name:string;phone:string;relationship:string};
 export type SchoolGuardianChoice={guardianPersonId:string;relationshipType:'parent'|'guardian'};
+export type SchoolBloodGroup='A+'|'A-'|'B+'|'B-'|'AB+'|'AB-'|'O+'|'O-';
+export type SchoolHealthDetails={bloodGroup:SchoolBloodGroup|null;allergyStatus:'unknown'|'none-reported'|'reported';allergyDetails:string|null};
+const unknownHealth:SchoolHealthDetails={bloodGroup:null,allergyStatus:'unknown',allergyDetails:null};
+/** Parent-reported information only; missing information never means no allergies. */
+export function parseSchoolHealthDetails(value:unknown):SchoolHealthDetails|null {
+ if(!value||typeof value!=='object'||Array.isArray(value))return null;
+ const d=value as RecordData;
+ if(Object.keys(d).length!==3||!['bloodGroup','allergyStatus','allergyDetails'].every(k=>Object.prototype.hasOwnProperty.call(d,k)))return null;
+ if(d.bloodGroup!==null&&!['A+','A-','B+','B-','AB+','AB-','O+','O-'].includes(d.bloodGroup as string))return null;
+ if(!['unknown','none-reported','reported'].includes(d.allergyStatus as string))return null;
+ if(d.allergyStatus==='reported'){
+  if(typeof d.allergyDetails!=='string'||!d.allergyDetails.trim()||d.allergyDetails.length>500||/[\u0000-\u001f\u007f]/.test(d.allergyDetails))return null;
+ }else if(d.allergyDetails!==null)return null;
+ return {bloodGroup:d.bloodGroup as SchoolBloodGroup|null,allergyStatus:d.allergyStatus as SchoolHealthDetails['allergyStatus'],allergyDetails:typeof d.allergyDetails==='string'?d.allergyDetails.trim():null};
+}
 export interface SchoolProfileDetails {
   revision:number;
   preferredLanguage:string|null;
   emergencyContact:EmergencyContact|null;
   contactGuardian:SchoolGuardianChoice|null;
+  health:SchoolHealthDetails;
 }
 export interface SchoolProfileTransaction extends CentreTransaction {
   listLearnerGuardianLinks(learnerId:string,limit:number):Promise<Array<{id:string;data:RecordData}>>;
@@ -612,10 +628,12 @@ function guardianChoice(value:unknown):SchoolGuardianChoice|null{
 }
 async function readProfileDetails(tx:CentreTransaction,input:SchoolProfileScope):Promise<SchoolProfileDetails>{
   const raw=await tx.get(profilePath(input));
-  if(!raw)return {revision:0,preferredLanguage:null,emergencyContact:null,contactGuardian:null};
+  if(!raw)return {revision:0,preferredLanguage:null,emergencyContact:null,contactGuardian:null,health:{...unknownHealth}};
   state(matches(raw,{schemaVersion:1,organisationId:input.organisationId,yearId:input.yearId,learnerPersonId:input.learnerPersonId}));
   state(typeof raw.revision==='number'&&Number.isSafeInteger(raw.revision)&&raw.revision>0);
-  return {revision:raw.revision as number,preferredLanguage:language(raw.preferredLanguage),emergencyContact:emergency(raw.emergencyContact),contactGuardian:guardianChoice(raw.contactGuardian)};
+  const health=raw.health===undefined?{...unknownHealth}:parseSchoolHealthDetails(raw.health);
+  state(health!==null);
+  return {health,revision:raw.revision as number,preferredLanguage:language(raw.preferredLanguage),emergencyContact:emergency(raw.emergencyContact),contactGuardian:guardianChoice(raw.contactGuardian)};
 }
 async function displayCurrentGuardian(tx:CentreTransaction,authority:SisAuthority,learnerPersonId:string,choice:SchoolGuardianChoice):Promise<GuardianDisplay|null>{
   const relationshipId=authority.guardianKey(choice.guardianPersonId,learnerPersonId,choice.relationshipType);
@@ -652,7 +670,7 @@ export async function readSchoolStudentProfile(tx:SchoolProfileTransaction,autho
     }
   }
   // Never return stale nomination identity or details to the browser.
-  return {student,details:{revision:details.revision,preferredLanguage:details.preferredLanguage,emergencyContact:details.emergencyContact},contactGuardian:current,guardianNeedsReview:details.contactGuardian!==null&&current===null,eligibleGuardians,canNominate};
+  return {student,details:{revision:details.revision,preferredLanguage:details.preferredLanguage,emergencyContact:details.emergencyContact,health:details.health},contactGuardian:current,guardianNeedsReview:details.contactGuardian!==null&&current===null,eligibleGuardians,canNominate};
 }
 async function writableProfile(tx:CentreTransaction,authority:SisAuthority,uid:string,input:SchoolProfileScope,expectedRevision:number,centralOnly:boolean){
   const actorId=await (centralOnly?adminActor:actor)(tx,authority,uid,input.organisationId);
@@ -676,6 +694,13 @@ export async function updateSchoolStudentDetails(tx:CentreTransaction,authority:
   const preferredLanguage=language(input.preferredLanguage),emergencyContact=emergency(input.emergencyContact);
   const {actorId,details}=await writableProfile(tx,authority,uid,input,input.expectedRevision,false);
   return saveProfile(tx,input,actorId,details,{...details,preferredLanguage,emergencyContact,revision:details.revision+1});
+}
+export async function updateSchoolStudentHealth(tx:CentreTransaction,authority:SisAuthority,uid:string,input:SchoolProfileScope&{expectedRevision:number;health:SchoolHealthDetails;healthPermissionConfirmed:true}){
+ if(input.healthPermissionConfirmed!==true)throw new SisError('invalid-argument');
+ const health=parseSchoolHealthDetails(input.health);
+ if(!health)throw new SisError('invalid-argument');
+ const {actorId,details}=await writableProfile(tx,authority,uid,input,input.expectedRevision,false);
+ return saveProfile(tx,input,actorId,details,{...details,health,revision:details.revision+1});
 }
 export async function nominateSchoolGuardian(tx:CentreTransaction,authority:SisAuthority,uid:string,input:SchoolProfileScope&{expectedRevision:number;contactGuardian:SchoolGuardianChoice|null;reviewConfirmed:true}){
   if(input.reviewConfirmed!==true)throw new SisError('invalid-argument');
@@ -1712,3 +1737,4 @@ export async function readSchoolParentReceipt(tx:SisReadTransaction,authority:Sc
  const paymentSummary=parentPaymentSummary(payment,l.entries);
  return {...feeIdentity(input),asOf:profile.asOf,currency:'INR' as const,schoolName:profile.schoolName,academicYearLabel:profile.academicYearLabel,studentName:profile.child.displayName,admissionNumber:profile.child.admissionNumber,payment:paymentSummary,method:payment.method,allocations:entryAllocations(payment).map(a=>({label:assessment.items.find(i=>i.itemId===a.itemId)!.label,amountPaise:a.amountPaise}))};
 }
+
