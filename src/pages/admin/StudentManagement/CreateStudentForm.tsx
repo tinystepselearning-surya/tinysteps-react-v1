@@ -94,9 +94,11 @@ interface Props {
   lockedParent?: {id: string; displayName: string};
   schoolClassOptions?: string[];
   initialSchoolClass?: string;
+  initialStudentName?: string;
+  initialAgeYears?: number | null;
 }
 
-export function CreateStudentForm({ onStudentCreated, defaultParentId, lockedParent, schoolClassOptions, initialSchoolClass }: Props) {
+export function CreateStudentForm({ onStudentCreated, defaultParentId, lockedParent, schoolClassOptions, initialSchoolClass, initialStudentName, initialAgeYears }: Props) {
   const initialParentId = lockedParent?.id || defaultParentId || '';
   const initialGrade=initialSchoolClass&&schoolClassOptions?.includes(initialSchoolClass)?initialSchoolClass:'';
   const [open, setOpen] = useState(false);
@@ -109,8 +111,8 @@ export function CreateStudentForm({ onStudentCreated, defaultParentId, lockedPar
     resolver: zodResolver(createStudentSchema) as any,
     defaultValues: {
       parentId: initialParentId,
-      fullName: '',
-      ageYears: '' as any, // start empty, validated by schema on submit
+      fullName: initialStudentName ?? '',
+      ageYears: (initialAgeYears ?? '') as any, // start empty, validated by schema on submit
       grade: initialGrade,
       status: 'active',
       countryCode: COUNTRY_NONE_VALUE,
@@ -190,8 +192,8 @@ export function CreateStudentForm({ onStudentCreated, defaultParentId, lockedPar
       setOpen(false);
       form.reset({
         parentId: initialParentId,
-        fullName: '',
-        ageYears: '' as any,
+        fullName: initialStudentName ?? '',
+        ageYears: (initialAgeYears ?? '') as any,
         grade: initialGrade,
         status: 'active',
         countryCode: COUNTRY_NONE_VALUE,

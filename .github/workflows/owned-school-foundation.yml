@@ -20,6 +20,9 @@ on:
       - 'src/pages/admin/StudentManagement/CreateStudentForm.tsx'
       - 'src/pages/admin/components/Sidebar.tsx'
       - 'src/services/ownedSchoolService.ts'
+      - 'src/services/ownedSchoolFamilyIntakeService.ts'
+      - 'src/tests/components/OwnedSchoolFamilyIntakes.spec.tsx'
+      - 'scripts/import-owned-school-families.py'
       - 'src/lib/callFunctions.ts'
       - 'src/lib/ownedSchoolPublicEnquiry.ts'
       - 'src/pages/public/schools/**'
@@ -58,7 +61,9 @@ jobs:
         with:
           node-version: '22.22.1'
       - name: Execute all owned school policy and request tests
-        run: node --experimental-strip-types --test scripts/test/owned-school-*.node-test.mjs
+        run: |
+          node --experimental-strip-types --test scripts/test/owned-school-*.node-test.mjs
+          python3 scripts/test/owned-school-family-import.test.py
   integration:
     needs: focused
     runs-on: ubuntu-24.04
@@ -93,9 +98,9 @@ jobs:
           npm --prefix functions run build
           npm run typecheck
       - name: Login and portal regression
-        run: npx vitest run src/tests/components/OwnedSchoolStudentProfile.spec.tsx src/tests/components/OfflineSchoolLeadsWorkspace.spec.tsx src/tests/components/RoleGate.spec.tsx src/tests/components/OwnedSchoolPortalPage.spec.tsx src/tests/components/OwnedSchoolParentWorkspace.spec.tsx src/tests/pages/LoginPage.spec.tsx src/tests/components/OwnedSchoolParentOnboarding.spec.tsx src/tests/services/ownedSchoolParentOnboarding.spec.ts src/tests/services/ownedSchoolImportCsv.spec.ts src/tests/lib/ownedSchoolPublicEnquiry.spec.ts src/tests/lib/analyticsPrivacy.spec.ts src/tests/seo/clarityRoutePolicy.spec.ts
+        run: npx vitest run src/tests/components/OwnedSchoolFamilyIntakes.spec.tsx src/tests/components/OwnedSchoolStudentProfile.spec.tsx src/tests/components/OfflineSchoolLeadsWorkspace.spec.tsx src/tests/components/RoleGate.spec.tsx src/tests/components/OwnedSchoolPortalPage.spec.tsx src/tests/components/OwnedSchoolParentWorkspace.spec.tsx src/tests/pages/LoginPage.spec.tsx src/tests/components/OwnedSchoolParentOnboarding.spec.tsx src/tests/services/ownedSchoolParentOnboarding.spec.ts src/tests/services/ownedSchoolImportCsv.spec.ts src/tests/lib/ownedSchoolPublicEnquiry.spec.ts src/tests/lib/analyticsPrivacy.spec.ts src/tests/seo/clarityRoutePolicy.spec.ts
       - name: Real centre transactions against isolated Firestore
-        run: npx --yes firebase-tools@15.30.0 emulators:exec --project demo-tinysteps-owned-school --only firestore 'node --test scripts/test/owned-school-centre.emulator.mjs'
+        run: npx --yes firebase-tools@15.30.0 emulators:exec --project demo-tinysteps-owned-school --only firestore 'node --test scripts/test/owned-school-centre.emulator.mjs scripts/test/owned-school-family-intake.emulator.mjs'
       - name: Install Chromium for isolated school enquiry journey
         run: npx playwright install --with-deps chromium
       - name: Verify disabled public enquiry journey

@@ -339,3 +339,4 @@ export {
 export { captureMonthlyBusinessTrendsDaily, refreshMonthlyBusinessTrendsDaily } from './scheduled/monthlyBusinessTrends';
 
 export { ownedSchoolParentWorkspace } from './schoolOS/ownedSchool/parentCallable';
+export { ownedSchoolFamilyIntake } from './schoolOS/ownedSchool/familyIntakeCallable';
