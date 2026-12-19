@@ -261,9 +261,16 @@ export const trackPageView = (path: string) => {
   trackEvent('page_view', { page_path: path });
 };
 
+const PRESCHOOL_APPLICATION_EVENTS = new Set(['preschool_application_started', 'preschool_application_confirmed']);
+const PRESCHOOL_APPLICATION_PATHS = new Set(['/careers', '/schools/dundigal/careers/preschool-teacher']);
+
 export function trackEvent(name: string, params?: Record<string, any>) {
   try {
     if (typeof window === 'undefined') return;
+    if (PRESCHOOL_APPLICATION_EVENTS.has(name)) {
+      if (!PRESCHOOL_APPLICATION_PATHS.has(location.pathname.toLowerCase().replace(/\/+$/, ''))) return;
+      params = undefined; // The event name and route are the entire recruitment signal.
+    }
     if (!ensureInit() || !window.gtag) return;
     // Hold a coarse observation for the current eligible consent window, not a cross-session identity.
     observedAcquisition ??= classifyPublicAcquisition(window.location.href, document.referrer);
