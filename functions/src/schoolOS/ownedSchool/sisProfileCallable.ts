@@ -18,6 +18,7 @@ export const ownedSchoolManageProfile=onCall({region:'asia-south1',memory:'256Mi
   switch(input.action){
    case 'read':return await service.readProfile(uid,input);
    case 'update':return await service.updateProfile(uid,input);
+   case 'update-health':return await service.updateHealth(uid,input);
    case 'nominate':return await service.nominateGuardian(uid,input);
   }
  }catch(error){
@@ -30,3 +31,4 @@ export const ownedSchoolManageProfile=onCall({region:'asia-south1',memory:'256Mi
   throw new HttpsError('unavailable','Unable to confirm the request. Refresh before retrying.');
  }
 });
+

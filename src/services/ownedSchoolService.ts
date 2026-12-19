@@ -146,9 +146,10 @@ export type OwnedSchoolProfileScope={organisationId:string;yearId:string;learner
 export type OwnedSchoolEmergencyContact={name:string;phone:string;relationship:string};
 export type OwnedSchoolGuardianChoice={guardianPersonId:string;relationshipType:'parent'|'guardian'};
 export type OwnedSchoolGuardianDisplay=OwnedSchoolGuardianChoice&{displayName:string};
+export type OwnedSchoolHealthDetails={bloodGroup:'A+'|'A-'|'B+'|'B-'|'AB+'|'AB-'|'O+'|'O-'|null;allergyStatus:'unknown'|'none-reported'|'reported';allergyDetails:string|null};
 export interface OwnedSchoolStudentProfile {
  student:SchoolStudentSummary;
- details:{revision:number;preferredLanguage:string|null;emergencyContact:OwnedSchoolEmergencyContact|null}|null;
+ details:{revision:number;preferredLanguage:string|null;emergencyContact:OwnedSchoolEmergencyContact|null;health?:OwnedSchoolHealthDetails}|null;
  contactGuardian:OwnedSchoolGuardianDisplay|null;
  guardianNeedsReview:boolean;
  eligibleGuardians:OwnedSchoolGuardianDisplay[];
@@ -161,6 +162,10 @@ export async function readOwnedSchoolProfile(scope:OwnedSchoolProfileScope):Prom
 }
 export async function updateOwnedSchoolProfile(scope:OwnedSchoolProfileScope,input:{expectedRevision:number;preferredLanguage:string|null;emergencyContact:OwnedSchoolEmergencyContact|null;contactPermissionConfirmed:true}):Promise<void>{
  const result=await callFunction<{revision:number}>('ownedSchoolManageProfile',{...scope,...input,action:'update'});
+ if(result?.revision!==input.expectedRevision+1)throw new Error('Invalid profile revision');
+}
+export async function updateOwnedSchoolHealth(scope:OwnedSchoolProfileScope,input:{expectedRevision:number;health:OwnedSchoolHealthDetails;healthPermissionConfirmed:true}):Promise<void>{
+ const result=await callFunction<{revision:number}>('ownedSchoolManageProfile',{...scope,...input,action:'update-health'});
  if(result?.revision!==input.expectedRevision+1)throw new Error('Invalid profile revision');
 }
 export async function nominateOwnedSchoolGuardian(scope:OwnedSchoolProfileScope,input:{expectedRevision:number;contactGuardian:OwnedSchoolGuardianChoice|null;reviewConfirmed:true}):Promise<void>{
@@ -496,3 +501,4 @@ export async function readOwnedSchoolParentReceipt(scope:OwnedSchoolProfileScope
  if(!validParentFinanceScope(r,scope)||!validParentPayment(r.payment)||r.payment.operationId!==operationId||![r.schoolName,r.academicYearLabel,r.studentName,r.admissionNumber].every(v=>typeof v==='string'&&v.length>0)||!['cash','upi','bank-transfer'].includes(r.method)||!Array.isArray(r.allocations)||r.allocations.length<1||r.allocations.length>24||!r.allocations.every(a=>!!a&&typeof a.label==='string'&&validParentMoney(a.amountPaise)&&a.amountPaise>0)||r.allocations.reduce((sum,a)=>sum+a.amountPaise,0)!==r.payment.amountPaise)throw new Error('Invalid parent receipt');
  return r;
 }
+

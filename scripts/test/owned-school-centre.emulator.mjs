@@ -107,6 +107,15 @@ test('real Firestore concurrent admissions allocate distinct sequential numbers 
   }
   // Real Firestore fee report reads a saved assessment and an unassessed sibling.
   const fees=ownedSchoolFeeService(db),feeScope={organisationId,yearId},studentScope={...feeScope,learnerPersonId:learners[0]};
+  // Health edits use the same transactional revision as contact and guardian edits.
+  const health={bloodGroup:'O+',allergyStatus:'reported',allergyDetails:'Synthetic allergy'};
+  const updates=await Promise.allSettled([1,2].map(()=>sis.updateHealth(adminUid,{...studentScope,expectedRevision:0,health,healthPermissionConfirmed:true})));
+  assert.equal(updates.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(updates.find(r=>r.status==='rejected').reason.code,'failed-precondition');
+  assert.deepEqual((await sis.readProfile(adminUid,studentScope)).details.health,health);
+  await sis.updateProfile(adminUid,{...studentScope,expectedRevision:1,preferredLanguage:'English',emergencyContact:null,contactPermissionConfirmed:true});
+  assert.deepEqual((await sis.readProfile(adminUid,studentScope)).details.health,health);
+  assert.equal((await sis.readProfile(adminUid,{...studentScope,learnerPersonId:learners[1]})).details.health.allergyStatus,'unknown');
   await fees.create(adminUid,{...feeScope,sectionId,planId:'FEE-V1',label:'Synthetic fees',items:[{itemId:'F-01',kind:'tuition',label:'Tuition',dueDate:'2026-12-04',amountPaise:60000},{itemId:'F-02',kind:'admission',label:'Admission',dueDate:'2026-12-04',amountPaise:40000}]});
   await fees.assign(adminUid,{...studentScope,planId:'FEE-V1',reviewConfirmed:true});
   const report=await fees.report(adminUid,{...feeScope,afterId:null});
@@ -217,3 +226,4 @@ test('real isolated Firestore enquiry persistence, concurrent replay, sibling se
   const next=await enquiry.list(headUid,{...filters,afterId:first.nextCursor});assert.equal(next.newCount,26);assert.deepEqual(next.enquiries.map(e=>e.enquiryId),expected.slice(25));assert.equal(next.nextCursor,null);
  }finally{await mapping.delete();await app.delete();}
 });
+

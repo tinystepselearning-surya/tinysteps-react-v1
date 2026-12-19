@@ -11,6 +11,7 @@ on:
       - 'src/pages/school/**'
       - 'src/pages/parent/ParentDashboard.tsx'
       - 'src/tests/components/OwnedSchoolParentWorkspace.spec.tsx'
+      - 'src/tests/components/OwnedSchoolStudentProfile.spec.tsx'
       - 'src/pages/LoginPage.tsx'
       - 'src/pages/admin/AdminDashboard.tsx'
       - 'src/pages/admin/LeadsInquiriesWorkspace.tsx'
@@ -92,7 +93,7 @@ jobs:
           npm --prefix functions run build
           npm run typecheck
       - name: Login and portal regression
-        run: npx vitest run src/tests/components/OfflineSchoolLeadsWorkspace.spec.tsx src/tests/components/RoleGate.spec.tsx src/tests/components/OwnedSchoolPortalPage.spec.tsx src/tests/components/OwnedSchoolParentWorkspace.spec.tsx src/tests/pages/LoginPage.spec.tsx src/tests/components/OwnedSchoolParentOnboarding.spec.tsx src/tests/services/ownedSchoolParentOnboarding.spec.ts src/tests/services/ownedSchoolImportCsv.spec.ts src/tests/lib/ownedSchoolPublicEnquiry.spec.ts src/tests/lib/analyticsPrivacy.spec.ts src/tests/seo/clarityRoutePolicy.spec.ts
+        run: npx vitest run src/tests/components/OwnedSchoolStudentProfile.spec.tsx src/tests/components/OfflineSchoolLeadsWorkspace.spec.tsx src/tests/components/RoleGate.spec.tsx src/tests/components/OwnedSchoolPortalPage.spec.tsx src/tests/components/OwnedSchoolParentWorkspace.spec.tsx src/tests/pages/LoginPage.spec.tsx src/tests/components/OwnedSchoolParentOnboarding.spec.tsx src/tests/services/ownedSchoolParentOnboarding.spec.ts src/tests/services/ownedSchoolImportCsv.spec.ts src/tests/lib/ownedSchoolPublicEnquiry.spec.ts src/tests/lib/analyticsPrivacy.spec.ts src/tests/seo/clarityRoutePolicy.spec.ts
       - name: Real centre transactions against isolated Firestore
         run: npx --yes firebase-tools@15.30.0 emulators:exec --project demo-tinysteps-owned-school --only firestore 'node --test scripts/test/owned-school-centre.emulator.mjs'
       - name: Install Chromium for isolated school enquiry journey
@@ -115,3 +116,4 @@ jobs:
         run: |
           npx vite build --outDir dist-school-enquiry-ci
           npx playwright test --config playwright.school-enquiry.config.ts
+
