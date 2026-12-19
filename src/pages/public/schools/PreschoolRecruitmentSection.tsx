@@ -1,5 +1,5 @@
 import { PUBLIC_CONTACT_EMAIL, PUBLIC_CONTACT_TELEPHONE, buildPublicWhatsAppUrl } from '../../../constants/publicContact';
-import { buildPreschoolRecruitmentMailto, PRESCHOOL_RECRUITMENT, PRESCHOOL_RECRUITMENT_MESSAGE, PRESCHOOL_RESPONSIBILITIES, PRESCHOOL_QUALITIES, PRESCHOOL_JOB_PATH } from '../../../lib/preschoolRecruitment.js';
+import { buildPreschoolRecruitmentMailto, PRESCHOOL_RECRUITMENT, PRESCHOOL_RECRUITMENT_MESSAGE, PRESCHOOL_RESPONSIBILITIES, PRESCHOOL_QUALITIES, PRESCHOOL_JOB_PATH, PRESCHOOL_COMMUTE_GUIDANCE } from '../../../lib/preschoolRecruitment.js';
 import { Link } from 'react-router-dom';
 import PreschoolApplicationForm from './PreschoolApplicationForm';
 
@@ -20,6 +20,7 @@ export default function PreschoolRecruitmentSection({ detail = false }: { detail
         </div>
         <h2 className="mt-4 text-3xl font-bold text-slate-950">{job.role}</h2>
         <p className="mt-2 text-slate-700">On-site teaching position at {job.schoolName}, for preschool and pre-primary education only. {job.employmentLabel}.</p>
+        {detail && <p className="mt-2 text-slate-700">Our early years programme includes Pre-K (Nursery), K1 and K2 (Kindergarten). Class assignment will be confirmed by the school.</p>}
         <p className="mt-2 text-sm text-slate-700">Work location: {job.streetAddress}, {job.locality} 500043, India.</p>
         <dl className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {[
@@ -35,7 +36,7 @@ export default function PreschoolRecruitmentSection({ detail = false }: { detail
           <div><h3 className="text-xl font-bold">What we look for</h3><ul className="mt-3 list-disc space-y-2 pl-5 text-slate-700">{PRESCHOOL_QUALITIES.map(item => <li key={item}>{item}</li>)}</ul></div>
         </div>
         <div id="preschool-apply" className="mt-7 scroll-mt-24 border-t border-slate-200 pt-6">
-          {detail && <p className="mb-4 text-slate-700">Candidates from across Hyderabad, including Bachupally, Mallampet, Bowrampet, Gandimaisamma and Kompally, are welcome if they can commute to Dundigal or arrange accommodation independently.</p>}
+          {detail && <div className="mb-5"><h3 className="text-xl font-bold">Can you commute to Dundigal?</h3><p className="mt-2 text-slate-700">{PRESCHOOL_COMMUTE_GUIDANCE}</p><a href="#job-location-title" className="mt-2 inline-block font-semibold underline">Check the campus location and directions</a></div>}
           <h3 className="text-xl font-bold">Apply for this position</h3>
           {job.status === 'open' && <PreschoolApplicationForm sourcePath={detail ? PRESCHOOL_JOB_PATH : '/careers'} />}
           {!detail && <Link className="mt-4 inline-block font-semibold underline" to={PRESCHOOL_JOB_PATH}>View full preschool job details</Link>}
