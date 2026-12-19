@@ -10,5 +10,8 @@ export const PRESCHOOL_JOB_PATH: string;
 export const PRESCHOOL_JOB_SEO: typeof CAREERS_SEO;
 export const PRESCHOOL_RESPONSIBILITIES: readonly string[];
 export const PRESCHOOL_QUALITIES: readonly string[];
+export const PRESCHOOL_LOCAL_CATCHMENT: readonly string[];
+export const PRESCHOOL_HYDERABAD_CATCHMENT: readonly string[];
+export const PRESCHOOL_COMMUTE_GUIDANCE: string;
 export const PRESCHOOL_JOB_FAQS: readonly {question: string; answer: string}[];
 export function buildPreschoolJobSchema(): Record<string, unknown> | null;
