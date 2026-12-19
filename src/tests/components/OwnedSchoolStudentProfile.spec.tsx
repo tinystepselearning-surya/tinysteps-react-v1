@@ -3,14 +3,14 @@ import {render,screen,fireEvent,cleanup,waitFor} from '@testing-library/react';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {beforeEach,afterEach,it,expect,vi} from 'vitest';
 import OwnedSchoolStudentProfile from '../../pages/school/OwnedSchoolStudentProfile';
-import {readOwnedSchoolProfile,updateOwnedSchoolHealth,updateOwnedSchoolProfile,type OwnedSchoolStudentProfile} from '../../services/ownedSchoolService';
+import {readOwnedSchoolProfile,updateOwnedSchoolHealth,updateOwnedSchoolProfile,type OwnedSchoolStudentProfile as SchoolProfileData} from '../../services/ownedSchoolService';
 vi.mock('../../components/ui/button',()=>({Button:({variant,...props}:any)=><button {...props}/> }));
 vi.mock('../../pages/school/OwnedSchoolParentApprovals',()=>({default:()=>null}));
 vi.mock('../../pages/school/OwnedSchoolAttendanceReports',()=>({StudentAttendanceMonth:()=>null}));
 vi.mock('../../pages/school/OwnedSchoolFeeManagement',()=>({StudentSchoolFees:()=>null}));
 vi.mock('../../services/ownedSchoolService',()=>({readOwnedSchoolProfile:vi.fn(),updateOwnedSchoolHealth:vi.fn(),updateOwnedSchoolProfile:vi.fn(),nominateOwnedSchoolGuardian:vi.fn()}));
 const scope={organisationId:'owned-school-c01',yearId:'2026-27',learnerPersonId:'child'};
-const profile=():OwnedSchoolStudentProfile=>({student:{...scope,sectionId:'K1-A',className:'K1',sectionName:'A',displayName:'Synthetic learner',status:'registered',admissionDate:'2026-12-04'},details:{revision:2,preferredLanguage:null,emergencyContact:null},contactGuardian:null,guardianNeedsReview:false,eligibleGuardians:[],canNominate:false});
+const profile=():SchoolProfileData=>({student:{...scope,sectionId:'K1-A',className:'K1',sectionName:'A',displayName:'Synthetic learner',status:'registered',admissionDate:'2026-12-04'},details:{revision:2,preferredLanguage:null,emergencyContact:null},contactGuardian:null,guardianNeedsReview:false,eligibleGuardians:[],canNominate:false});
 function mount(){return render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><OwnedSchoolStudentProfile uid="head" mode="head" scope={scope} onClose={()=>{}}/></QueryClientProvider>);}
 beforeEach(()=>{vi.resetAllMocks();vi.mocked(readOwnedSchoolProfile).mockResolvedValue(profile());vi.mocked(updateOwnedSchoolHealth).mockResolvedValue();});
 afterEach(cleanup);
