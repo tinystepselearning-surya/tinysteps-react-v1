@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
+import {spawn} from 'node:child_process';
 if(!/^(localhost|127\.0\.0\.1):\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST??''))throw Error('Local emulator required; production is forbidden');
 const require=createRequire(new URL('../../functions/package.json',import.meta.url));
 const admin=require('firebase-admin');
@@ -45,4 +46,20 @@ test('real transactions: explicit parent grants, denial across families, stale w
  assert.equal((await db.doc('people/'+pp).get()).data().kind,'adult');assert.equal((await db.doc('people/'+p).get()).data().kind,'adult');
  // No learner, admission, login, enrolment or online compatibility record is created by this workflow.
  assert.equal((await db.collection('ownedSchoolCentres/'+o+'/academicYears').get()).size,0);
+ const rest=await new Promise((resolve,reject)=>{const child=spawn('python3',['-c',`
+import importlib.util,json,os
+spec=importlib.util.spec_from_file_location('upload','scripts/import-owned-school-families.py')
+m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+o=os.environ['TEST_CENTRE'];m.CENTRE=o
+m.DOCUMENT_ROOT='projects/demo-tinysteps-owned-school/databases/(default)/documents'
+m.BASE='http://'+os.environ['FIRESTORE_EMULATOR_HOST']+'/v1/'+m.DOCUMENT_ROOT
+r={'intakeId':'REST-001','classLabel':'Nursery','sourceNotes':'Synthetic','profile':json.loads(os.environ['TEST_PROFILE'])}
+r['sourceFingerprint']=m.fingerprint(r)
+db=m.Firestore('owner')
+assert m.upload(db,[r],'synthetic',False)=={'create':1,'preserve_existing':0,'applied':False}
+assert m.upload(db,[r],'synthetic',True)=={'create':1,'preserve_existing':0,'applied':True}
+assert m.upload(db,[r],'synthetic',True)=={'create':0,'preserve_existing':1,'applied':False}
+`],{env:{...process.env,TEST_CENTRE:o,TEST_PROFILE:JSON.stringify(profile)}});
+ let stderr='';child.stderr.on('data',chunk=>{stderr+=chunk;});child.on('error',reject);child.on('close',status=>resolve({status,stderr}));});
+ assert.equal(rest.status,0,rest.stderr);
 });

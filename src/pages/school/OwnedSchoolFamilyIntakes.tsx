@@ -19,8 +19,8 @@ export default function OwnedSchoolFamilyIntakes({uid,organisationId=null,admin=
       {q.data.records.map(r=><div className="space-y-2 rounded border p-3" key={r.organisationId+':'+r.intakeId}>
         <p className="font-medium">{r.profile.studentName} · {r.classLabel}</p>
         <p className="text-xs">{r.intakeId} · {r.profile.primaryContactRole?`Primary contact: ${r.profile.primaryContactRole}`:'Primary contact not selected'}</p>
-        <Button type="button" variant="outline" onClick={()=>setSelected(selected===r.intakeId?'':r.intakeId)}>{selected===r.intakeId?'Close':'Edit details'}</Button>
-        {selected===r.intakeId&&<FamilyEditor key={r.intakeId+':'+r.revision} record={r} parent={parent} admin={admin} onSaved={()=>void q.refetch()}/>}
+        <Button type="button" variant="outline" onClick={()=>setSelected(selected===r.organisationId+':'+r.intakeId?'':r.organisationId+':'+r.intakeId)}>{selected===r.organisationId+':'+r.intakeId?'Close':'Edit details'}</Button>
+        {selected===r.organisationId+':'+r.intakeId&&<FamilyEditor key={r.intakeId+':'+r.revision} record={r} parent={parent} admin={admin} onSaved={()=>void q.refetch()}/>}
       </div>)}
       <div className="flex gap-2"><Button type="button" variant="outline" disabled={cursors.length===1} onClick={()=>{setSelected('');setCursors(c=>c.slice(0,-1));}}>Previous families</Button><Button type="button" variant="outline" disabled={!q.data.nextCursor} onClick={()=>{setSelected('');setCursors(c=>[...c,q.data!.nextCursor]);}}>Next families</Button></div>
     </>}
@@ -29,7 +29,7 @@ export default function OwnedSchoolFamilyIntakes({uid,organisationId=null,admin=
 }
 
 function FamilyEditor({record,parent,admin,onSaved}:{record:FamilyIntake;parent:boolean;admin:boolean;onSaved:()=>void}){
-  const [p,setProfile]=useState<FamilyProfile>(()=>structuredClone(record.profile)),[busy,setBusy]=useState(false),[error,setError]=useState(''),[review,setReview]=useState(false);
+  const [p,setProfile]=useState<FamilyProfile>(()=>structuredClone(record.profile)),[busy,setBusy]=useState(false),[error,setError]=useState(''),[review,setReview]=useState(false),[selectedLearner,setSelectedLearner]=useState('');
   const dirty=JSON.stringify(p)!==JSON.stringify(record.profile);
   function change<K extends keyof FamilyProfile>(key:K,value:FamilyProfile[K]){setProfile(old=>({...old,[key]:value}));setReview(false);}
   function contact(role:ParentRole,key:'name'|'email'|'phones',value:string|string[]|null){
@@ -60,7 +60,8 @@ function FamilyEditor({record,parent,admin,onSaved}:{record:FamilyIntake;parent:
       <p className="text-sm">A login is separate from this imported record. Review an exact email in the existing parent account workflow, then explicitly share this record with that account.</p>
       {(['father','mother'] as const).map(role=><AccessEditor key={role} role={role} record={record} busy={busy||dirty} grant={uid=>void grant(role,uid)}/>)}
       <Button type="button" variant="outline" disabled={dirty||busy||!p.primaryContactRole||!p[p.primaryContactRole].email} onClick={()=>setReview(v=>!v)}>Review primary parent account and students</Button>
-      {review&&p.primaryContactRole&&<OwnedSchoolFamilyReview organisationId={record.organisationId} initialEmail={p[p.primaryContactRole].email??''} initialGuardianName={p[p.primaryContactRole].name??''} initialStudentName={p.studentName} initialAgeYears={p.ageYears} onSelect={()=>{}}/>}
+      {review&&p.primaryContactRole&&<OwnedSchoolFamilyReview organisationId={record.organisationId} initialEmail={p[p.primaryContactRole].email??''} initialGuardianName={p[p.primaryContactRole].name??''} initialStudentName={p.studentName} initialAgeYears={p.ageYears} onSelect={s=>setSelectedLearner(s?.learnerName??'')}/>}
+      {selectedLearner&&<p role="status" className="text-sm">Reviewed learner: {selectedLearner}. Complete school admission and registration in the Students section.</p>}
     </div>}
   </div>;
 }

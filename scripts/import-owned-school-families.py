@@ -8,13 +8,13 @@ import re
 import subprocess
 import sys
 import urllib.error
-import urllib.parse
 import urllib.request
 from collections import Counter
 
 PROJECT = 'tinysteps-react-v1'
 CENTRE = 'owned-school-c01'
-BASE = f'https://firestore.googleapis.com/v1/projects/{PROJECT}/databases/(default)/documents'
+DOCUMENT_ROOT = f'projects/{PROJECT}/databases/(default)/documents'
+BASE = 'https://firestore.googleapis.com/v1/' + DOCUMENT_ROOT
 PROFILE_KEYS = {'studentName', 'ageYears', 'dateOfBirth', 'father', 'mother', 'unassignedPhones', 'primaryContactRole', 'primaryPhone'}
 
 
@@ -123,8 +123,14 @@ class Firestore:
             raise RuntimeError(f'Firestore returned HTTP {error.code}; no retry was made. Check IAM and rerun the preview.') from None
 
     def read(self, path, transaction=None):
-        suffix = '?' + urllib.parse.urlencode({'transaction': transaction}) if transaction else ''
-        doc = self.request('GET', '/' + path + suffix, missing=True)
+        if transaction:
+            result = self.request('POST', ':batchGet', {'documents': [DOCUMENT_ROOT + '/' + path], 'transaction': transaction})
+            require(isinstance(result, list) and len(result) == 1, 'Unexpected transactional read response')
+            entry = result[0]
+            require('found' in entry or 'missing' in entry, 'Incomplete transactional read response')
+            doc = entry.get('found')
+        else:
+            doc = self.request('GET', '/' + path, missing=True)
         return None if doc is None else {k: decode(v) for k, v in doc.get('fields', {}).items()}
 
 
@@ -134,7 +140,7 @@ def upload(db, records, actor, apply=False):
         centre = db.read('ownedSchoolCentres/' + CENTRE, transaction)
         org = db.read('organisations/' + CENTRE, transaction)
         legacy = db.read('schools/' + CENTRE, transaction)
-        require(centre and centre.get('schemaVersion') == 1 and centre.get('operatingModel') == 'owned' and centre.get('organisationId') == CENTRE and centre.get('centreCode') == 'C01', 'School centre configuration requires review')
+        require(centre and centre.get('schemaVersion') == 1 and centre.get('operatingModel') == 'owned' and centre.get('organisationId') == CENTRE and centre.get('centreCode', '').lower() == CENTRE.removeprefix('owned-school-'), 'School centre configuration requires review')
         require(org and org.get('schemaVersion') == 1 and org.get('organisationId') == CENTRE and org.get('type') == 'school' and org.get('status') == 'active' and legacy is None, 'School identity requires review')
         writes, skipped = [], 0
         for r in records:
@@ -145,7 +151,7 @@ def upload(db, records, actor, apply=False):
                 skipped += 1
                 continue  # Preserve all edits, login grants and revisions on reruns.
             fields = dict(r, schemaVersion=1, organisationId=CENTRE, revision=0, linkedParents={'father': None, 'mother': None}, createdBy='migration:' + actor, updatedBy='migration:' + actor)
-            writes.append({'update': {'name': BASE.replace('https://firestore.googleapis.com/v1/', '') + '/' + path, 'fields': {k: encode(v) for k, v in fields.items()}}, 'currentDocument': {'exists': False}, 'updateTransforms': [{'fieldPath': key, 'setToServerValue': 'REQUEST_TIME'} for key in ('createdAt', 'updatedAt')]})
+            writes.append({'update': {'name': DOCUMENT_ROOT + '/' + path, 'fields': {k: encode(v) for k, v in fields.items()}}, 'currentDocument': {'exists': False}, 'updateTransforms': [{'fieldPath': key, 'setToServerValue': 'REQUEST_TIME'} for key in ('createdAt', 'updatedAt')]})
         if apply and writes:
             db.request('POST', ':commit', {'transaction': transaction, 'writes': writes})
             transaction = None
