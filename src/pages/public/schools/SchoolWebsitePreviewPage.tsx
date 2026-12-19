@@ -9,6 +9,7 @@ import './school-landing.css';
 import { schoolVisitGuidance } from '../../../lib/publicSchoolLocalDiscovery.js';
 import { schoolCatchmentGuidance } from '../../../lib/publicSchoolCampuses.js';
 import Meta from '../../../components/common/Meta';
+import { PRESCHOOL_RECRUITMENT, PRESCHOOL_JOB_PATH } from '../../../lib/preschoolRecruitment.js';
 import SchoolAdmissionsActions, { trackSchoolContact } from './SchoolAdmissionsActions';
 import type { SubmitSchoolEnquiry } from '../../../lib/publicSchoolEnquiryForm.js';
 import { getSchoolEnquirySubmitter } from '../../../lib/ownedSchoolPublicEnquiry';
@@ -237,6 +238,11 @@ function Campus({ campus, preview, submitEnquiry }: { campus: SchoolPreview; pre
         <div className="mt-6 grid gap-5 md:grid-cols-3">{schoolVisitGuidance(campus).map(([title, copy], index) => <article key={title} className="border-t border-[var(--ts-sunrise-border)] pt-4"><span className="text-sm font-semibold text-[var(--ts-sunrise-text-purple)]">0{index + 1}</span><h3 className="mt-2 text-lg font-bold">{title}</h3><p className="mt-2 text-sm leading-relaxed text-[var(--ts-sunrise-body)]">{copy}</p></article>)}</div>
         {getSchoolDetailPage(campus, 'contact') && <Link to={campus.path + '/contact'} className="mt-6 inline-flex items-center gap-2 font-semibold underline underline-offset-4">Campus location and directions <SchoolLinkArrow /></Link>}
       </section>
+      {!preview && campus.slug === PRESCHOOL_RECRUITMENT.campusSlug && PRESCHOOL_RECRUITMENT.status === 'open' && <section aria-labelledby="campus-careers-title" className={frame + ' lc-section py-6'}>
+        <h2 id="campus-careers-title" className="text-xl font-bold">Teach at Little Champs</h2>
+        <p className="mt-2 text-sm">Interested in an on-site preschool teaching role in Dundigal, Hyderabad?</p>
+        <Link to={PRESCHOOL_JOB_PATH} className="mt-3 inline-flex items-center gap-2 font-semibold underline underline-offset-4">View preschool teacher vacancy <SchoolLinkArrow /></Link>
+      </section>}
       <section id="faq" className={frame + ' lc-section lc-faq py-10 sm:py-14'}>
         <h2 className="text-3xl font-bold">Questions parents often ask</h2>
         <SchoolFaq entries={faq} />
