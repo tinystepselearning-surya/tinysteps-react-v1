@@ -32,6 +32,8 @@ const CORE_EVENT_KEYS: Record<string, readonly string[]> = Object.freeze({
   funnel_demo_booking_complete: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, 'booking_type', 'funnel_name', 'source_context'],
   generate_lead: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...FORM_KEYS],
   school_enquiry_submitted: [...COMMON_KEYS, 'category', 'item_id', 'item_type', 'intent'],
+  preschool_application_started: ['analytics_scope', 'audience_type', 'visitor_stage', 'commercial_intent', 'page_cluster', 'program'],
+  preschool_application_confirmed: ['analytics_scope', 'audience_type', 'visitor_stage', 'commercial_intent', 'page_cluster', 'program'],
   demo_request_received: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, 'request_type', 'funnel_name', 'source_context'],
   lead_form_view: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...FORM_KEYS],
   lead_form_start: [...COMMON_KEYS, ...ATTRIBUTION_KEYS, ...FORM_KEYS],
