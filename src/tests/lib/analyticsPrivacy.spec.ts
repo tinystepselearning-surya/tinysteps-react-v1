@@ -78,6 +78,25 @@ describe('web analytics privacy', () => {
     for(const key of ['category','item_id','item_type','intent'])expect(invalid).not.toHaveProperty(key);
   });
 
+  it('restricts preschool application events to recruitment routes and ignores all caller parameters', async () => {
+    vi.stubGlobal('location', new URL('https://tinystepslearning.com/schools/dundigal/careers/preschool-teacher?name=PrivateCandidate&phone=9876543210'));
+    const { trackEvent } = await import('../../lib/analytics');
+    for (const event of ['preschool_application_started','preschool_application_confirmed']) {
+      trackEvent(event, {name:'PrivateCandidate',phone:'9876543210',item_id:'private-id',form_name:'PrivateCandidate',program:'phonics',page_path:'/pricing',sourcePath:'/careers'});
+      expect(gtag).toHaveBeenLastCalledWith('event',event,expect.objectContaining({
+        audience_type:'recruitment_visitor', commercial_intent:'none', page_cluster:'recruitment', program:'general',
+        page_location:'https://tinystepslearning.com/schools/dundigal/careers/preschool-teacher',send_to:'G-5RMQVF1HGD',
+      }));
+      const params = gtag.mock.lastCall![2];
+      expect(JSON.stringify(params)).not.toMatch(/PrivateCandidate|9876543210|private-id/);
+      for (const key of ['form_name','item_id','page_path','sourcePath']) expect(params).not.toHaveProperty(key);
+    }
+    gtag.mockClear();
+    vi.stubGlobal('location', new URL('https://tinystepslearning.com/pricing'));
+    trackEvent('preschool_application_confirmed');
+    expect(gtag).not.toHaveBeenCalled();
+  });
+
   it('sanitizes page-view, initial tag configuration and referrer URLs', async () => {
     vi.spyOn(document, 'referrer', 'get').mockReturnValue('https://example.test/path?email=fixture#auth');
     const { trackPageView } = await import('../../lib/analytics');
