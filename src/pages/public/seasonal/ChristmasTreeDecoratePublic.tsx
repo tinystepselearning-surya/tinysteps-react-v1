@@ -17,10 +17,13 @@ const ASSETS = '/seasonal/christmas/';
 const TREE = `${ASSETS}tree.png`;
 const BACKGROUND = `${ASSETS}gamebg.jpeg`;
 const TOTAL = CHRISTMAS_ORNAMENTS.length;
+const TREE_WIDTH_FACTOR = 1.15;
+const ORNAMENT_WIDTH_FACTOR = .145;
+const TOPPER_FACTOR = 1.22;
 const placementCount = (placement: ChristmasPlacement) => Object.keys(placement).length;
 const newHistory = () => ({ past: [] as ChristmasPlacement[], placement: {} as ChristmasPlacement });
 
-type Drag = { id: number; pointerId: number; x: number; y: number; startX: number; startY: number; moved: boolean; target: number | null; overTray: boolean };
+type Drag = { id: number; pointerId: number; x: number; y: number; startX: number; startY: number; moved: boolean; lift: number; target: number | null; overTray: boolean };
 
 function OrnamentImage({ ornament }: { ornament: ChristmasOrnament }) {
   const [fallback, setFallback] = useState(false);
@@ -45,18 +48,26 @@ async function saveTree(placements: ChristmasPlacement) {
   const bgScale = Math.max(canvas.width / background.width, canvas.height / background.height);
   const bgW = background.width * bgScale, bgH = background.height * bgScale;
   ctx.drawImage(background, (canvas.width - bgW) / 2, (canvas.height - bgH) / 2, bgW, bgH);
-  const treeHeight = 1250, treeWidth = Math.min(1050, treeHeight * tree.width / tree.height);
-  const actualHeight = treeWidth * tree.height / tree.width, left = (canvas.width - treeWidth) / 2, top = 1350 - actualHeight;
+  const treeHeight = 1210, aspect = tree.width / tree.height * TREE_WIDTH_FACTOR;
+  const treeWidth = Math.min(1050, treeHeight * aspect);
+  const actualHeight = treeWidth / aspect, left = (canvas.width - treeWidth) / 2, top = 1360 - actualHeight;
   ctx.drawImage(tree, left, top, treeWidth, actualHeight);
+  // Ground the trunk in the same snow mound as the playable tree.
+  const groundY = top + actualHeight * .985;
+  const snow = ctx.createRadialGradient(600, groundY - 9, 2, 600, groundY, treeWidth * .24);
+  snow.addColorStop(0, '#ffffff'); snow.addColorStop(.8, '#e0f0ee'); snow.addColorStop(1, '#c5dedd');
+  ctx.fillStyle = snow; ctx.beginPath(); ctx.ellipse(600, groundY, treeWidth * .24, actualHeight * .024, 0, 0, Math.PI * 2); ctx.fill();
   for (const [index, ornament] of CHRISTMAS_ORNAMENTS.entries()) {
     const anchorIndex = placements[ornament.id]; if (anchorIndex === undefined) continue;
     const point = CHRISTMAS_ANCHORS[anchorIndex], img = ornaments[index];
-    const size = treeWidth * (ornament.id === 1 ? .207 : .17), scale = Math.min(size / img.width, size / img.height);
+    const size = treeWidth * ORNAMENT_WIDTH_FACTOR * (ornament.id === 1 ? TOPPER_FACTOR : 1), scale = Math.min(size / img.width, size / img.height);
     const w = img.width * scale, h = img.height * scale;
     ctx.drawImage(img, left + point.x * treeWidth - w / 2, top + point.y * actualHeight - h / 2, w, h);
   }
   ctx.textAlign = 'center'; ctx.font = 'bold 53px Georgia, serif'; ctx.fillStyle = '#fff8df';
   ctx.shadowColor = '#234139'; ctx.shadowBlur = 8; ctx.fillText('Merry Christmas!', 600, 87); ctx.shadowBlur = 0;
+  ctx.fillStyle = '#193e34e6'; ctx.beginPath(); ctx.moveTo(371, 1410); ctx.arcTo(860, 1410, 860, 1472, 31); ctx.arcTo(860, 1472, 340, 1472, 31); ctx.arcTo(340, 1472, 340, 1410, 31); ctx.arcTo(340, 1410, 860, 1410, 31); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#fff8df'; ctx.font = '600 27px system-ui, sans-serif'; ctx.fillText('Tiny Steps Learning  ·  tinystepslearning.com', 600, 1449, 475);
   const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('PNG unavailable')), 'image/png'));
   const url = URL.createObjectURL(blob); const link = document.createElement('a');
   link.href = url; link.download = 'my-christmas-tree.png'; document.body.appendChild(link); link.click(); link.remove();
@@ -77,6 +88,8 @@ export default function ChristmasTreeDecoratePublic() {
   const [saving, setSaving] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [celebrate, setCelebrate] = useState(false);
+  const [sparkle, setSparkle] = useState<{ anchor: number; id: number } | null>(null);
+  const sparkleSequence = useRef(0);
   const [motionAllowed, setMotionAllowed] = useState(true);
   const stageRef = useRef<HTMLDivElement>(null);
   const trayRef = useRef<HTMLElement>(null);
@@ -92,9 +105,10 @@ export default function ChristmasTreeDecoratePublic() {
   const completedRef = useRef(false);
   const count = placementCount(placement), complete = count === TOTAL;
   // Match the *actual image box* rather than an object-fit container with empty space.
-  const width = Math.max(0, Math.min(zone.width - 22, (zone.height - 26) * ratio));
-  const height = width / ratio;
-  const ornamentSize = Math.max(20, Math.min(84, width * .17));
+  const aspect = ratio * TREE_WIDTH_FACTOR;
+  const width = Math.max(0, Math.min(zone.width - 22, (zone.height - 32) * aspect));
+  const height = width / aspect;
+  const ornamentSize = Math.max(20, Math.min(74, width * ORNAMENT_WIDTH_FACTOR));
 
   useEffect(() => {
     const audio = new Audio(`${ASSETS}jinglebells.mp3`); audio.loop = true; audio.volume = .26; audio.preload = 'none'; music.current = audio;
@@ -109,7 +123,10 @@ export default function ChristmasTreeDecoratePublic() {
 
   useEffect(() => {
     const el = zoneRef.current; if (!el) return;
-    const measure = () => { const r = el.getBoundingClientRect(); setZone({ width: r.width, height: r.height }); };
+    const measure = () => {
+      const r = el.getBoundingClientRect(), css = window.getComputedStyle(el);
+      setZone({ width: r.width - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight), height: r.height });
+    };
     measure(); const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
     observer?.observe(el); window.addEventListener('resize', measure);
     return () => { observer?.disconnect(); window.removeEventListener('resize', measure); };
@@ -177,7 +194,10 @@ export default function ChristmasTreeDecoratePublic() {
   function commit(id: number, anchor: number | null) {
     const next = moveChristmasOrnament(placement, id, anchor); if (next === placement) return;
     setHistory({ past: [...past, placement], placement: next }); setNotice('');
-    if (anchor !== null && !complete && placementCount(next) !== TOTAL) tone();
+    if (anchor !== null) {
+      if (motionAllowed) setSparkle({ anchor, id: ++sparkleSequence.current });
+      if (!complete && placementCount(next) !== TOTAL) tone();
+    } else setSparkle(null);
   }
   function tap(id: number) {
     if (!started || confirmReset) return;
@@ -186,28 +206,28 @@ export default function ChristmasTreeDecoratePublic() {
   }
   function undo() {
     if (!past.length) return;
-    setHistory({ past: past.slice(0, -1), placement: past[past.length - 1] }); setNotice('');
+    setHistory({ past: past.slice(0, -1), placement: past[past.length - 1] }); setNotice(''); setSparkle(null);
   }
   function reset() {
-    activeDrag.current = null; setDrag(null); setHistory(newHistory()); setConfirmReset(false); setNotice(''); setCelebrate(false);
+    activeDrag.current = null; setDrag(null); setHistory(newHistory()); setConfirmReset(false); setNotice(''); setCelebrate(false); setSparkle(null);
   }
-  function dropTarget(id: number, x: number, y: number) {
+  function dropTarget(id: number, x: number, y: number, lift: number) {
     const t = treeRef.current?.getBoundingClientRect(), tray = trayRef.current?.getBoundingClientRect();
     const overTray = !!tray && x >= tray.left && x <= tray.right && y >= tray.top && y <= tray.bottom;
-    const target = t?.width && t.height && !overTray ? nearestChristmasAnchor(placement, id, (x - t.left) / t.width, (y - t.top) / t.height, t.width / t.height) : null;
+    const target = t?.width && t.height && !overTray ? nearestChristmasAnchor(placement, id, (x - t.left) / t.width, (y - lift - t.top) / t.height, t.width / t.height) : null;
     return { target, overTray };
   }
   function down(event: ReactPointerEvent<HTMLButtonElement>, id: number) {
     if (!started || activeDrag.current || !event.isPrimary || event.button !== 0) return;
     // Keep the original ornament in place until a valid drop. Cancel never changes state.
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Tap still works. */ }
-    const next: Drag = { id, pointerId: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false, target: null, overTray: false };
+    const next: Drag = { id, pointerId: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false, lift: event.pointerType === 'touch' ? Math.max(34, ornamentSize / 2 + 14) : 0, target: null, overTray: false };
     activeDrag.current = next; setDrag(next);
   }
   function move(event: ReactPointerEvent<HTMLButtonElement>) {
     const current = activeDrag.current; if (!current || event.pointerId !== current.pointerId) return;
     const moved = current.moved || Math.hypot(event.clientX - current.startX, event.clientY - current.startY) > 7;
-    const next = { ...current, x: event.clientX, y: event.clientY, moved, ...dropTarget(current.id, event.clientX, event.clientY) };
+    const next = { ...current, x: event.clientX, y: event.clientY, moved, ...dropTarget(current.id, event.clientX, event.clientY, current.lift) };
     activeDrag.current = next; setDrag(next);
   }
   function finish(event: ReactPointerEvent<HTMLButtonElement>) {
@@ -215,7 +235,7 @@ export default function ChristmasTreeDecoratePublic() {
     activeDrag.current = null; setDrag(null);
     const moved = current.moved || Math.hypot(event.clientX - current.startX, event.clientY - current.startY) > 7;
     if (!moved) { tap(current.id); return; }
-    const { target, overTray } = dropTarget(current.id, event.clientX, event.clientY);
+    const { target, overTray } = dropTarget(current.id, event.clientX, event.clientY, current.lift);
     if (overTray) commit(current.id, null); else if (target !== null) commit(current.id, target);
   }
   function cancel(event: ReactPointerEvent<HTMLButtonElement>) {
@@ -242,7 +262,7 @@ export default function ChristmasTreeDecoratePublic() {
 
   return <div className={`ct-game ${complete ? 'ct-complete' : ''}`} ref={stageRef}>
     <Meta title={CHRISTMAS_SEO.title} description={CHRISTMAS_SEO.description} canonical={CHRISTMAS_URL} robots={CHRISTMAS_SEO.robots} jsonLd={CHRISTMAS_SCHEMA} />
-    <img className="ct-background" src={BACKGROUND} alt="Christmas background" draggable={false} />
+    <img className="ct-background" src={BACKGROUND} alt="" draggable={false} />
     <div className="ct-shade" aria-hidden="true" />
     {motionAllowed && <div className="ct-snow" aria-hidden="true">{Array.from({ length: 30 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${-(i % 12)}s`, animationDuration: `${12 + (i % 8)}s`, width: `${3 + (i % 4)}px`, height: `${3 + (i % 4)}px` }} />)}</div>}
     <header className="ct-toolbar" ref={toolbarRef}>
@@ -272,23 +292,26 @@ export default function ChristmasTreeDecoratePublic() {
       <section className="ct-tree-zone" ref={zoneRef} aria-label="Christmas tree decorating area">
         <div className="ct-tree" ref={treeRef} style={{ width, height }}>
           <img src={TREE} alt="Christmas tree" className="ct-tree-image" draggable={false} onLoad={event => { const { naturalWidth, naturalHeight } = event.currentTarget; if (naturalHeight) setRatio(naturalWidth / naturalHeight); }} />
+          <div className="ct-snow-base" aria-hidden="true" />
           {CHRISTMAS_ANCHORS.slice(1).map((anchor, i) => <span key={i} aria-hidden="true" className="ct-tree-light" style={{ left: `${anchor.x * 100}%`, top: `${anchor.y * 100}%`, background: ['#ffe6a3', '#ee8577', '#91daca', '#ffe6a3'][i % 4], animationDelay: `${i * .14}s` }} />)}
           {validTargets.map(index => <span key={index} aria-hidden="true" className={`ct-target ${index === drag?.target ? 'ct-target-active' : ''}`} style={{ left: `${CHRISTMAS_ANCHORS[index].x * 100}%`, top: `${CHRISTMAS_ANCHORS[index].y * 100}%`, width: Math.max(21, ornamentSize * .8), height: Math.max(21, ornamentSize * .8) }} />)}
           {CHRISTMAS_ORNAMENTS.filter(o => placement[o.id] !== undefined).map(ornament => {
-            const anchor = CHRISTMAS_ANCHORS[placement[ornament.id]], size = ornamentSize * (ornament.id === 1 ? 1.22 : 1);
+            const anchor = CHRISTMAS_ANCHORS[placement[ornament.id]], size = ornamentSize * (ornament.id === 1 ? TOPPER_FACTOR : 1);
             return <div key={ornament.id} className="ct-placed" data-anchor={placement[ornament.id]} style={{ left: `${anchor.x * 100}%`, top: `${anchor.y * 100}%`, width: size, height: size }}>{ornamentsFor(ornament, true)}</div>;
           })}
+          {sparkle && motionAllowed && <div key={sparkle.id} className="ct-placement-sparkle" aria-hidden="true" onAnimationEnd={() => setSparkle(current => current?.id === sparkle.id ? null : current)} style={{ left: `${CHRISTMAS_ANCHORS[sparkle.anchor].x * 100}%`, top: `${CHRISTMAS_ANCHORS[sparkle.anchor].y * 100}%`, width: ornamentSize * 1.8, height: ornamentSize * 1.8 }}>✦</div>}
+          {celebrate && motionAllowed && <div className="ct-festive-glow" aria-hidden="true">{CHRISTMAS_ANCHORS.map((anchor, i) => <span key={i} style={{ left: `${anchor.x * 100}%`, top: `${anchor.y * 100}%`, animationDelay: `${i * .10}s` }}>✦</span>)}</div>}
         </div>
       </section>
     </main>
-    {drag?.moved && activeOrnament && <div className="ct-drag-ghost" aria-hidden="true" style={{ left: drag.x, top: drag.y, width: Math.max(46, ornamentSize), height: Math.max(46, ornamentSize) }}><OrnamentImage ornament={activeOrnament} /></div>}
+    {drag?.moved && activeOrnament && <div className="ct-drag-ghost" aria-hidden="true" style={{ left: drag.x, top: drag.y - drag.lift, width: Math.max(46, ornamentSize), height: Math.max(46, ornamentSize) }}><OrnamentImage ornament={activeOrnament} /></div>}
     {celebrate && motionAllowed && <div className="ct-confetti" aria-hidden="true">{Array.from({ length: 34 }, (_, i) => <i key={i} style={{ left: `${(i * 31) % 100}%`, background: ['#f7d581', '#bd4939', '#a3e5a9', '#fff6e7'][i % 4], animationDelay: `${(i % 9) * .1}s` }} />)}</div>}
     {!started && <div className="ct-overlay" role="dialog" aria-modal="true" aria-labelledby="ct-start-title">
-      <div className="ct-dialog"><div className="ct-start-emblem" aria-hidden="true">🎄</div><h1 id="ct-start-title">Christmas Tree Decorator</h1>
-        <p>Make your own magical Christmas tree! Choose 14 festive ornaments and tap or drag them onto the branches.</p>
-        <p className="ct-start-note">Free Christmas activity for kids. No login required. Tap Start to enable music and touch controls.</p>
-        <button type="button" ref={startRef} className="ct-primary" onClick={() => start(false)}>Start Game</button>
+      <div className="ct-dialog"><div className="ct-start-emblem" aria-hidden="true">🎄</div><h1 id="ct-start-title">Decorate Your Christmas Tree!</h1>
+        <p>Tap or drag your favourite decorations and make your tree sparkle!</p>
+        <button type="button" ref={startRef} className="ct-primary" onClick={() => start(false)}>Start Decorating</button>
         <button type="button" className="ct-secondary" onClick={() => start(true)}>Play without sound</button>
+        <p className="ct-start-note">Free to play · No login required</p>
       </div>
     </div>}
     {confirmReset && <div className="ct-overlay" role="dialog" aria-modal="true" aria-labelledby="ct-reset-title"><div className="ct-dialog"><h2 id="ct-reset-title">Start a new tree?</h2><p>Your current decorations will be cleared.</p><button type="button" className="ct-primary" ref={resetDialogRef} onClick={reset}>Start again</button><button type="button" className="ct-secondary" onClick={() => setConfirmReset(false)}>Keep decorating</button></div></div>}
