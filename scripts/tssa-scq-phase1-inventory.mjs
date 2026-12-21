@@ -26,13 +26,16 @@ const APPROVED_NOINDEX_ROUTES = Object.freeze([
   '/free-speaking-games-for-kids',
   '/free-speaking-practice-game-for-kids',
 ]);
+// Existing canonical content owner intentionally restored to indexability for Christmas 2026.
+const APPROVED_REACTIVATED_ROUTES = Object.freeze(['/seasonal/christmas-tree']);
+const reactivatedCount = APPROVED_REACTIVATED_ROUTES.length;
 const additionalApprovedCount = approvedNewRoutes.length;
 const approvedNoindexCount = APPROVED_NOINDEX_ROUTES.length;
-const expectedIndexableCount = 260 + additionalApprovedCount - approvedNoindexCount;
+const expectedIndexableCount = 260 + additionalApprovedCount - approvedNoindexCount + reactivatedCount;
 const expectedCorpusCount = 279 + additionalApprovedCount;
-const expectedNoindexCount = 19 + approvedNoindexCount;
+const expectedNoindexCount = 19 + approvedNoindexCount - reactivatedCount;
 const expectedChildCounts = new Map([
-  ['sitemap-static.xml', 159 + additionalApprovedCount - approvedNoindexCount],
+  ['sitemap-static.xml', 159 + additionalApprovedCount - approvedNoindexCount + reactivatedCount],
   ['sitemap-blog.xml', 83],
   ['sitemap-courses.xml', 7],
   ['sitemap-parents.xml', 11],
@@ -92,7 +95,7 @@ for (const entry of corpus) {
 }
 // Counts alone are not sufficient: every approved exception must have
 // a canonical, index-intended corpus owner and be listed exactly once.
-for (const approvedPath of approvedNewRoutes) {
+for (const approvedPath of [...approvedNewRoutes, ...APPROVED_REACTIVATED_ROUTES]) {
   const url = origin + approvedPath;
   const owner = corpusByUrl.get(url);
   if (!owner || owner.indexing_state !== 'indexable')
@@ -221,6 +224,7 @@ const summary = {
   evidence: 'generated local build artifact; NOT live HTTP, current Google or Bing indexed state, or AI citation evidence',
   frozen_2026_10_19_baseline: { content: 279, indexable: 260, noindex: 19 },
   approved_temporary_noindex_routes: APPROVED_NOINDEX_ROUTES,
+  approved_reactivated_routes: APPROVED_REACTIVATED_ROUTES,
   additional_approved_age_routes: PHONICS_AGE_PROGRAMME_PATHS,
   additional_approved_group_routes: APPROVED_GROUP_ROUTES,
   additional_approved_school_and_recruitment_routes: APPROVED_SCHOOL_AND_RECRUITMENT_ROUTES,
