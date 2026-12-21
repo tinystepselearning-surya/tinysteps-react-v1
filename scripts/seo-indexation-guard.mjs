@@ -25,6 +25,7 @@ const REQUIRED_CANONICAL_URLS = [
   'https://tinystepslearning.com/confidence-building-program-kids',
   'https://tinystepslearning.com/summer-camp-for-kids-india',
   'https://tinystepslearning.com/best-online-phonics-classes-for-kids-in-india',
+  'https://tinystepslearning.com/seasonal/christmas-tree',
   'https://tinystepslearning.com/free-reading-games-for-kids',
   'https://tinystepslearning.com/free-grammar-games-for-kids',
   'https://tinystepslearning.com/free-sentence-building-games-for-kids',

@@ -203,6 +203,13 @@ export default function FreeEnglishGamesHubPage() {
       />
 
       <div className="mx-auto w-full max-w-7xl space-y-4 px-3 pb-10 sm:px-5">
+        <section aria-labelledby="featured-christmas-game" className="rounded-xl border border-emerald-300/30 bg-emerald-950/80 p-5 sm:p-6">
+          <h2 id="featured-christmas-game" className="text-xl font-black text-white">Christmas Tree Decorating Game</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-100">A free festive activity for kids: decorate a Christmas tree with ornaments and music. No login required.</p>
+          <Link to="/seasonal/christmas-tree" className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-emerald-200 px-4 py-2 text-sm font-extrabold text-slate-950 hover:bg-emerald-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-200">
+            Play Free Christmas Game
+          </Link>
+        </section>
         <section aria-labelledby="featured-spelling-games" className="rounded-xl border border-cyan-300/30 bg-[linear-gradient(120deg,rgba(12,74,110,0.7),rgba(76,29,149,0.42))] p-5 sm:p-6">
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
             <div>

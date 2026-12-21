@@ -1,6 +1,21 @@
 // src/pages/seasonal/ChristmasTreeDecoratePublic.tsx
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import Meta from "../../../components/common/Meta";
+import { ROUTE_SEO_REGISTRY } from "../../../lib/seo";
+
+const CHRISTMAS_SEO = ROUTE_SEO_REGISTRY["/seasonal/christmas-tree"];
+const CHRISTMAS_URL = "https://tinystepslearning.com/seasonal/christmas-tree";
+const CHRISTMAS_SCHEMA = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "@id": CHRISTMAS_URL + "#game",
+  name: "Christmas Tree Decorator",
+  description: CHRISTMAS_SEO.description,
+  url: CHRISTMAS_URL,
+  applicationCategory: "GameApplication",
+  isAccessibleForFree: true,
+};
 
 /**
  * ✅ Uses your real Canva assets:
@@ -879,6 +894,8 @@ export default function ChristmasTreeDecoratePublic() {
 
   return (
     <div className="fixed inset-0 z-[99999] bg-black text-white">
+      <Meta title={CHRISTMAS_SEO.title} description={CHRISTMAS_SEO.description}
+        canonical={CHRISTMAS_URL} robots={CHRISTMAS_SEO.robots} jsonLd={CHRISTMAS_SCHEMA} />
       <style>
         {`
           .ts-snow-layer { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
@@ -1113,7 +1130,8 @@ export default function ChristmasTreeDecoratePublic() {
         {!started && (
           <div className="absolute inset-0 z-[999] flex items-center justify-center bg-black/55">
             <div className="rounded-3xl bg-black/55 p-6 text-center shadow-2xl border border-white/15 backdrop-blur max-w-[520px] mx-4">
-              <div className="text-2xl font-extrabold">🎄 Christmas Tree Decorator</div>
+              <h1 className="text-2xl font-extrabold">🎄 Christmas Tree Decorator</h1>
+              <p className="mt-2 text-sm text-white/90">Free Christmas activity for kids. Drag or tap the ornaments to decorate your tree. No login required.</p>
               <div className="mt-2 text-sm text-white/85">
                 Tap Start to enable music and touch controls. On phones, rotate to landscape for the best experience.
               </div>

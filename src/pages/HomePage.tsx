@@ -420,6 +420,11 @@ export default function HomePage() {
       />
       <div className="bg-white">
         <ConversionHero />
+        <section aria-label="Free Christmas activity" className="border-y border-emerald-100 bg-emerald-50 px-5 py-4 text-center text-[#102A43]">
+          <Link to="/seasonal/christmas-tree" className="inline-flex min-h-11 items-center rounded-lg px-3 font-semibold underline decoration-emerald-600 underline-offset-4 hover:text-emerald-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
+            🎄 Play the free Christmas Tree Decorating Game for kids
+          </Link>
+        </section>
         <LearningPathwaysSection />
         <GroupClassDiscoverySection />
         <DifferenceSection />
