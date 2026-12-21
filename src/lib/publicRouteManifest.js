@@ -115,7 +115,7 @@ export const PUBLIC_ROUTE_MANIFEST = [
   route('/summer-camps/phonics-fast-track', 'seasonal'),
   route('/summer-camps/grammar-fast-track', 'seasonal'),
   route('/summer-camps/speaking-fast-track', 'seasonal'),
-  route('/seasonal/christmas-tree', 'seasonal', { indexable: false, sitemap: false }),
+  route('/seasonal/christmas-tree', 'seasonal'),
 
   route('/parents', 'parents'),
   route('/parents/getting-started', 'parents'),
