@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/little-champs-production-audit.yml'
       - 'scripts/school-live-audit.mjs'
+      - 'scripts/test/school-live-audit.node-test.mjs'
   workflow_dispatch:
 
 permissions:
@@ -19,6 +20,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.22.1'
+      - name: Verify audit logic with isolated fixtures
+        run: node --test scripts/test/school-live-audit.node-test.mjs
       - name: Check deployed public school routes (read only)
         shell: bash
         run: |
