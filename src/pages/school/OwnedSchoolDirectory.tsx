@@ -9,6 +9,7 @@ import OwnedSchoolStudentDirectory from './OwnedSchoolStudentDirectory';
 import {OwnedSchoolCreateCentre,OwnedSchoolManageHead} from './OwnedSchoolCentreAdmin';
 import {OwnedSchoolTeacherAccess} from './OwnedSchoolTeacherManagement';
 import OwnedSchoolEnquiries from './OwnedSchoolEnquiries';
+import OwnedSchoolFamilyIntakes from './OwnedSchoolFamilyIntakes';
 
 export default function OwnedSchoolDirectory({mode}: {mode: OwnedSchoolMode}) {
   const {user, authStatus} = useAuthStore();
@@ -54,6 +55,7 @@ function CentreDirectory({uid, mode}: {uid: string; mode: OwnedSchoolMode}) {
             <div className="flex items-start gap-3"><Building2 className="h-6 w-6 shrink-0" aria-hidden="true"/><div className="min-w-0"><h2 className="text-xl font-semibold break-words">{centre.name}</h2><p className="text-sm text-slate-500">Centre code: {centre.centreCode}</p><p className="mt-1 text-sm capitalize">Status: {centre.status}</p></div></div>
             {mode==='admin'&&<OwnedSchoolManageHead key={centre.organisationId+':'+centre.status} centre={centre}/>}
             {mode==='admin'&&<OwnedSchoolTeacherAccess key={centre.organisationId+':'+centre.status} centre={centre}/>}
+            {centre.status==='active'&&<OwnedSchoolFamilyIntakes key={centre.organisationId+':families'} uid={uid} organisationId={centre.organisationId} admin={mode==='admin'}/>}
             {centre.status==='active'&&<OwnedSchoolEnquiries key={centre.organisationId} uid={uid} mode={mode} organisationId={centre.organisationId}/>}
             {centre.status === 'active' ? <OwnedSchoolStudentDirectory key={centre.organisationId} uid={uid} mode={mode} organisationId={centre.organisationId}/> : <p className="border-t pt-4 text-sm text-slate-500">Student directory is unavailable for inactive centres.</p>}
           </Card>
