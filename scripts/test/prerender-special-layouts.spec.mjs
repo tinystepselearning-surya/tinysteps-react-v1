@@ -25,10 +25,11 @@ function articlePage(mainEntityOfPage = { '@type': 'WebPage', '@id': articleUrl 
 function gamePage() {
   document.getElementById('root').innerHTML = `<div>
     <div>Christmas Tree Decorator</div>
-    <div>Tap Start to enable music and touch controls.</div>
-    <button>Start Game</button><button>Reset</button><button>Exit</button>
+    <h1>Decorate Your Christmas Tree!</h1>
+    <div>Free to play · No login required</div>
+    <button>Start Decorating</button><button>Play without sound</button><button>Reset</button><button>Exit</button>
     <img src="/seasonal/christmas/tree.png" alt="Christmas tree">
-    <img src="/seasonal/christmas/gamebg.jpeg" alt="Christmas background">
+    <img src="/seasonal/christmas/gamebg.jpeg" alt="">
   </div>`;
 }
 
@@ -69,13 +70,13 @@ describe('dedicated research article schema identity', () => {
 });
 
 describe('seasonal game has a specific start-screen contract, not a heading exemption', () => {
-  it('accepts the complete existing start screen without headings or a long article', () => {
+  it('accepts the complete updated start screen without a long article', () => {
     gamePage();
-    expect(document.querySelector('h1, h2')).toBeNull();
+    expect(document.querySelector('h1').textContent).toBe('Decorate Your Christmas Tree!');
     expect(readPrerenderReadiness(gameContract)).toBe(true);
   });
 
-  it.each(['button', 'img[alt="Christmas tree"]', 'img[alt="Christmas background"]'])('rejects an incomplete start screen missing %s', (selector) => {
+  it.each(['h1', 'button', 'img[alt="Christmas tree"]', 'img[alt=""]'])('rejects an incomplete start screen missing %s', (selector) => {
     gamePage();
     document.querySelector(selector).remove();
     expect(readPrerenderReadiness(gameContract)).toBe(false);

@@ -71,3 +71,55 @@ test('desktop drag, cancellation, keyboard placement, completion, PNG download, 
   await page.getByRole('button', { name: 'Start again' }).click();
   await expect(page.locator('[data-location="tray"]')).toHaveCount(14);
 });
+
+test.describe('touch-enabled mobile browser', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'no-preference', acceptDownloads: true });
+  test('mobile touch drag raises the ghost, aligns the actual drop, and completes in portrait', async ({ page, context }) => {
+    await page.goto(url);
+    await expect(page.getByRole('heading', { name: 'Decorate Your Christmas Tree!' })).toBeVisible();
+    await page.getByRole('button', { name: 'Play without sound' }).tap({ timeout: 5000 });
+    await expect(page.locator('.ct-snow-base')).toBeVisible();
+    const cdp = await context.newCDPSession(page);
+    const star = page.locator('[data-ornament-id="1"]');
+    const from = (await star.boundingBox())!, tree = (await page.locator('.ct-tree').boundingBox())!;
+    const x = from.x + from.width / 2, y = from.y + from.height / 2;
+    const targetX = tree.x + tree.width * .5, targetY = tree.y + tree.height * .055;
+    const ornamentSize = Math.max(20, Math.min(74, tree.width * .145));
+    const lift = Math.max(34, ornamentSize / 2 + 14);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: targetX, y: targetY + lift }] });
+    const ghost = page.locator('.ct-drag-ghost');
+    await expect(ghost).toBeVisible();
+    const ghostBox = (await ghost.boundingBox())!;
+    expect(Math.abs(ghostBox.y + ghostBox.height / 2 - targetY)).toBeLessThan(3);
+    await expect(page.locator('.ct-target-active')).toBeVisible();
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(page.locator('.ct-placed[data-anchor="0"] [data-ornament-id="1"]')).toBeVisible();
+    await expect(ghost).toHaveCount(0);
+    const tray = page.locator('[data-location="tray"]');
+    for (let remaining = 13; remaining > 0; remaining--) {
+      await expect(tray).toHaveCount(remaining);
+      await tray.first().tap({ timeout: 5000 });
+      await expect(tray).toHaveCount(remaining - 1);
+    }
+    await expect(page.getByRole('heading', { name: 'Merry Christmas!' })).toBeVisible();
+    await expect(page.locator('[data-location="tree"]')).toHaveCount(14);
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 15000 }),
+      page.getByRole('button', { name: 'Save my tree' }).tap({ timeout: 5000 }),
+    ]);
+    expect(download.suggestedFilename()).toBe('my-christmas-tree.png');
+    expect(await download.failure()).toBeNull();
+  });
+});
+
+test('reduced motion keeps gameplay working without celebration animations', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(url);
+  await page.getByRole('button', { name: 'Play without sound' }).click();
+  await page.locator('[data-ornament-id="2"]').click();
+  await expect(page.locator('.ct-placement-sparkle')).toHaveCount(0);
+  while (await page.locator('[data-location="tray"]').count()) await page.locator('[data-location="tray"]').first().click();
+  await expect(page.getByRole('heading', { name: 'Merry Christmas!' })).toBeVisible();
+  await expect(page.locator('.ct-festive-glow, .ct-confetti, .ct-snow')).toHaveCount(0);
+});

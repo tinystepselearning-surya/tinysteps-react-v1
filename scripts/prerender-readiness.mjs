@@ -18,17 +18,18 @@ export function readPrerenderReadiness(contract) {
   const isNoindex = (value) => /(?:^|[,\s])(?:noindex|none)(?:[,\s]|$)/i.test(value);
   const problems = [];
 
-  // This existing full-screen game has no h1/h2. Require its actual start-screen
+  // Require the full-screen game's actual start-screen
   // controls and assets, not arbitrary HTML size or an exception for all games.
   const isChristmasGame = contract.canonicalUrl === 'https://tinystepslearning.com/seasonal/christmas-tree';
   const buttonLabels = Array.from(root?.querySelectorAll('button') || [])
     .map((node) => (node.textContent || '').trim());
   const gameReady = isChristmasGame
     && text.includes('Christmas Tree Decorator')
-    && text.includes('Tap Start to enable music and touch controls.')
-    && ['Start Game', 'Reset', 'Exit'].every((label) => buttonLabels.includes(label))
+    && headings.includes('Decorate Your Christmas Tree!')
+    && text.includes('Free to play · No login required')
+    && ['Start Decorating', 'Play without sound', 'Reset', 'Exit'].every((label) => buttonLabels.includes(label))
     && Boolean(root?.querySelector('img[src="/seasonal/christmas/tree.png"][alt="Christmas tree"]'))
-    && Boolean(root?.querySelector('img[src="/seasonal/christmas/gamebg.jpeg"][alt="Christmas background"]'));
+    && Boolean(root?.querySelector('img[src="/seasonal/christmas/gamebg.jpeg"][alt=""]'));
   const contentReady = isChristmasGame
     ? gameReady
     : headings.length > 0 && text.length > (contract.requireArticle ? 600 : 200);
