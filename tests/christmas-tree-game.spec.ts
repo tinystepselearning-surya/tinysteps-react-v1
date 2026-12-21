@@ -72,13 +72,12 @@ test('desktop drag, cancellation, keyboard placement, completion, PNG download, 
   await expect(page.locator('[data-location="tray"]')).toHaveCount(14);
 });
 
-test('mobile touch drag raises the ghost, aligns the actual drop, and completes in portrait', async ({ browser, baseURL }) => {
-  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'no-preference', acceptDownloads: true });
-  try {
-    const page = await context.newPage();
+test.describe('touch-enabled mobile browser', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'no-preference', acceptDownloads: true });
+  test('mobile touch drag raises the ghost, aligns the actual drop, and completes in portrait', async ({ page, context }) => {
     await page.goto(url);
     await expect(page.getByRole('heading', { name: 'Decorate Your Christmas Tree!' })).toBeVisible();
-    await page.getByRole('button', { name: 'Play without sound' }).tap();
+    await page.getByRole('button', { name: 'Play without sound' }).tap({ timeout: 5000 });
     await expect(page.locator('.ct-snow-base')).toBeVisible();
     const cdp = await context.newCDPSession(page);
     const star = page.locator('[data-ornament-id="1"]');
@@ -97,15 +96,21 @@ test('mobile touch drag raises the ghost, aligns the actual drop, and completes 
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect(page.locator('.ct-placed[data-anchor="0"] [data-ornament-id="1"]')).toBeVisible();
     await expect(ghost).toHaveCount(0);
-    while (await page.locator('[data-location="tray"]').count()) await page.locator('[data-location="tray"]').first().tap();
+    const tray = page.locator('[data-location="tray"]');
+    for (let remaining = 13; remaining > 0; remaining--) {
+      await expect(tray).toHaveCount(remaining);
+      await tray.first().tap({ timeout: 5000 });
+      await expect(tray).toHaveCount(remaining - 1);
+    }
     await expect(page.getByRole('heading', { name: 'Merry Christmas!' })).toBeVisible();
     await expect(page.locator('[data-location="tree"]')).toHaveCount(14);
-    const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Save my tree' }).tap();
-    const download = await downloadPromise;
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 15000 }),
+      page.getByRole('button', { name: 'Save my tree' }).tap({ timeout: 5000 }),
+    ]);
     expect(download.suggestedFilename()).toBe('my-christmas-tree.png');
     expect(await download.failure()).toBeNull();
-  } finally { await context.close(); }
+  });
 });
 
 test('reduced motion keeps gameplay working without celebration animations', async ({ page }) => {
