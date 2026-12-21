@@ -374,11 +374,11 @@ export const ROUTE_SEO_REGISTRY = {
     ogType: 'website',
   },
   '/seasonal/christmas-tree': {
-    title: 'Christmas Tree Decorating Game | Tiny Steps Learning',
+    title: 'Free Christmas Tree Decorating Game for Kids | Tiny Steps Learning',
     description:
-      'Decorate a festive Christmas tree in this seasonal Tiny Steps Learning activity for children.',
+      'Decorate a Christmas tree online with festive ornaments and music. A free, interactive Christmas activity for children. Play in your browser, no login required.',
     canonicalPath: '/seasonal/christmas-tree',
-    robots: 'noindex, follow',
+    robots: 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1',
     ogType: 'website',
   },
   '/summer-camp-for-kids-india': {
