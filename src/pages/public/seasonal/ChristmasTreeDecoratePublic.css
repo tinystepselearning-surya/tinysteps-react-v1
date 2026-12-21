@@ -57,3 +57,22 @@
 @media (orientation:portrait) and (max-width:359px){.ct-ornament-grid{grid-template-columns:repeat(5,minmax(0,1fr))}.ct-controls{gap:4px}.ct-controls button{min-width:36px}.ct-controls span{display:none}}
 @media (max-width:360px){.ct-fullscreen{display:none!important}}
 @media (prefers-reduced-motion:reduce){.ct-tree-light,.ct-snow i,.ct-confetti i{animation:none!important}}
+
+/* Seasonal polish: a grounded tree, gentle lights and unobtrusive guidance. */
+.ct-snow-base{position:absolute;z-index:1;left:26%;bottom:-.9%;width:48%;height:4.8%;border-radius:50%;background:radial-gradient(ellipse at 50% 28%,#fff 5%,#ecf7f5 65%,#c5dedd 100%);box-shadow:0 5px 12px #123e3b38;pointer-events:none}
+.ct-tree-light{animation:ct-twinkle 3.1s ease-in-out infinite;box-shadow:0 0 10px 3px #ffe8a477}
+.ct-target{border:1px dashed #fff5c7b0;background:#fff2ba18;box-shadow:none}
+.ct-target-active{border:2px solid #fff8d5;background:#e0f3bd55;box-shadow:0 0 12px #fff4b7a0}
+.ct-placement-sparkle{position:absolute;z-index:5;display:grid;place-items:center;color:#fff2a6;font-size:clamp(25px,5vmin,48px);line-height:1;pointer-events:none;text-shadow:0 0 12px #ffd574;animation:ct-placement-flash .65s ease-out both}
+.ct-festive-glow{position:absolute;inset:0;pointer-events:none;z-index:6}
+.ct-festive-glow span{position:absolute;color:#fff4ba;font-size:clamp(16px,4vmin,32px);text-shadow:0 0 12px #f9d36d;animation:ct-placement-flash 1.6s ease-out both}
+@keyframes ct-twinkle{0%,100%{opacity:.65;transform:translate(-50%,-50%) scale(.85)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}}
+@keyframes ct-placement-flash{0%{opacity:0;transform:translate(-50%,-50%) scale(.4)}25%{opacity:1;transform:translate(-50%,-65%) scale(1.2)}100%{opacity:0;transform:translate(-50%,-110%) scale(.8)}}
+@media (orientation:landscape) and (min-width:1000px) and (min-height:521px){.ct-tree-zone{padding-right:clamp(0px,10vw,180px)}}
+@media (orientation:portrait){
+  .ct-background{object-position:74% bottom}
+  .ct-toolbar{gap:4px 8px;padding-top:5px;padding-bottom:5px}
+  .ct-controls{gap:6px}
+  .ct-controls button{min-height:36px;padding:4px 8px;border-radius:11px}
+}
+@media (prefers-reduced-motion:reduce){.ct-placement-sparkle,.ct-festive-glow{display:none}.ct-tree-light{animation:none!important}}
