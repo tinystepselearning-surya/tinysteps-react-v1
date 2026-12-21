@@ -82,7 +82,7 @@ test('every declared canonical owner has matching index policy and answer eligib
 test('intentional supporting and legal noindex canonical routes remain noindex', () => {
   for (const canonicalPath of [
     '/sitemap', '/privacy-policy', '/terms-and-conditions',
-    '/refund-guarantee', '/seasonal/christmas-tree',
+    '/refund-guarantee',
   ]) {
     const item = byPath.get(canonicalPath);
     assert.ok(item, `missing intentional noindex owner ${canonicalPath}`);
@@ -90,4 +90,20 @@ test('intentional supporting and legal noindex canonical routes remain noindex',
     assert.equal(item.answer_eligible, false, canonicalPath);
     assert.equal(item.retrieval_role, 'supporting-only-noindex', canonicalPath);
   }
+});
+
+test('Christmas tree activity is a public, indexable canonical owner', () => {
+  const canonicalPath = '/seasonal/christmas-tree';
+  const manifest = manifestByPath.get(canonicalPath);
+  const config = ROUTE_SEO_REGISTRY[canonicalPath];
+  assert.equal(manifest.indexable, true);
+  assert.equal(manifest.sitemap, true);
+  assert.equal(manifest.prerender, true);
+  assert.equal(config.canonicalPath, canonicalPath);
+  assert.match(config.robots, /^index, follow/);
+  assert.match(config.title, /Free Christmas Tree Decorating Game for Kids/);
+  const item = byPath.get(canonicalPath);
+  assert.equal(item?.indexing_state, 'indexable');
+  assert.equal(item?.answer_eligible, true);
+  assert.equal(item?.retrieval_role, 'public-canonical');
 });
