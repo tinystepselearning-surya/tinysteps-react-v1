@@ -100,7 +100,7 @@ export default function ChristmasTreeDecoratePublic() {
   const workspaceRef = useRef<HTMLElement>(null);
   const resetDialogRef = useRef<HTMLButtonElement>(null);
   const activeDrag = useRef<Drag | null>(null);
-  const suppressDragClick = useRef(false);
+  const suppressPointerClick = useRef(false);
   const music = useRef<HTMLAudioElement | null>(null);
   const chimeContext = useRef<AudioContext | null>(null);
   const completedRef = useRef(false);
@@ -235,10 +235,10 @@ export default function ChristmasTreeDecoratePublic() {
     const current = activeDrag.current; if (!current || event.pointerId !== current.pointerId) return;
     activeDrag.current = null; setDrag(null);
     const moved = current.moved || Math.hypot(event.clientX - current.startX, event.clientY - current.startY) > 7;
-    // A touch tap is committed by its native click, not pointerup. Otherwise
-    // the final pointerup replaces the tray and its follow-up click can hit Play Again.
-    if (!moved) return;
-    suppressDragClick.current = true;
+    // A pointerup may replace the tray before the browser dispatches its click.
+    // Suppress that same gesture's follow-up click, including on Play Again.
+    suppressPointerClick.current = true;
+    if (!moved) { tap(current.id); return; }
     const { target, overTray } = dropTarget(current.id, event.clientX, event.clientY, current.lift);
     if (overTray) commit(current.id, null); else if (target !== null) commit(current.id, target);
   }
@@ -250,7 +250,7 @@ export default function ChristmasTreeDecoratePublic() {
     return <button type="button" aria-label={label} data-ornament-id={ornament.id} data-location={onTree ? 'tree' : 'tray'}
       className={`ct-ornament ${onTree ? 'ct-on-tree' : 'ct-in-tray'} ${drag?.moved && drag.id === ornament.id ? 'ct-drag-source' : ''}`}
       onPointerDown={event => down(event, ornament.id)} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel} onLostPointerCapture={cancel}
-      onClick={event => { tap(ornament.id); if (event.detail === 0) { window.requestAnimationFrame(() => { const next = stageRef.current?.querySelector<HTMLButtonElement>('[data-location="tray"]') ?? stageRef.current?.querySelector<HTMLButtonElement>('.ct-finished button'); next?.focus(); }); } }} onContextMenu={event => event.preventDefault()}>
+      onClick={event => { if (event.detail === 0) { tap(ornament.id); window.requestAnimationFrame(() => { const next = stageRef.current?.querySelector<HTMLButtonElement>('[data-location="tray"]') ?? stageRef.current?.querySelector<HTMLButtonElement>('.ct-finished button'); next?.focus(); }); } }} onContextMenu={event => event.preventDefault()}>
       <OrnamentImage ornament={ornament} />
     </button>;
   };
@@ -265,10 +265,11 @@ export default function ChristmasTreeDecoratePublic() {
   const validTargets = drag?.moved ? availableChristmasAnchors(placement, drag.id) : [];
 
   return <div className={`ct-game ${complete ? 'ct-complete' : ''}`} ref={stageRef}
-    onPointerDownCapture={() => { suppressDragClick.current = false; }}
+    onPointerDownCapture={() => { suppressPointerClick.current = false; }}
+    onKeyDownCapture={() => { suppressPointerClick.current = false; }}
     onClickCapture={event => {
-      if (suppressDragClick.current && event.detail !== 0) {
-        suppressDragClick.current = false; event.preventDefault(); event.stopPropagation();
+      if (suppressPointerClick.current) {
+        suppressPointerClick.current = false; event.preventDefault(); event.stopPropagation();
       }
     }}>
     <Meta title={CHRISTMAS_SEO.title} description={CHRISTMAS_SEO.description} canonical={CHRISTMAS_URL} robots={CHRISTMAS_SEO.robots} jsonLd={CHRISTMAS_SCHEMA} />
