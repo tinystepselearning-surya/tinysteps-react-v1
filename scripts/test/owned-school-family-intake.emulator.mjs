@@ -7,7 +7,8 @@ if(!/^(localhost|127\.0\.0\.1):\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST??'
 const require=createRequire(new URL('../../functions/package.json',import.meta.url));
 const admin=require('firebase-admin');
 const {familyIntakeService}=require('./lib/schoolOS/ownedSchool/familyIntakeCallable.js');
-const {buildAuthIdentityId,buildRoleAssignmentId}=require('./lib/schoolOS/identity/idStrategy.js');
+const {ownedSchoolSisService}=require('./lib/schoolOS/ownedSchool/centreFirestore.js');
+const {buildAuthIdentityId,buildRoleAssignmentId,buildGuardianRelationshipId}=require('./lib/schoolOS/identity/idStrategy.js');
 test('real transactions: explicit parent grants, denial across families, stale writes and revocation',async()=>{
  const suffix=randomUUID().slice(0,8),db=admin.firestore();
  assert.equal(admin.app().options.projectId??process.env.GCLOUD_PROJECT,'demo-tinysteps-owned-school');
@@ -62,4 +63,33 @@ assert m.upload(db,[r],'synthetic',True)=={'create':0,'preserve_existing':1,'app
 `],{env:{...process.env,TEST_CENTRE:o,TEST_PROFILE:JSON.stringify(profile)}});
  let stderr='';child.stderr.on('data',chunk=>{stderr+=chunk;});child.on('error',reject);child.on('close',status=>resolve({status,stderr}));});
  assert.equal(rest.status,0,rest.stderr);
+ // Exercise the real admission service and then the new admin-only reconciliation.
+ const current=(await db.doc(path).get()).data();
+ const reviewed={...current.profile,primaryContactRole:'father',primaryPhone:profile.father.phones[0]};
+ await execute(uid,{action:'save',organisationId:o,intakeId:id,revision:3,profile:reviewed});
+ await execute(uid,{action:'grant',organisationId:o,intakeId:id,revision:4,role:'father',targetUid:parent});
+ const learner='learner-'+suffix,relationshipId=buildGuardianRelationshipId({guardianPersonId:pp,learnerPersonId:learner,relationshipType:'parent'});
+ const identities=db.batch();
+ identities.create(db.doc('people/'+learner),{schemaVersion:1,personId:learner,kind:'learner',status:'active',displayName:profile.studentName});
+ identities.create(db.doc('learnerProfiles/'+learner),{schemaVersion:1,personId:learner,learnerProfileId:learner,status:'active'});
+ identities.create(db.doc('guardianRelationships/'+relationshipId),{schemaVersion:1,guardianRelationshipId:relationshipId,guardianPersonId:pp,learnerPersonId:learner,relationshipType:'parent',status:'active'});
+ await identities.commit();
+ const sis=ownedSchoolSisService(db),yearId='YEAR-2026',sectionId='NURSERY-A',approvalId='APPROVAL-001';
+ await sis.createYear(uid,{organisationId:o,yearId,label:'Synthetic year',startDate:'2026-01-01',endDate:'2026-12-31'});
+ await sis.createSection(uid,{organisationId:o,yearId,sectionId,className:'Nursery',sectionName:'A'});
+ await sis.approveAdmission(uid,{organisationId:o,yearId,sectionId,approvalId,learnerPersonId:learner,guardianPersonId:pp,relationshipType:'parent',admissionDate:'2026-06-01'});
+ const linkRequest={action:'linkAdmission',organisationId:o,intakeId:id,revision:5,approvalId};
+ await assert.rejects(execute(parent,linkRequest),{code:'permission-denied'});
+ await assert.rejects(execute(uid,linkRequest),{code:'failed-precondition'});
+ const admission=await sis.completeAdmission(uid,{organisationId:o,approvalId});
+ const links=await Promise.allSettled([execute(uid,linkRequest),execute(uid,linkRequest)]);
+ assert.equal(links.filter(x=>x.status==='fulfilled').length,1);
+ const linked=(await db.doc(path).get()).data();
+ assert.equal(linked.revision,6);
+ assert.equal(linked.canonicalAdmission.learnerPersonId,learner);
+ assert.equal(linked.canonicalAdmission.admissionNumber,admission.admissionNumber);
+ assert.equal((await db.doc('ownedSchoolCentres/'+o+'/familyIntakeLearnerClaims/'+learner).get()).data().intakeId,id);
+ assert.deepEqual(await execute(uid,{...linkRequest,revision:6}),{linked:true,admissionNumber:admission.admissionNumber});
+ assert.equal('canonicalAdmission' in (await execute(parent,{action:'myList',afterId:null})).records[0],false);
+
 });

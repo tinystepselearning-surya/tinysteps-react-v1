@@ -53,6 +53,7 @@ export interface FamilyIntakeRecord {
   schemaVersion:1;organisationId:string;intakeId:string;classLabel:string;sourceNotes:string;
   sourceFingerprint:string;revision:number;profile:FamilyProfile;
   linkedParents:{father:ParentLink|null;mother:ParentLink|null};
+  canonicalAdmission?:CanonicalAdmissionLink;
 }
 export interface ParentLink {personId:string;uid:string}
 export function familyRecord(value:unknown,organisationId:string,id:string):FamilyIntakeRecord {
@@ -79,4 +80,72 @@ export function missingFamilyFields(p:FamilyProfile):string[] {
   else if(!p[p.primaryContactRole].email)missing.push('Primary contact email');
   if(!p.primaryPhone)missing.push('Primary phone');
   return missing;
+}
+
+export interface CanonicalAdmissionLink {
+  learnerPersonId:string;guardianPersonId:string;yearId:string;approvalId:string;admissionNumber:string;
+}
+function canonicalId(value:unknown):string {
+  if(typeof value!=='string'||!value||value.length>128||value!==value.trim()||value==='.'||value==='..'||/[\/\u0000-\u001f\u007f]/.test(value))throw new FamilyIntakeError('failed-precondition');
+  return value;
+}
+function admissionCode(value:unknown,max=32):string {
+  if(typeof value!=='string'||value.length>max||!/^[A-Z0-9][A-Z0-9-]*$/.test(value))throw new FamilyIntakeError('failed-precondition');
+  return value;
+}
+function matches(data:Record<string,unknown>|null,expected:Record<string,unknown>):boolean {
+  return !!data&&Object.entries(expected).every(([key,value])=>data[key]===value);
+}
+function requireState(ok:unknown):asserts ok {
+  if(!ok)throw new FamilyIntakeError('failed-precondition');
+}
+/** Called only after live central-admin and centre authorization. Finalizes the
+ * provenance of an existing canonical admission, never creates identity or enrolment.
+ * The intake and unique per-centre learner claim are committed together. */
+export async function linkFamilyAdmission(
+  tx:CentreTransaction,actor:string,organisationId:string,id:string,revision:number,approvalId:string,
+  guardianKey:(guardianPersonId:string,learnerPersonId:string)=>string,
+  verifyParent:(tx:CentreTransaction,uid:string)=>Promise<string>
+):Promise<CanonicalAdmissionLink> {
+  const path=familyPath(organisationId,id),root='ownedSchoolCentres/'+organisationId;
+  const record=familyRecord(await tx.get(path),organisationId,id);
+  requireState(record.revision===revision);
+  admissionCode(approvalId);
+  const approval=await tx.get(root+'/admissionApprovals/'+approvalId);
+  requireState(matches(approval,{schemaVersion:1,organisationId,approvalId,status:'consumed',relationshipType:'parent'}));
+  const learnerPersonId=canonicalId(approval!.learnerPersonId),guardianPersonId=canonicalId(approval!.guardianPersonId);
+  const yearId=admissionCode(approval!.yearId),admissionNumber=admissionCode(approval!.admissionNumber,64);
+  requireState(learnerPersonId!==guardianPersonId);
+  const link={learnerPersonId,guardianPersonId,yearId,approvalId,admissionNumber};
+  const claimPath=root+'/familyIntakeLearnerClaims/'+learnerPersonId;
+  const claim=await tx.get(claimPath);
+  // Never relink a source or claim a learner already mapped from another draft.
+  if(record.canonicalAdmission!==undefined){
+    requireState(matches(record.canonicalAdmission as unknown as Record<string,unknown>,link as unknown as Record<string,unknown>)&&matches(claim,{schemaVersion:1,organisationId,intakeId:id,...link}));
+    return link;
+  }
+  requireState(claim===null);
+  const role=record.profile.primaryContactRole;
+  requireState(role&&record.linkedParents[role]?.personId===guardianPersonId);
+  const guardian=record.linkedParents[role]!;
+  requireState(record.profile[role].email&&record.profile.primaryPhone);
+  requireState(await verifyParent(tx,guardian.uid)===guardianPersonId);
+  const grant=await tx.get('people/'+guardianPersonId+'/schoolFamilyIntakeAccess/'+organisationId+'--'+id);
+  requireState(matches(grant,{schemaVersion:1,personId:guardianPersonId,uid:guardian.uid,organisationId,intakeId:id,status:'active'}));
+  const relationshipId=canonicalId(guardianKey(guardianPersonId,learnerPersonId));
+  const expectedNumber={schemaVersion:1,organisationId,learnerPersonId,admissionNumber};
+  requireState(matches(await tx.get('people/'+guardianPersonId),{schemaVersion:1,personId:guardianPersonId,kind:'adult',status:'active'}));
+  const learner=await tx.get('people/'+learnerPersonId);
+  requireState(matches(learner,{schemaVersion:1,personId:learnerPersonId,kind:'learner',status:'active'}));
+  // Reconcile name differences in the draft before linking; never guess among siblings.
+  requireState(typeof learner!.displayName==='string'&&learner!.displayName.trim().toLowerCase()===record.profile.studentName.toLowerCase());
+  requireState(matches(await tx.get('learnerProfiles/'+learnerPersonId),{schemaVersion:1,personId:learnerPersonId,learnerProfileId:learnerPersonId,status:'active'}));
+  requireState(matches(await tx.get('guardianRelationships/'+relationshipId),{schemaVersion:1,guardianRelationshipId:relationshipId,guardianPersonId,learnerPersonId,relationshipType:'parent',status:'active'}));
+  requireState(matches(await tx.get(root+'/academicYears/'+yearId+'/yearRegistrations/'+learnerPersonId),{schemaVersion:1,organisationId,yearId,learnerPersonId,admissionNumber,admissionApprovalId:approvalId,status:'registered'}));
+  requireState(matches(await tx.get(root+'/learnerAdmissionNumbers/'+learnerPersonId),expectedNumber));
+  requireState(matches(await tx.get(root+'/admissionNumbers/'+admissionNumber),expectedNumber));
+  const now=tx.timestamp();
+  tx.create(claimPath,{schemaVersion:1,organisationId,intakeId:id,...link,createdBy:actor,createdAt:now});
+  tx.update(path,{canonicalAdmission:link,revision:revision+1,updatedBy:actor,updatedAt:now});
+  return link;
 }

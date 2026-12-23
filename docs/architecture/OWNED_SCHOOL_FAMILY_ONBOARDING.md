@@ -36,3 +36,11 @@ Intake age/DOB/contact changes remain drafts for school review and do not automa
 ## Verification
 
 Pure profile/revision tests, create-only uploader tests, UI tests and Firestore emulator authorization/concurrency/revocation tests are included in Owned School Foundation Verification. The focused and emulator jobs use synthetic data only. CI and production rollout status must be checked independently; this document does not claim deployment.
+
+## P1 backend increment — canonical admission reconciliation
+
+The `ownedSchoolFamilyIntake` callable accepts the exact request `{action: 'linkAdmission', organisationId, intakeId, revision, approvalId}`. This is a central-admin-only operation, not an alternative registration endpoint. First use the existing parent-first identity and school admission process. Only a consumed admission approval with a current registration, matching canonical parent relationship, active learner profile, matching reviewed primary guardian grant, student name and immutable admission-number claims can be reconciled. Name equality is an additional guard, never an identity lookup. The admin must explicitly review the selected learner, including siblings.
+
+A successful transaction adds `canonicalAdmission` to the draft and creates the unique server-only claim at `ownedSchoolCentres/{organisationId}/familyIntakeLearnerClaims/{learnerPersonId}`. The claim prevents multiple imports from being linked to one canonical learner in the same centre. A repeated request with the current revision and identical link performs no writes; stale revisions or mismatched claims require review. The initial source fingerprint is retained. Existing draft profile edits remain non-canonical; parent portal projections do not expose the new link. No canonical identity, relationship, admission, registration, online enrolment or access grant is created or modified by reconciliation.
+
+This increment is backend-only: a guided admin UI, canonical contact-field review, wider Play Group age policy and user-management filters remain follow-ups. Do not bulk-link incomplete drafts or deploy before CI and review acceptance.

@@ -2,9 +2,9 @@ import * as admin from 'firebase-admin';
 import {FieldPath,FieldValue} from 'firebase-admin/firestore';
 import {HttpsError,onCall} from 'firebase-functions/v2/https';
 import {CentreError,getOwnedCentre,resolvePublicOwnedCentre,requireAdmin,type CentreTransaction,type IdentityKeys} from './centreFoundation';
-import {buildAuthIdentityId,buildRoleAssignmentId,buildOrganisationMembershipId} from '../identity/idStrategy';
+import {buildAuthIdentityId,buildRoleAssignmentId,buildOrganisationMembershipId,buildGuardianRelationshipId} from '../identity/idStrategy';
 import {isCurrentDirectorySession} from './directoryRequest';
-import {FamilyIntakeError,familyPath,familyRecord,intakeId,parseFamilyProfile,saveFamilyProfile,type ParentRole} from './familyIntake';
+import {FamilyIntakeError,familyPath,familyRecord,intakeId,parseFamilyProfile,saveFamilyProfile,linkFamilyAdmission,type ParentRole} from './familyIntake';
 
 if(!admin.apps.length)admin.initializeApp();
 const keys:IdentityKeys={
@@ -34,7 +34,7 @@ export function familyIntakeService(db:admin.firestore.Firestore,lookupAccount:(
   return async function execute(uid:string,input:unknown){
     const raw=input as Record<string,unknown>|null;
     const action=raw?.action;
-    const allowed=action==='list'?['action','organisationId','afterId']:action==='myList'?['action','afterId']:action==='save'||action==='mySave'?['action','organisationId','intakeId','revision','profile']:action==='grant'?['action','organisationId','intakeId','revision','role','targetUid']:null;
+    const allowed=action==='list'?['action','organisationId','afterId']:action==='myList'?['action','afterId']:action==='save'||action==='mySave'?['action','organisationId','intakeId','revision','profile']:action==='grant'?['action','organisationId','intakeId','revision','role','targetUid']:action==='linkAdmission'?['action','organisationId','intakeId','revision','approvalId']:null;
     if(!allowed)throw new FamilyIntakeError('invalid-argument');
     const d=fields(raw,allowed);
     // Auth identity must still be live when staff explicitly authorizes a household login.
@@ -87,6 +87,10 @@ export function familyIntakeService(db:admin.firestore.Firestore,lookupAccount:(
       }
       const actor=await requireAdmin(tx,keys,uid);
       await getOwnedCentre(tx,keys,uid,o);
+      if(action==='linkAdmission'){
+        const link=await linkFamilyAdmission(tx,actor,o,id,d.revision as number,string(d.approvalId),(guardianPersonId,learnerPersonId)=>buildGuardianRelationshipId({guardianPersonId,learnerPersonId,relationshipType:'parent'}),parentPerson);
+        return {linked:true,admissionNumber:link.admissionNumber};
+      }
       if(d.role!=='father'&&d.role!=='mother')throw new FamilyIntakeError('invalid-argument');
       const role=d.role as ParentRole,r=familyRecord(await tx.get(path),o,id);
       check(r.revision===d.revision);
