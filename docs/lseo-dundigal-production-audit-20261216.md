@@ -1,0 +1,13 @@
+# Little Champs — production verification and parent resource increment
+Date: 16 December 2026 IST.
+
+## Verified production checks
+PR #992 merged 6afe96a9 after both CI checks passed. PR #994 added the reusable read-only audit workflow and merged ea22f46d. GitHub Actions run 49723411388 completed successfully at 10:35 IST; its uploaded JSON and job logs record 31 passing checks: nine initial-HTML checks (HTTP, canonical, robots, H1, content), two postal schema checks, one telephone schema check, three map links, six approved contact links, one sitemap index and nine sitemap membership checks. No failed or unavailable rows. https://github.com/tinystepselearning-surya/tinysteps-react-v1/actions/runs/49723411388
+
+P0-05 initial live HTTP/HTML audit is verified for this scope. Google-selected canonical, indexing, actual crawler behavior, mobile interaction, Core Web Vitals, map-pin location and real call/WhatsApp/enquiry delivery are not established by this audit. Do not infer actual admissions from contact destinations.
+
+## Search discovery spot check
+Public web retrieval, 16 December 2026, not signed-out location-controlled Google SERPs. Queries: preschool daycare Dundigal Gagillapur Little Champs Tiny Steps; preschool daycare near Chetlapotharam Gaddapotharam Dundigal; preschool daycare Sambhupur Air Force Academy Dundigal. Search results include Tiny Steps school directory and recruitment pages, London Kids Gagillapur, EuroKids Gandimaisamma, and third-party locality references to Little Champs. The campus-specific parent pages were not visible in the returned sample. No ranking, non-indexed diagnosis, keyword volume or AI citation claim is justified by this result. References: https://tinystepslearning.com/schools ; https://www.londonkids.co.in/preschool/playschool-in-gagillapur-dundigal.html ; https://www.eurokidsindia.com/preschool-in-hyderabad/gandimaisamma/ ; https://www.nobroker.in/locality-iq/gagillapur-hyderabad-liqlt. The 72-query monitoring inventory remains unmeasured for controlled Google/Maps positions.
+
+## P2 resource increment
+Existing pre-primary, daycare and curriculum pages now have original, practical parent guidance on preschool readiness, transition to daycare, questions during a visit and meaningful play at home. These are general educational suggestions, not claims of admission prerequisites, guaranteed progress or confirmed daycare operating procedures. No new public route, keyword doorway, or external content copied. Academic review and successful CI precede release. P1 authentic photos, staff profiles, approved school routines and brochure remain dependencies.
