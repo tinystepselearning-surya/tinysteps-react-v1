@@ -73,6 +73,8 @@ describe('prospective website demo milestone evidence', () => {
       websiteEnquiries: 2, demoRequests: 2,
       teacherScheduledSlots: 1, deliveredAssessments: 1, recordedEnrolments: 1,
       unresolvedNewWebsiteRecords: 0,
+      completedWithoutDeliveryEvidence: 0,
+      ambiguousDemoRecords: 0,
     });
   });
 
@@ -136,9 +138,87 @@ describe('prospective website demo milestone evidence', () => {
     const result = buildFutureDemoMilestones(leads, [
       demo('conflicting-owner', 'someone-else', delivered),
     ], CUTOVER, NOW);
-    expect(result?.websiteEnquiries).toBe(2);
-    expect(result?.unresolvedNewWebsiteRecords).toBe(2);
+    expect(result?.websiteEnquiries).toBe(1);
+    expect(result?.unresolvedNewWebsiteRecords).toBe(4);
     expect(result?.demoRequests).toBe(0);
+  });
+
+  it('LG-08C requires explicit delivered outcome and reports an evidence gap once per child', () => {
+    const leads = [lead('a', 'a'), lead('b', 'b'), lead('c', 'c')];
+    const result = buildFutureDemoMilestones(leads, [
+      demo('missing-1', 'a', { ...delivered, outcome: undefined }),
+      demo('missing-2', 'a', { ...delivered, outcome: 'legacy_unknown' as any }),
+      demo('valid-b', 'b', { ...delivered, outcome: 'follow_up_needed' }),
+      demo('missing-b', 'b', { ...delivered, outcome: undefined }),
+      demo('valid-c', 'c', { ...delivered, outcome: 'not_interested' }),
+    ], CUTOVER, NOW);
+    expect(result?.deliveredAssessments).toBe(2);
+    expect(result?.completedWithoutDeliveryEvidence).toBe(1);
+  });
+
+  it('LG-08C excludes future demo creation and invalid schedule or completion chronology', () => {
+    const result = buildFutureDemoMilestones([lead('a', 'a'), lead('b', 'b'), lead('c', 'c')], [
+      demo('future', 'a', { ...delivered, createdAt: ts('2026-11-21T10:00:00+05:30') as any }),
+      demo('bad-slot', 'b', { ...scheduled, teacherConfirmedDate: '2026-11-31' }),
+      demo('bad-completion', 'c', { ...delivered, assignedAt: ts(after) as any,
+        completedAt: ts(after) as any }),
+    ], CUTOVER, NOW);
+    expect(result?.demoRequests).toBe(2);
+    expect(result?.teacherScheduledSlots).toBe(0);
+    expect(result?.deliveredAssessments).toBe(0);
+    expect(result?.completedWithoutDeliveryEvidence).toBe(1);
+  });
+
+  it('LG-08C rejects future completion and enrolment before delivery or after observation', () => {
+    const result = buildFutureDemoMilestones([lead('a', 'a'), lead('b', 'b'), lead('c', 'c')], [
+      demo('future-completion', 'a', { ...delivered, completedAt: ts('2026-11-21T10:00:00+05:30') as any }),
+      demo('early-enrolment', 'b', { ...delivered, conversionStatus: 'enrolled', enrolledAt: ts(after) as any }),
+      demo('future-enrolment', 'c', { ...delivered, conversionStatus: 'enrolled',
+        enrolledAt: ts('2026-11-21T10:00:00+05:30') as any }),
+    ], CUTOVER, NOW);
+    expect(result?.deliveredAssessments).toBe(2);
+    expect(result?.recordedEnrolments).toBe(0);
+    expect(result?.completedWithoutDeliveryEvidence).toBe(1);
+  });
+
+  it('L1-06 excludes conflicting canonical claims independent of row order', () => {
+    const leads = [lead('a', 'a'), lead('b', 'a'), lead('c', 'c')];
+    const demos = [demo('a-demo', 'a', delivered), demo('c-demo', 'c', delivered)];
+    const result = buildFutureDemoMilestones(leads, demos, CUTOVER, NOW);
+    expect(result?.websiteEnquiries).toBe(1);
+    expect(result?.unresolvedNewWebsiteRecords).toBe(2);
+    expect(result?.deliveredAssessments).toBe(1);
+    expect(buildFutureDemoMilestones([...leads].reverse(), demos, CUTOVER, NOW)).toEqual(result);
+  });
+
+  it('L1-07 excludes a shared unowned demo while retaining explicit ownership', () => {
+    const leads = [lead('a', 'a'), lead('b', 'b'), lead('c', 'c'), lead('d', 'd')];
+    leads[0].demoSessionId = leads[1].demoSessionId = 'shared';
+    leads[2].demoSessionId = leads[3].demoSessionId = 'owned';
+    const result = buildFutureDemoMilestones(leads, [
+      demo('shared', '', delivered), demo('owned', 'c', delivered),
+    ], CUTOVER, NOW);
+    expect(result?.websiteEnquiries).toBe(4);
+    expect(result?.demoRequests).toBe(1);
+    expect(result?.deliveredAssessments).toBe(1);
+    expect(result?.ambiguousDemoRecords).toBe(1);
+  });
+
+  it('L3-11 excludes a new canonical claim when a conflicting prior claim is loaded', () => {
+    const leads = [lead('prior', 'a', before), lead('current', 'a'), lead('other','b')];
+    const result = buildFutureDemoMilestones(leads, [], CUTOVER, NOW);
+    expect(result?.websiteEnquiries).toBe(1);
+    expect(result?.unresolvedNewWebsiteRecords).toBe(1);
+    expect(buildFutureDemoMilestones([...leads].reverse(), [], CUTOVER, NOW)).toEqual(result);
+  });
+
+  it('L3-11 excludes unowned demo shared with a loaded pre-cutover lead', () => {
+    const leads = [lead('prior','a',before),lead('current','b')];
+    leads[0].demoSessionId = leads[1].demoSessionId = 'shared';
+    const result = buildFutureDemoMilestones(leads,[demo('shared','',delivered)],CUTOVER,NOW);
+    expect(result?.websiteEnquiries).toBe(1);
+    expect(result?.deliveredAssessments).toBe(0);
+    expect(result?.ambiguousDemoRecords).toBe(1);
   });
 
   it('is a pure projection with no Firestore, GA4, ledger, or WhatsApp side effects', async () => {

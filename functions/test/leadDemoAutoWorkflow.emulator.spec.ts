@@ -7,7 +7,7 @@ import {
   onOrphanDemoIdentityRepair,
   shouldEnsureDemoForLead,
 } from '../src/leadDemoAutoWorkflow';
-import { claimDemoSession, reassignDemoSession } from '../src/demoSessionsLegacy';
+import { adminUpdateDemoConversion, claimDemoSession, reassignDemoSession } from '../src/demoSessionsLegacy';
 
 if (!admin.apps.length) admin.initializeApp();
 
@@ -76,6 +76,111 @@ describeEmulator('automatic lead -> demo workflow emulator integrity', () => {
       clearCollection('demoSessionUniqueKeys'),
       clearCollection('leads'),
     ]);
+  });
+
+  describe('LG-06C conversion updates preserve omitted fields', () => {
+    const adminUid = 'lg06c-synthetic-admin';
+    const teacherUid = 'lg06c-synthetic-teacher';
+    const existing = {
+      status: 'completed', outcome: 'completed',
+      conversionStatus: 'interested',
+      recommendedCourse: 'Reading',
+      recommendedClassType: 'group',
+      recommendedFrequency: '3 classes / week',
+      feeDiscussed: 'Synthetic quote',
+      followUpDate: '2026-12-05',
+      followUpCallStatus: 'completed',
+      followUpCallCompletedAt: '2026-12-01',
+      admissionNotConfirmedReason: 'Synthetic note',
+      teacherRecommendation: 'Synthetic teacher evidence',
+      history: [],
+    };
+    const seed = async () => {
+      const ref = db.collection('demoSessions').doc('lg06c-synthetic-demo');
+      await Promise.all([
+        ref.set(existing),
+        db.collection('users').doc(adminUid).set({ role: 'admin', status: 'active' }),
+        db.collection('users').doc(teacherUid).set({ role: 'teacher', status: 'active' }),
+      ]);
+      return ref;
+    };
+    const update = (demoId: string, data: Record<string, unknown>, uid = adminUid) =>
+      adminUpdateDemoConversion.run({ auth: { uid }, data: { demoId, ...data } } as never);
+
+    it('preserves all other conversion and teacher fields during a legacy status-only decision', async () => {
+      const ref = await seed();
+      const { history, ...preserved } = existing;
+      expect(await update(ref.id, { conversionStatus: 'enrolled' }))
+        .toMatchObject({ ok: true, demoId: ref.id, status: 'completed' });
+      const result = (await ref.get()).data();
+      expect(result).toMatchObject({ ...preserved, conversionStatus: 'enrolled' });
+      expect(result?.history).toHaveLength(1);
+      expect(result?.lastUpdatedBy).toBe(adminUid);
+    });
+
+    it('preserves call evidence and class type when the current Admin Review sends its subset', async () => {
+      const ref = await seed();
+      await update(ref.id, {
+        conversionStatus: 'follow_up_later', recommendedCourse: 'Grammar',
+        recommendedFrequency: null, feeDiscussed: ' Revised quote ',
+        followUpDate: '2026-12-08', admissionNotConfirmedReason: null,
+      });
+      expect((await ref.get()).data()).toMatchObject({
+        conversionStatus: 'follow_up_later', recommendedCourse: 'Grammar',
+        recommendedFrequency: null, feeDiscussed: 'Revised quote',
+        followUpDate: '2026-12-08', admissionNotConfirmedReason: null,
+        recommendedClassType: 'group', followUpCallStatus: 'completed',
+        followUpCallCompletedAt: '2026-12-01',
+      });
+    });
+
+    it('allows full editors to explicitly clear fields and preserves existing validation', async () => {
+      const ref = await seed();
+      await update(ref.id, {
+        conversionStatus: null, recommendedCourse: '', recommendedClassType: null,
+        recommendedFrequency: null, feeDiscussed: null, followUpDate: null,
+        followUpCallStatus: null, followUpCallCompletedAt: null, admissionNotConfirmedReason: null,
+      });
+      const cleared = (await ref.get()).data();
+      for (const key of ['conversionStatus', 'recommendedCourse', 'recommendedClassType',
+        'recommendedFrequency', 'feeDiscussed', 'followUpDate', 'followUpCallStatus',
+        'followUpCallCompletedAt', 'admissionNotConfirmedReason']) {
+        expect(cleared?.[key]).toBeNull();
+      }
+      await expect(update(ref.id, { conversionStatus: 'interested', followUpDate: '2026-02-30' }))
+        .rejects.toMatchObject({ code: 'invalid-argument' });
+      expect((await ref.get()).data()).toEqual(cleared);
+    });
+
+    it('preserves disjoint concurrent updates and rejects an immediate idempotent replay', async () => {
+      const ref = await seed();
+      await Promise.all([
+        update(ref.id, { recommendedClassType: 'one_to_one' }),
+        update(ref.id, { followUpCallStatus: 'not_reachable' }),
+      ]);
+      expect((await ref.get()).data()).toMatchObject({
+        recommendedClassType: 'one_to_one', followUpCallStatus: 'not_reachable',
+        recommendedCourse: 'Reading',
+      });
+      const payload = { feeDiscussed: 'Updated quote', idempotencyKey: 'lg06c-replay' };
+      await update(ref.id, payload);
+      const once = (await ref.get()).data();
+      await update(ref.id, payload);
+      expect((await ref.get()).data()).toEqual(once);
+      expect(once?.history).toHaveLength(3);
+    });
+
+    it('rejects unauthorized, invalid and empty updates without modifying the record', async () => {
+      const ref = await seed();
+      const before = (await ref.get()).data();
+      await expect(update(ref.id, { conversionStatus: 'enrolled' }, teacherUid))
+        .rejects.toMatchObject({ code: 'permission-denied' });
+      await expect(update(ref.id, { recommendedClassType: 'unknown' }))
+        .rejects.toMatchObject({ code: 'invalid-argument' });
+      await expect(update(ref.id, { idempotencyKey: 'no-fields' }))
+        .rejects.toMatchObject({ code: 'invalid-argument' });
+      expect((await ref.get()).data()).toEqual(before);
+    });
   });
 
   it('auto-creates exactly one linked open demo for a canonical website enquiry', async () => {
