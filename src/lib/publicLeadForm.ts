@@ -1,5 +1,6 @@
 import { classifyLeadAcquisition, type AcquisitionChannel } from './leadAcquisition';
 import { captureLeadAttribution } from './leadAttribution';
+import { safeCampaign } from './leadAttributionMinimization';
 
 export type InterestOption = 'Phonics' | 'Reading' | 'Grammar' | 'Speaking';
 export type ClassFormatPreference = 'one_to_one' | 'small_group' | 'unsure';
@@ -47,6 +48,7 @@ export type PublicLeadAttribution = {
   submittedFromPath?: string;
   submittedFromUrl?: string;
   firstSeenAt?: string;
+  sourceEvidence?: 'expired';
   referrer?: string;
   referrerDomain?: string;
   utm_source?: string;
@@ -67,6 +69,7 @@ export type PublicLeadAttributionEnrichment = {
   conversionPage: string;
   submittedFromUrl?: string;
   firstSeenAt?: string;
+  sourceEvidence?: 'expired';
   referrer?: string;
   referrerDomain?: string;
   utm_source?: string;
@@ -109,6 +112,7 @@ function deriveInterestFromConcern(mainConcern: MainConcernOption | ''): Interes
 export function getPublicLeadAttribution(): PublicLeadAttribution {
   const attribution = captureLeadAttribution();
   const acquisition = classifyLeadAcquisition({
+    sourceEvidence: attribution.sourceEvidence,
     referrer: attribution.referrer,
     referrerDomain: attribution.referrerDomain,
     utmSource: attribution.utmSource,
@@ -125,6 +129,7 @@ export function getPublicLeadAttribution(): PublicLeadAttribution {
     submittedFromPath: attribution.submittedFromPath,
     submittedFromUrl: attribution.submittedFromUrl,
     firstSeenAt: attribution.firstSeenAt,
+    ...(attribution.sourceEvidence === 'expired' ? { sourceEvidence: 'expired' as const } : {}),
     referrer: attribution.referrer,
     referrerDomain: attribution.referrerDomain,
     utm_source: attribution.utmSource,
@@ -149,6 +154,7 @@ export function buildLeadAttributionEnrichment(
     conversionPage: attribution.submittedFromPath || attribution.sourcePath || '/',
     submittedFromUrl: attribution.submittedFromUrl,
     firstSeenAt: attribution.firstSeenAt,
+    ...(attribution.sourceEvidence === 'expired' ? { sourceEvidence: 'expired' as const } : {}),
     referrer: attribution.referrer,
     referrerDomain: attribution.referrerDomain,
     utm_source: attribution.utm_source,
@@ -203,11 +209,11 @@ export function buildPublicLeadPayload(
     // Keep the anonymous Firestore create schema intentionally narrow.
     // Full first-touch attribution is written server-side after the lead is created.
     attribution: {
-      utm_source: attribution.utm_source || null,
-      utm_medium: attribution.utm_medium || null,
-      utm_campaign: attribution.utm_campaign || null,
-      utm_content: attribution.utm_content || null,
-      utm_term: attribution.utm_term || null,
+      utm_source: safeCampaign(attribution.utm_source, 120) || null,
+      utm_medium: safeCampaign(attribution.utm_medium, 120) || null,
+      utm_campaign: safeCampaign(attribution.utm_campaign, 160) || null,
+      utm_content: safeCampaign(attribution.utm_content, 160) || null,
+      utm_term: safeCampaign(attribution.utm_term, 160) || null,
     },
   };
 }
