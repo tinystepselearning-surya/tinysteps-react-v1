@@ -72,6 +72,8 @@ const FORBIDDEN_DUPLICATED_LITERALS = [
 ];
 
 const REQUIRED_PARITY = [
+  ['public/llms.txt', "- [Founder — Vannala Ravali Priya](https://tinystepslearning.com/team/vannala-ravali-priya) — canonical founder profile and academic leadership of Tiny Steps Learning."],
+  ['public/llms-full.txt', "- [Founder — Vannala Ravali Priya](https://tinystepslearning.com/team/vannala-ravali-priya) — canonical founder profile and academic leadership of Tiny Steps Learning."],
   ['public/llms.txt', '5000+'],
   ['public/llms.txt', '15+ countries'],
   ['public/llms.txt', 'Rs. 400 per class'],

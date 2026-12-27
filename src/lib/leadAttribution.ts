@@ -1,4 +1,8 @@
 import { deriveReferrerDomain } from './leadAcquisition';
+import { isLeadAttributionPath } from './leadAttributionPathPolicy';
+import { externalAttributionOrigin, safeCampaign, safeClickId } from './leadAttributionMinimization';
+import { isUsableFirstSeenAt, isExpiredFirstSeenAt } from './leadAttributionLifetime';
+import { isPublicAnalyticsPath } from './publicAnalyticsPathPolicy.js';
 
 const LANDING_PAGE_SESSION_KEY = 'ts_landing_page_v1';
 const ATTRIBUTION_SESSION_KEY = 'ts_public_lead_attribution_v2';
@@ -8,6 +12,7 @@ export type LeadAttributionCapture = {
   submittedFromPath?: string;
   submittedFromUrl?: string;
   firstSeenAt?: string;
+  sourceEvidence?: 'expired';
   referrer?: string;
   referrerDomain?: string;
   utmSource?: string;
@@ -43,7 +48,15 @@ function readStoredAttribution(): LeadAttributionCapture | null {
     const raw = window.sessionStorage.getItem(ATTRIBUTION_SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as LeadAttributionCapture;
-    return parsed && typeof parsed === 'object' ? parsed : null;
+    if (parsed && isExpiredFirstSeenAt(parsed.firstSeenAt)) {
+      // Discard old campaign/referrer evidence. A long-lived SPA's document
+      // referrer or current query may still be the original expired visit.
+      return { landingPage: resolveSubmittedFromPath(), firstSeenAt: new Date().toISOString(), sourceEvidence: 'expired' };
+    }
+    return parsed && typeof parsed === 'object' &&
+      isLeadAttributionPath(parsed.landingPage) &&
+      isUsableFirstSeenAt(parsed.firstSeenAt)
+      ? parsed : null;
   } catch {
     return null;
   }
@@ -62,28 +75,11 @@ function writeStoredAttribution(value: LeadAttributionCapture) {
   }
 }
 
-function resolveLegacyLandingPage(currentPath: string): string {
-  if (typeof window === 'undefined') return currentPath;
-
-  try {
-    return sanitizeValue(window.sessionStorage.getItem(LANDING_PAGE_SESSION_KEY), 200) || currentPath;
-  } catch {
-    return currentPath;
-  }
-}
-
 function resolveExternalReferrer(): { referrer?: string; referrerDomain?: string } {
   if (typeof window === 'undefined' || typeof document === 'undefined') return {};
 
-  const referrer = sanitizeValue(document.referrer, 300);
+  const referrer = externalAttributionOrigin(document.referrer, window.location.origin);
   if (!referrer) return {};
-
-  try {
-    const parsed = new URL(referrer);
-    if (parsed.origin === window.location.origin) return {};
-  } catch {
-    return {};
-  }
 
   return {
     referrer,
@@ -94,27 +90,40 @@ function resolveExternalReferrer(): { referrer?: string; referrerDomain?: string
 export function captureLeadAttribution(): LeadAttributionCapture {
   if (typeof window === 'undefined') return {};
 
+  // Guard actual browser location before reading either storage key or query/referrer.
+  // A public play surface may still host a parent-initiated enquiry: retain only
+  // its operational source path, never persist passive acquisition evidence there.
+  if (!isLeadAttributionPath(window.location.pathname)) {
+    return isPublicAnalyticsPath(window.location.pathname)
+      ? { submittedFromPath: resolveSubmittedFromPath() }
+      : {};
+  }
+
   const submittedFromPath = resolveSubmittedFromPath();
-  const search = sanitizeValue(window.location.search, 400) || '';
   const params = new URLSearchParams(window.location.search);
   const existing = readStoredAttribution();
   const externalReferrer = resolveExternalReferrer();
 
   const next: LeadAttributionCapture = compactObject({
-    landingPage: existing?.landingPage || resolveLegacyLandingPage(submittedFromPath),
+    // A path-only compatibility mirror is not a timestamped acquisition
+    // observation. Never combine it with the current visit's campaign evidence.
+    landingPage: existing?.landingPage || submittedFromPath,
     submittedFromPath,
-    submittedFromUrl: sanitizeValue(`${submittedFromPath}${search}`, 400),
+    // Keep the legacy field name, but only the operational path. Explicit
+    // campaign fields below remain separate; arbitrary query data is not stored.
+    submittedFromUrl: submittedFromPath,
     firstSeenAt: existing?.firstSeenAt || new Date().toISOString(),
-    referrer: existing ? existing.referrer : externalReferrer.referrer,
+    sourceEvidence: existing?.sourceEvidence === 'expired' ? 'expired' : undefined,
+    referrer: existing ? externalAttributionOrigin(existing.referrer, window.location.origin) : externalReferrer.referrer,
     referrerDomain: existing ? existing.referrerDomain : externalReferrer.referrerDomain,
-    utmSource: existing ? existing.utmSource : sanitizeValue(params.get('utm_source'), 120),
-    utmMedium: existing ? existing.utmMedium : sanitizeValue(params.get('utm_medium'), 120),
-    utmCampaign: existing ? existing.utmCampaign : sanitizeValue(params.get('utm_campaign'), 160),
-    utmTerm: existing ? existing.utmTerm : sanitizeValue(params.get('utm_term'), 160),
-    utmContent: existing ? existing.utmContent : sanitizeValue(params.get('utm_content'), 160),
-    gclid: existing ? existing.gclid : sanitizeValue(params.get('gclid'), 160),
-    fbclid: existing ? existing.fbclid : sanitizeValue(params.get('fbclid'), 160),
-    msclkid: existing ? existing.msclkid : sanitizeValue(params.get('msclkid'), 160),
+    utmSource: safeCampaign(existing ? existing.utmSource : params.get('utm_source'), 120),
+    utmMedium: safeCampaign(existing ? existing.utmMedium : params.get('utm_medium'), 120),
+    utmCampaign: safeCampaign(existing ? existing.utmCampaign : params.get('utm_campaign'), 160),
+    utmTerm: safeCampaign(existing ? existing.utmTerm : params.get('utm_term'), 160),
+    utmContent: safeCampaign(existing ? existing.utmContent : params.get('utm_content'), 160),
+    gclid: safeClickId(existing ? existing.gclid : params.get('gclid')),
+    fbclid: safeClickId(existing ? existing.fbclid : params.get('fbclid')),
+    msclkid: safeClickId(existing ? existing.msclkid : params.get('msclkid')),
   }) as LeadAttributionCapture;
 
   writeStoredAttribution(next);

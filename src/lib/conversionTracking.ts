@@ -1,4 +1,7 @@
 import { trackEvent } from './analytics';
+import { isLeadAttributionPath } from './leadAttributionPathPolicy';
+import { externalAttributionOrigin, safeCampaign, safeClickId } from './leadAttributionMinimization';
+import { isUsableFirstSeenAt, isExpiredFirstSeenAt } from './leadAttributionLifetime';
 
 export type PageCluster =
   | 'authority'
@@ -16,6 +19,7 @@ export type FunnelProgram = 'phonics' | 'grammar' | 'speaking' | 'summer_camp' |
 type LeadAttribution = {
   landingPage: string;
   firstSeenAt: string;
+  sourceEvidence?: 'expired';
   referrer?: string;
   referrerDomain?: string;
   utmSource?: string;
@@ -144,13 +148,6 @@ function resolveProgram(program: FunnelProgram | undefined, pagePath: string): F
   return inferProgramFromPath(pagePath);
 }
 
-function sanitizeField(value: string | null | undefined, maxLength = 160): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const normalized = value.trim();
-  if (!normalized) return undefined;
-  return normalized.slice(0, maxLength);
-}
-
 function safeParseUrl(rawUrl: string): URL | null {
   try {
     return new URL(rawUrl);
@@ -165,7 +162,33 @@ function readLeadAttribution(): LeadAttribution | null {
   try {
     const raw = window.localStorage.getItem(LEAD_ATTRIBUTION_STORAGE_KEY);
     if (!raw) return null;
-    return JSON.parse(raw) as LeadAttribution;
+    const parsed = JSON.parse(raw) as LeadAttribution | null;
+    if (parsed && isExpiredFirstSeenAt(parsed.firstSeenAt)) {
+      const reset: LeadAttribution = { landingPage: window.location.pathname, firstSeenAt: new Date().toISOString(), sourceEvidence: 'expired' };
+      writeLeadAttribution(reset);
+      return reset;
+    }
+    if (!parsed || typeof parsed !== 'object' ||
+        !isLeadAttributionPath(parsed.landingPage) ||
+        !isUsableFirstSeenAt(parsed.firstSeenAt)) {
+      return null;
+    }
+    const referrer = externalAttributionOrigin(parsed.referrer, window.location.origin);
+    const sanitized = {
+      ...parsed, referrer,
+      utmSource: safeCampaign(parsed.utmSource, 120), utmMedium: safeCampaign(parsed.utmMedium, 120),
+      utmCampaign: safeCampaign(parsed.utmCampaign, 160), utmTerm: safeCampaign(parsed.utmTerm, 160),
+      utmContent: safeCampaign(parsed.utmContent, 160), gclid: safeClickId(parsed.gclid),
+      fbclid: safeClickId(parsed.fbclid), msclkid: safeClickId(parsed.msclkid),
+    };
+    if (JSON.stringify(parsed) !== JSON.stringify(sanitized)) {
+      // Narrowly redact old browser snapshots when they are legitimately read.
+      // Preserve the acquisition fields and timestamp; never rewrite CRM history.
+      const minimized = sanitized;
+      writeLeadAttribution(minimized);
+      return minimized;
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -185,45 +208,41 @@ function collectAttributionPatch(pagePath: string): Partial<LeadAttribution> {
   if (typeof window === 'undefined') return {};
 
   const params = new URLSearchParams(window.location.search);
-  const referrerUrl = sanitizeField(document.referrer, 300);
-  const parsedReferrer = referrerUrl ? safeParseUrl(referrerUrl) : null;
-  const externalReferrer =
-    parsedReferrer && parsedReferrer.origin !== window.location.origin ? parsedReferrer : null;
+  const referrer = externalAttributionOrigin(document.referrer, window.location.origin);
+  const externalReferrer = referrer ? safeParseUrl(referrer) : null;
 
   return {
     landingPage: pagePath,
     firstSeenAt: new Date().toISOString(),
-    referrer: externalReferrer?.toString(),
+    referrer,
     referrerDomain: externalReferrer?.hostname,
-    utmSource: sanitizeField(params.get('utm_source')),
-    utmMedium: sanitizeField(params.get('utm_medium')),
-    utmCampaign: sanitizeField(params.get('utm_campaign')),
-    utmTerm: sanitizeField(params.get('utm_term')),
-    utmContent: sanitizeField(params.get('utm_content')),
-    gclid: sanitizeField(params.get('gclid')),
-    fbclid: sanitizeField(params.get('fbclid')),
-    msclkid: sanitizeField(params.get('msclkid')),
+    utmSource: safeCampaign(params.get('utm_source'), 120),
+    utmMedium: safeCampaign(params.get('utm_medium'), 120),
+    utmCampaign: safeCampaign(params.get('utm_campaign'), 160),
+    utmTerm: safeCampaign(params.get('utm_term'), 160),
+    utmContent: safeCampaign(params.get('utm_content'), 160),
+    gclid: safeClickId(params.get('gclid')),
+    fbclid: safeClickId(params.get('fbclid')),
+    msclkid: safeClickId(params.get('msclkid')),
   };
 }
 
 export function captureLeadAttribution(pathname?: string): LeadAttribution | null {
+  if (typeof window === 'undefined' || !isLeadAttributionPath(window.location.pathname)) return null;
   const pagePath = resolvePagePath(pathname);
-  const patch = collectAttributionPatch(pagePath);
+  if (!isLeadAttributionPath(pagePath)) return null;
   const existing = readLeadAttribution();
 
+  // First touch is one observation, not a field-by-field union of visits.
+  // Missing fields in an existing observation are meaningful: later campaign
+  // tags or click IDs must not change the acquisition source of that observation.
+  if (existing) return existing;
+
+  const patch = collectAttributionPatch(pagePath);
   const next: LeadAttribution = {
-    landingPage: existing?.landingPage || patch.landingPage || pagePath,
-    firstSeenAt: existing?.firstSeenAt || patch.firstSeenAt || new Date().toISOString(),
-    referrer: existing?.referrer || patch.referrer,
-    referrerDomain: existing?.referrerDomain || patch.referrerDomain,
-    utmSource: existing?.utmSource || patch.utmSource,
-    utmMedium: existing?.utmMedium || patch.utmMedium,
-    utmCampaign: existing?.utmCampaign || patch.utmCampaign,
-    utmTerm: existing?.utmTerm || patch.utmTerm,
-    utmContent: existing?.utmContent || patch.utmContent,
-    gclid: existing?.gclid || patch.gclid,
-    fbclid: existing?.fbclid || patch.fbclid,
-    msclkid: existing?.msclkid || patch.msclkid,
+    ...patch,
+    landingPage: patch.landingPage || pagePath,
+    firstSeenAt: patch.firstSeenAt || new Date().toISOString(),
   };
 
   writeLeadAttribution(next);

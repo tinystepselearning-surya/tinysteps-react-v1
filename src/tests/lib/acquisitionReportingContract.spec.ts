@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reconcileProspectiveReport } from '../../lib/acquisitionReportingContract';
+import { reconcileProspectiveReport, buildProspectiveBaselineExport } from '../../lib/acquisitionReportingContract';
 
 const start = '2026-11-01', end = '2026-11-28';
 const valid = {
@@ -49,4 +49,33 @@ describe('canonical aggregate acquisition reporting', () => {
     const report = reconcileProspectiveReport({ ...valid, rows: [{ parentName: 'Synthetic Private Name' }], leadId: 'private-id' }, start, end);
     expect(JSON.stringify(report)).not.toMatch(/private-id|Synthetic Private Name|parentName/);
   });
+});
+
+describe('LG-03 aggregate baseline export', () => {
+  const observed = '2026-11-29T12:00:00.000Z';
+  it('exports only validated aggregate counts and the browser observation time', () => {
+    const snapshot = buildProspectiveBaselineExport({
+      ...valid, rows: [{ childName: 'PRIVATE-CHILD' }], leadId: 'PRIVATE-ID',
+      canonicalizationNote: 'PRIVATE-NOTE', qualifiedOrganicEnquiries: 99,
+    }, start, end, observed);
+    expect(snapshot).toEqual({ ...valid, observedAt: observed });
+    expect(JSON.stringify(snapshot)).not.toMatch(/PRIVATE-|qualifiedOrganicEnquiries/);
+  });
+  it('refuses incomplete days, invalid timestamps and future observation times', () => {
+    for (const time of ['2026-11-28T18:29:59.999Z', '2026-11-29', 'invalid', '2099-01-01T00:00:00.000Z']) {
+      expect(buildProspectiveBaselineExport(valid, start, end, time)).toBeNull();
+    }
+    expect(buildProspectiveBaselineExport(valid, start, end, '2026-11-28T18:30:00.000Z')).not.toBeNull();
+  });
+  it('refuses a mismatched or unreconciled aggregate', () => {
+    expect(buildProspectiveBaselineExport(valid, start, '2026-11-29', observed)).toBeNull();
+    expect(buildProspectiveBaselineExport({ ...valid, channels: { google_organic: 11 } }, start, end, observed)).toBeNull();
+  });
+});
+
+it('CR-01 preserves the explicit metric version in a validated private export', () => {
+  const versioned = {...valid, measurementVersion:'conflict_exclusion_v2'};
+  expect(reconcileProspectiveReport(versioned,start,end)?.summary.measurementVersion).toBe('conflict_exclusion_v2');
+  expect(buildProspectiveBaselineExport(versioned,start,end,'2026-11-29T12:00:00.000Z')?.measurementVersion).toBe('conflict_exclusion_v2');
+  expect(reconcileProspectiveReport({...valid, measurementVersion:'unknown'},start,end)).toBeNull();
 });

@@ -230,6 +230,14 @@ const SpeechConfidence: React.FC = () => {
 
       <section className="mt-12">
         <h2 className="text-2xl font-bold text-slate-900">Troubleshooting common speaking problems</h2>
+        <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-700">
+          When a child understands English but needs help building fuller answers or keeping a conversation going,{' '}
+          <Link to="/spoken-english-classes-for-kids-online" className="font-semibold text-slate-900 underline underline-offset-4">
+            Spoken English classes
+          </Link>{' '}
+          may be the more suitable starting point. Public Speaking is a different pathway for organising ideas,
+          storytelling and presenting to an audience. If confidence across situations is the main concern, use the assessment to choose the right starting point.
+        </p>
         <div className="mt-5 grid gap-4 md:grid-cols-2">
           {troubleshooting.map((item) => (
             <div key={item.problem} className="rounded-2xl border border-slate-200 bg-white p-5">

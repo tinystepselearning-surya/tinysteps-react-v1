@@ -7,6 +7,16 @@ import { JSDOM } from 'jsdom';
 const base='https://tinystepslearning.com';
 const cases=[
   {
+    slug:'why-child-reads-words-but-does-not-understand-story',
+    heading:'When accurate word reading is not enough for story understanding',
+    educationalLink:'/resources/vocabulary/context-clues-for-kids',
+  },
+  {
+    slug:'child-knows-grammar-but-makes-mistakes',
+    heading:'How to correct grammar without turning every conversation into a test',
+    educationalLink:'/resources/grammar/common-grammar-mistakes-for-kids',
+  },
+  {
     slug:'child-gives-one-word-answers',
     heading:'First check whether your child struggles to start speaking or to expand an answer',
   },
@@ -19,7 +29,7 @@ const cases=[
     heading:'What this phonics guide covers and which guide to read next',
   },
 ];
-for(const {slug,heading} of cases){
+for(const {slug,heading,educationalLink} of cases){
   test('rendered parent article '+slug+' retains clean topic sections and index metadata',()=>{
     const html=readFileSync(path.join('dist','blog',slug,'index.html'),'utf8');
     const doc=new JSDOM(html).window.document;
@@ -27,6 +37,15 @@ for(const {slug,heading} of cases){
     const text=(main?.textContent||'').replace(/\s+/g,' ').trim();
     assert.ok(main && text.length>800,'real article main content exists');
     assert.ok(text.includes(heading),'editorial section is preserved in prerendered HTML');
+    if(educationalLink){
+      const matching=Array.from(main.querySelectorAll('a[href]')).filter(a=>{
+        try{return new URL(a.getAttribute('href'),base).href===base+educationalLink;}catch{return false;}
+      });
+      assert.equal(matching.length,1,'one visible contextual link, without duplicate rendered overlays');
+      const destination=new JSDOM(readFileSync(path.join('dist',educationalLink.slice(1),'index.html'),'utf8')).window.document;
+      assert.equal(destination.querySelector('link[rel="canonical"]')?.getAttribute('href'),base+educationalLink);
+      assert.ok(!/\bnoindex\b/i.test(destination.querySelector('meta[name="robots"]')?.getAttribute('content')||''));
+    }
     assert.doesNotMatch(text,/\bBlog\s+#?\d+\b/i,'no internal content-production sequence numbers');
     assert.equal(doc.querySelectorAll('link[rel="canonical"]').length,1);
     assert.equal(doc.querySelector('link[rel="canonical"]')?.getAttribute('href'),base+'/blog/'+slug);

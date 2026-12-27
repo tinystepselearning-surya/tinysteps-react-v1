@@ -326,24 +326,30 @@ export default function BookDemoPage() {
 
   if (groupTrack) {
     return (
-      <main className="min-h-screen bg-gradient-to-br from-[#E3F3FF] via-[#F6FBFF] to-[#EAF6FF] px-4 py-12 text-[#102A43] sm:px-6 sm:py-20">
-        <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-2 lg:items-start">
+      <main className="min-h-screen bg-gradient-to-br from-[#E3F3FF] via-[#F6FBFF] to-[#EAF6FF] px-4 py-6 text-[#102A43] sm:px-6 sm:py-12 lg:py-20">
+        <div className="mx-auto grid max-w-6xl gap-5 sm:gap-8 lg:gap-10 lg:grid-cols-2 lg:items-start">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-[#604577]">Small-group class enquiry</p>
-            <h1 className="mt-4 font-heading text-4xl font-black leading-tight sm:text-5xl">Register Interest in Group {groupProgramme} Classes</h1>
-            <p className="mt-5 text-lg leading-8 text-slate-700">
+            <h1 className="mt-3 font-heading text-3xl font-black leading-tight sm:mt-4 sm:text-5xl">Register Interest in Group {groupProgramme} Classes</h1>
+            <p className="mt-3 text-base leading-7 text-slate-700 sm:mt-5 sm:text-lg sm:leading-8">
               Tell us about your child and their current learning stage. Our team will look for suitable group-class options and contact you about next steps when enough compatible families are interested.
             </p>
-            <p className="mt-5 rounded-2xl border border-sky-200 bg-white/85 p-4 leading-7 text-[#365873] shadow-sm">
+            <p className="mt-4 rounded-2xl border border-sky-200 bg-white/85 p-3 text-sm leading-6 text-[#365873] shadow-sm sm:mt-5 sm:p-4 sm:text-base sm:leading-7">
               Registering interest does not confirm a place or an immediate group demo. We will explain batch matching and timings before inviting you.
               If your child needs individual support, you can also explore one-to-one classes.
             </p>
-            <Link to={groupTrack === 'phonics' ? '/phonics' : groupTrack === 'grammar' ? '/grammar' : '/speaking'}
-              className="mt-6 inline-block font-semibold text-slate-900 underline underline-offset-4">
-              Explore One-to-One {groupProgramme}
-            </Link>
+            <div className="mt-4 flex flex-col items-start gap-3 sm:mt-6">
+              <a href="#assessment-form"
+                className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-slate-950 px-5 py-3 text-center font-bold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 sm:w-auto lg:hidden">
+                Continue to Group Enquiry
+              </a>
+              <Link to={groupTrack === 'phonics' ? '/phonics' : groupTrack === 'grammar' ? '/grammar' : '/speaking'}
+                className="inline-block font-semibold text-slate-900 underline underline-offset-4">
+                Explore One-to-One {groupProgramme}
+              </Link>
+            </div>
           </div>
-          <div id="assessment-form">
+          <div id="assessment-form" tabIndex={-1} className="min-w-0 scroll-mt-28">
             <PublicAssessmentForm
               key={groupTrack}
               source={`group_${groupTrack}_page`}
@@ -368,21 +374,21 @@ export default function BookDemoPage() {
       <section className="relative overflow-hidden border-b border-slate-200/70 bg-[radial-gradient(circle_at_8%_16%,rgba(251,146,60,0.16),transparent_28%),radial-gradient(circle_at_92%_12%,rgba(125,211,252,0.18),transparent_30%),linear-gradient(180deg,#fffdfa_0%,#f8fbff_100%)]">
         <div className="pointer-events-none absolute left-1/2 top-[-14rem] h-[30rem] w-[52rem] -translate-x-1/2 rounded-full border border-[#E5DDF8]/70" />
 
-        <div className="relative mx-auto grid max-w-7xl gap-9 px-4 pb-12 pt-12 sm:px-6 md:pt-14 lg:grid-cols-[minmax(0,0.95fr)_minmax(460px,1.05fr)] lg:items-start lg:gap-12 lg:px-8 lg:pb-12 lg:pt-6">
+        <div className="relative mx-auto grid max-w-7xl gap-5 px-4 pb-8 pt-6 sm:gap-9 sm:px-6 sm:pb-12 sm:pt-12 md:pt-14 lg:grid-cols-[minmax(0,0.95fr)_minmax(460px,1.05fr)] lg:items-start lg:gap-12 lg:px-8 lg:pb-12 lg:pt-6">
           <div className="max-w-3xl">
             <div className="inline-flex items-center gap-2 rounded-full border border-[#E5C7D8] bg-white/85 px-4 py-2 text-xs font-black uppercase tracking-[0.18em] text-[#604577] shadow-sm backdrop-blur">
               <span className="h-2 w-2 rounded-full bg-[#755E96]" />
               Free live 1:1 assessment
             </div>
 
-            <h1 className="mt-5 font-heading text-4xl font-black leading-[1.06] tracking-[-0.04em] text-slate-950 sm:text-5xl lg:text-[3rem] xl:text-[3.25rem]">
+            <h1 className="mt-3 font-heading text-3xl font-black leading-[1.06] tracking-[-0.04em] text-slate-950 sm:mt-5 sm:text-5xl lg:text-[3rem] xl:text-[3.25rem]">
               Book a Free {FREE_DEMO_DURATION_MINUTES}-Minute 1:1 English Assessment
             </h1>
-            <p className="mt-5 max-w-2xl text-base leading-7 text-slate-700 sm:text-lg sm:leading-8">
+            <p className="mt-3 max-w-2xl text-base leading-7 text-slate-700 sm:mt-5 sm:text-lg sm:leading-8">
               A teacher-led session helps us understand your child&apos;s current skills and recommend a suitable starting point. You can review the next steps before enrolling.
             </p>
 
-            <div className="mt-6 grid max-w-2xl gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
+            <div className="mt-4 grid max-w-2xl gap-2 sm:mt-6 sm:gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
               {[
                 'Live teacher-led session',
                 'One free session per child',
@@ -395,10 +401,10 @@ export default function BookDemoPage() {
               ))}
             </div>
 
-            <div className="mt-7 flex flex-wrap gap-3">
+            <div className="mt-5 flex flex-col gap-3 sm:mt-7 sm:flex-row sm:flex-wrap">
               <a
                 href="#assessment-form"
-                className="inline-flex items-center justify-center rounded-full bg-slate-950 px-7 py-3.5 text-base font-bold text-white shadow-[0_12px_30px_rgba(15,23,42,0.18)] transition hover:-translate-y-0.5 hover:bg-slate-800 lg:hidden"
+                className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-slate-950 px-5 py-3.5 text-center text-base font-bold text-white shadow-[0_12px_30px_rgba(15,23,42,0.18)] transition hover:-translate-y-0.5 hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 sm:w-auto sm:px-7 lg:hidden"
               >
                 {FREE_DEMO_CTA_LABEL}
               </a>
@@ -412,7 +418,7 @@ export default function BookDemoPage() {
             </div>
           </div>
 
-          <div id="assessment-form" className="scroll-mt-28 lg:py-2">
+          <div id="assessment-form" tabIndex={-1} className="min-w-0 scroll-mt-28 lg:py-2">
             <PublicAssessmentForm
               source={assessmentSource}
               title="Tell Us About Your Child"
@@ -608,7 +614,14 @@ export default function BookDemoPage() {
                 <Link to="/pricing" className="rounded-full border border-white/15 bg-white/[0.06] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-white/10">
                   View Pricing
                 </Link>
+                <Link to="/team" className="rounded-full border border-white/15 bg-white/[0.06] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-white/10">
+                  Meet our teaching team
+                </Link>
+                <Link to="/testimonials" className="rounded-full border border-white/15 bg-white/[0.06] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-white/10">
+                  Read parent feedback
+                </Link>
               </div>
+              <p className="mt-3 text-xs leading-5 text-slate-400">Parent feedback reflects individual experiences; learning progress varies.</p>
             </div>
           </div>
 

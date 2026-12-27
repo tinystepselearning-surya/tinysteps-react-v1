@@ -75,7 +75,7 @@ const post: BlogPost = {
     { type: 'li', content: '**Specific cue:** “Yesterday—check the verb” is more actionable than “Your grammar is wrong.”' },
     { type: 'li', content: '**Retry:** when useful, let the child produce another sentence rather than only hearing the adult’s correction.' },
     { type: 'li', content: '**Fresh use:** later, ask a different question that requires the same pattern.' },
-    { type: 'p', content: 'Do not use one fixed correction style for every child and every situation. A confident learner doing focused grammar practice can tolerate more explicit correction than a hesitant child trying to tell an important story. The teaching goal and communication context both matter.' },
+    { type: 'p', content: 'For worked examples of finding the error family, explaining the correction and trying a new sentence, use [Common Grammar Mistakes for Kids](/resources/grammar/common-grammar-mistakes-for-kids). Do not use one fixed correction style for every child and every situation. A confident learner doing focused grammar practice can tolerate more explicit correction than a hesitant child trying to tell an important story. The teaching goal and communication context both matter.' },
 
     { type: 'h2', content: 'The one-rule, three-context routine for home practice' },
     { type: 'p', content: 'Instead of a long weekly list, choose one pattern that is already understood but not transferring reliably. Practise it through three contexts so the child has to retrieve the rule rather than memorise one worksheet format.' },

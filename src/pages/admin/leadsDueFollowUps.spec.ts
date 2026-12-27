@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isAdminFollowUpDue, parseAdminFollowUpDateIstMs } from './leadsDueFollowUps';
+import { compareDueAdminFollowUps, isAdminFollowUpDue, parseAdminFollowUpDateIstMs } from './leadsDueFollowUps';
 
 const dateAtIst = (day: string, clock: string): number =>
   Date.parse(`${day}T${clock}+05:30`);
@@ -74,5 +74,29 @@ describe('bounded admin follow-up priority', () => {
     expect(workspace).toContain('Scheduled Admin Review follow-ups due by today (IST) within the selected enquiry period only.');
     expect(workspace).toContain("setBucket('admin_review');");
     expect(workspace).toContain("setDueTodayOnly((current) => !current);");
+  });
+});
+
+describe('LG-06A Admin Review due-first ordering', () => {
+  const today = '2026-11-13';
+  const review = (date: string) => ({
+    bucket: 'admin_review' as const,
+    followUpAtMs: parseAdminFollowUpDateIstMs(date),
+  });
+  it('puts overdue and today-due work ahead of future and unrecorded dates', () => {
+    const overdue = review('2026-11-11');
+    const due = review(today);
+    const future = review('2026-11-14');
+    const missing = review('');
+    expect(compareDueAdminFollowUps(overdue, due, today)).toBeLessThan(0);
+    expect(compareDueAdminFollowUps(due, future, today)).toBeLessThan(0);
+    expect(compareDueAdminFollowUps(missing, overdue, today)).toBeGreaterThan(0);
+    expect(compareDueAdminFollowUps(future, missing, today)).toBe(0);
+    expect(compareDueAdminFollowUps(due, due, today)).toBe(0);
+  });
+  it('does not prioritise an invalid or closed row as scheduled admin work', () => {
+    const closed = { ...review(today), bucket: 'closed' as const };
+    expect(compareDueAdminFollowUps(closed, review(today), today)).toBeGreaterThan(0);
+    expect(compareDueAdminFollowUps(review(''), review('2026-11-14'), today)).toBe(0);
   });
 });

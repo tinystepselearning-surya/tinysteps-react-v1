@@ -379,6 +379,7 @@ interface DeleteDemoSessionPayload {
   demoId: string;
 }
 
+/** Omitted fields are preserved; explicit null clears a field. Full editors may send all fields. */
 interface UpdateDemoConversionPayload {
   demoId: string;
   conversionStatus?: DemoConversionStatus | null;
