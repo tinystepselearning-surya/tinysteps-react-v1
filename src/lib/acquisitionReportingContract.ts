@@ -14,6 +14,7 @@ export type ProspectiveSummary = {
   newParentChildEnquiries: number; unresolvedCandidateRecords: number;
   channels: Record<string, number>;
   basis: 'first_observed_canonical_parent_child'; repeatsAvailable: false;
+  measurementVersion?: 'conflict_exclusion_v2';
 };
 export type ProspectiveReport = {
   summary: ProspectiveSummary;
@@ -37,7 +38,7 @@ export function reconcileProspectiveReport(input: unknown, start: string, end: s
       input.cutoverDateKey !== PROSPECTIVE_CUTOVER ||
       input.basis !== 'first_observed_canonical_parent_child' || input.repeatsAvailable !== false ||
       !isCount(input.newParentChildEnquiries) || !isCount(input.unresolvedCandidateRecords) ||
-      !record(input.channels)) return null;
+      !record(input.channels) || (input.measurementVersion !== undefined && input.measurementVersion !== 'conflict_exclusion_v2')) return null;
   const total = input.newParentChildEnquiries;
   let sum = 0;
   const groups = new Map<string, number>();
@@ -56,9 +57,21 @@ export function reconcileProspectiveReport(input: unknown, start: string, end: s
       startDateKey: start, endDateKey: end, cutoverDateKey: PROSPECTIVE_CUTOVER,
       newParentChildEnquiries: total, unresolvedCandidateRecords: input.unresolvedCandidateRecords,
       channels, basis: 'first_observed_canonical_parent_child', repeatsAvailable: false,
+      ...(input.measurementVersion === 'conflict_exclusion_v2' ? { measurementVersion: input.measurementVersion } : {}),
     },
     groups: [...groups.entries()].map(([label, count]) => ({
       label, count, share: total > 0 ? count / total : null,
     })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
   };
+}
+
+// The export is a convenience for the already-authorized aggregate response.
+// Revalidate the projection at export time and never serialize the raw response.
+// Observation time is the browser receipt time, not a server-signed timestamp.
+export function buildProspectiveBaselineExport(input: unknown, start: string, end: string, observedAt: string): (ProspectiveSummary & { observedAt: string }) | null {
+  const report = reconcileProspectiveReport(input, start, end);
+  const ms = Date.parse(observedAt);
+  if (!report || !Number.isFinite(ms) || new Date(ms).toISOString() !== observedAt ||
+      ms < Date.parse(end + 'T00:00:00+05:30') + 86400000 || ms > Date.now()) return null;
+  return { ...report.summary, observedAt };
 }
