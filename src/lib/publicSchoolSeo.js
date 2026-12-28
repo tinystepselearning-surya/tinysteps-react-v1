@@ -1,4 +1,4 @@
-import { SCHOOL_DIRECTORY_PATH, SCHOOL_SITE_ORIGIN, schoolCampusEntityId, getPublishedSchoolPaths } from './publicSchoolCampuses.js';
+import { SCHOOL_DIRECTORY_PATH, SCHOOL_FRAMEWORK_PATHS, SCHOOL_SITE_ORIGIN, schoolCampusEntityId, getPublishedSchoolPaths } from './publicSchoolCampuses.js';
 import { getSchoolPreviewDirectory } from './publicSchoolPreviewModel.js';
 import { getSchoolDetailPage, getSchoolDetailPages } from './publicSchoolDetailPages.js';
 
@@ -67,7 +67,7 @@ function metadata(path, title, description, preview) {
 
 export function buildSchoolDirectorySeo({ preview = true, campuses = getSchoolPreviewDirectory() } = {}) {
   const meta = metadata(SCHOOL_DIRECTORY_PATH, 'Our Schools | Tiny Steps Learning',
-    'Explore Tiny Steps physical school campuses, educational offerings and campus locations.', preview);
+    'Explore Tiny Steps physical schools, our NCF Foundational Stage curriculum, play-based approach and campus locations.', preview);
   const listId = meta.canonical + '#campuses';
   return { ...meta, jsonLd: [
     pageSchema(meta, listId),
@@ -78,6 +78,17 @@ export function buildSchoolDirectorySeo({ preview = true, campuses = getSchoolPr
       })),
     },
   ] };
+}
+
+export function buildSchoolFrameworkSeo(path, { preview = true } = {}) {
+  const pages = {
+    '/schools/our-approach': ['Our Educational Approach | Tiny Steps Schools', 'Discover our child-centred, play-based approach, guided by NCF-FS 2022, and our commitments to teaching, inclusion and assessment.', 'Our approach'],
+    '/schools/curriculum': ['NCF Foundational Stage Curriculum | Tiny Steps Schools', 'Explore our early years curriculum, all 13 NCF-FS curricular goals, developmental domains and the Pre-K, K1 and Balvatika pathway.', 'Curriculum'],
+  };
+  if (!Object.hasOwn(pages, path)) throw new TypeError('Unknown school framework page');
+  const [title, description, label] = pages[path];
+  const meta = metadata(path, title, description, preview);
+  return { ...meta, jsonLd: [pageSchema(meta), breadcrumbs(path, label)] };
 }
 
 export function buildSchoolCampusSeo(campus, { preview = true } = {}) {
@@ -132,7 +143,7 @@ export function buildSchoolDetailSeo(campus, segment, { preview = true } = {}) {
 // Only approved paths with a concrete page implementation become exact router
 // entries. Parity fails closed for any approved but unimplemented route.
 export function resolveSchoolProductionPaths(requestedPaths, campuses) {
-  const implemented = new Set([SCHOOL_DIRECTORY_PATH, ...campuses.flatMap(campus => [campus.path, ...getSchoolDetailPages(campus).map(detail => detail.path)])]);
+  const implemented = new Set([SCHOOL_DIRECTORY_PATH, ...SCHOOL_FRAMEWORK_PATHS, ...campuses.flatMap(campus => [campus.path, ...getSchoolDetailPages(campus).map(detail => detail.path)])]);
   const approved = new Set(getPublishedSchoolPaths());
   const rendered = requestedPaths.filter(path => approved.has(path) && implemented.has(path));
   assertSchoolPublicationParity(requestedPaths, rendered);
@@ -152,7 +163,7 @@ export function assertSchoolPublicationParity(requestedPaths, renderedPaths) {
 export function createPublishedSchoolSeo({ requestedPaths, renderedPaths, campuses }) {
   assertSchoolPublicationParity(requestedPaths, renderedPaths);
   const byPath = new Map(campuses.flatMap(campus => [[campus.path, { campus, segment: null }], ...getSchoolDetailPages(campus).map(detail => [detail.path, { campus, segment: detail.segment }])]));
-  if (requestedPaths.some(path => path !== SCHOOL_DIRECTORY_PATH && !byPath.has(path))) {
+  if (requestedPaths.some(path => path !== SCHOOL_DIRECTORY_PATH && !SCHOOL_FRAMEWORK_PATHS.includes(path) && !byPath.has(path))) {
     throw new Error('School SEO missing a rendered page implementation.');
   }
   if (requestedPaths.length && !requestedPaths.includes(SCHOOL_DIRECTORY_PATH)) {
@@ -167,7 +178,9 @@ export function createPublishedSchoolSeo({ requestedPaths, renderedPaths, campus
   return Object.fromEntries(requestedPaths.map(path => {
     const meta = path === SCHOOL_DIRECTORY_PATH
       ? buildSchoolDirectorySeo({ preview: false, campuses: activeCampuses })
-      : byPath.get(path).segment
+      : SCHOOL_FRAMEWORK_PATHS.includes(path)
+        ? buildSchoolFrameworkSeo(path, { preview: false })
+        : byPath.get(path).segment
         ? buildSchoolDetailSeo(byPath.get(path).campus, byPath.get(path).segment, { preview: false })
         : buildSchoolCampusSeo(byPath.get(path).campus, { preview: false });
     // Build-time registry is metadata only; JSON-LD is rendered by the page.
