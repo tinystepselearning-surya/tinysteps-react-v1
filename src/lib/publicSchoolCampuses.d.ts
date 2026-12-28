@@ -1,4 +1,5 @@
 export const SCHOOL_DIRECTORY_PATH: '/schools';
+export const SCHOOL_FRAMEWORK_PATHS: readonly string[];
 export const SCHOOL_SITE_ORIGIN: 'https://tinystepslearning.com';
 
 export interface EarlyYearsClass {
