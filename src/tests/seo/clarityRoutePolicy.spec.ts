@@ -36,7 +36,7 @@ describe('Microsoft Clarity route policy', () => {
       '/pricing',
       '/contact',
       '/class-samples',
-      '/schools', '/schools/dundigal', '/schools/dundigal/pre-primary', '/schools/dundigal/daycare', '/schools/dundigal/curriculum', '/schools/dundigal/admissions', '/schools/dundigal/contact',
+      '/schools', '/schools/our-approach', '/schools/curriculum', '/schools/dundigal', '/schools/dundigal/pre-primary', '/schools/dundigal/daycare', '/schools/dundigal/curriculum', '/schools/dundigal/admissions', '/schools/dundigal/contact',
     ]) {
       expect(isClarityAllowedPath(route), route).toBe(true);
     }
