@@ -26,10 +26,73 @@ const domains = [
   { title: 'Positive learning habits', goals: [['CG-13', 'Habits that support active engagement in learning environments']], activity: 'Making choices, following routines, sustaining attention, persevering and reflecting on activities.' },
 ];
 
-const stages = [
-  ['Pre-K', '3–4 years', 'Explore and settle', 'Sensory play, movement, oral language, simple sorting, self-help routines, social interaction and creative expression.'],
-  ['K1', '4–5 years', 'Discover and connect', 'More purposeful conversations, patterns, counting with objects, sound awareness, cooperation and increasingly independent exploration.'],
-  ['K2 (Balvatika)', '5–6 years', 'Build readiness for Grade 1', 'Growing number sense, oral expression, early reading and writing experiences, reasoning, physical coordination and confidence in learning.'],
+const learningAreas = [
+  { key: 'physical', title: 'Physical development & self-care', goals: 'CG 1–3' },
+  { key: 'social', title: 'Social, emotional & ethical growth', goals: 'CG 4–6' },
+  { key: 'explore', title: 'Understanding our world', goals: 'CG 7' },
+  { key: 'math', title: 'Foundational numeracy', goals: 'CG 8' },
+  { key: 'oral', title: 'Listening, speaking & languages', goals: 'CG 9' },
+  { key: 'literacy', title: 'Foundations of reading & writing', goals: 'CG 10–11' },
+  { key: 'arts', title: 'Art, music, movement & culture', goals: 'CG 12' },
+  { key: 'habits', title: 'Positive learning habits', goals: 'CG 13' },
+] as const;
+
+type LearningAreaKey = typeof learningAreas[number]['key'];
+
+type LearningStage = {
+  id: string; name: string; familiarName: string; age: string; focus: string; intro: string;
+  areas: Record<LearningAreaKey, string[]>;
+  experience: string;
+};
+
+// Original, parent-facing summaries of the first three developmental levels in
+// NCF-FS 2022 Annexure 1. These are indicative learning pathways, not tests.
+const stages: LearningStage[] = [
+  {
+    id: 'pre-k', name: 'Pre-K', familiarName: 'Nursery', age: '3–4 years', focus: 'Explore, communicate and settle',
+    intro: 'A gentle beginning that builds security, confidence, oral language, movement and curiosity through everyday play.',
+    areas: {
+      physical: ['Practise handwashing, eating with a spoon, putting materials away and asking adults for help.', 'Explore walking, running, jumping, rolling and throwing a ball, and balancing with support.', 'Develop hand control through dough, tearing paper, sensory trays, large blocks and scribbling.'],
+      social: ['Begin to identify feelings, express needs and form trusting relationships with adults.', 'Play alongside and gradually with peers, practise sharing and take turns with support.', 'Learn to treat plants, animals and classroom materials with care.'],
+      explore: ['Name familiar people, foods, animals and objects during play and conversation.', 'Match colours and shapes, notice similarities and differences, and complete simple puzzles.', 'Explore changes through water, sand, light, shadows and everyday cause-and-effect experiences.'],
+      math: ['Use number songs and familiar routines to say number names up to 5.', 'Match one object to one counting word and build a sense of how many in groups up to 3.', 'Compare small groups, explore big and small, sort by one feature and copy simple repeating patterns.'],
+      oral: ['Listen to short stories, enjoy rhymes and talk about familiar pictures or experiences.', 'Use everyday words and short phrases to express needs, answer questions and participate in conversation.', 'Build understanding primarily through familiar languages, with playful oral exposure to additional languages.'],
+      literacy: ['Enjoy picture books, identify familiar signs and notice that printed words are different from pictures.', 'Join in rhymes, echo syllables and experiment with making marks or drawing to express meaning.', 'Build readiness for print through hands-on play without requiring formal letter writing.'],
+      arts: ['Explore colours, textures, clay, broad strokes and object printing freely.', 'Join in familiar songs, clap or tap to a beat and imitate movements.', 'Express ideas through pretend play, puppets and simple role-play.'],
+      habits: ['Choose an activity and engage in it for short periods with adult reassurance.', 'Try a simple task, ask for help and return materials with guidance.', 'Become familiar with classroom routines through repetition and play.'],
+    },
+    experience: 'During a pretend fruit shop, children name fruits, give a friend three pieces, compare sizes, take turns and use words to ask for what they need.',
+  },
+  {
+    id: 'k1', name: 'K1', familiarName: 'Kindergarten 1 / LKG', age: '4–5 years', focus: 'Discover, connect and practise',
+    intro: 'Children build on familiar experiences, ask more questions, make connections and develop greater independence in play and communication.',
+    areas: {
+      physical: ['Build greater independence in washing, eating, dressing and organising personal belongings.', 'Practise hopping, balancing, walking along pathways and catching a large ball.', 'Refine hand control through threading, pouring, buttoning, drawing and safe supervised cutting.'],
+      social: ['Name and communicate emotions using words, gestures and drawings.', 'Enjoy cooperative play, practise taking turns and learn to resolve small disagreements with adult help.', 'Contribute to simple classroom jobs and care for shared materials and living things.'],
+      explore: ['Describe familiar objects independently, compare their features and sort using observable properties.', 'Talk about what happens when objects roll, float, melt or change and try simple investigations.', 'Explore familiar places, weather, plants and animals through stories, walks and observation.'],
+      math: ['Say number names up to 10 and begin exploring the sequence beyond 10 towards 20.', 'Count groups up to 5 with understanding; begin recognising numerals up to 5 and relating them to actual quantities.', 'Combine and separate small groups of up to 5 objects, order objects by size and extend repeating patterns.'],
+      oral: ['Take part in conversations, follow familiar multi-step directions and describe everyday experiences.', 'Recall story characters and events, retell parts of a story and use new vocabulary in context.', 'Use familiar languages to make meaning while participating in songs, stories and everyday talk in additional languages.'],
+      literacy: ['Identify words that rhyme or begin similarly; listen for parts of spoken words and combine familiar syllables.', 'Explore print direction, recognise familiar name labels and link selected symbols in Language 1 with their sounds.', 'Experiment with meaningful drawing, marks and early letter forms as hand control develops.'],
+      arts: ['Use a variety of drawing, painting and modelling materials to represent an idea.', 'Explore fast and slow rhythms, sing with others and enact familiar stories.', 'Make simple patterns or forms through craft, movement and local cultural experiences.'],
+      habits: ['Stay with activities of interest and listen to a group story with appropriate adult support.', 'Follow familiar sequences, remember simple instructions and make choices about materials.', 'Try again when something does not work, explain an idea and help tidy the space.'],
+    },
+    experience: 'In a block-building challenge, children plan a bridge, count and compare pieces, test what supports it, talk about their solution and work together.',
+  },
+  {
+    id: 'k2', name: 'K2 (Balvatika)', familiarName: 'Kindergarten 2 / UKG', age: '5–6 years', focus: 'Apply learning and build Grade 1 readiness',
+    intro: 'The preparatory year brings together stronger oral language, early literacy and numeracy, independent thinking and social confidence without moving formal Grade 1 instruction into preschool.',
+    areas: {
+      physical: ['Practise independent self-care, safe use of classroom materials and healthy daily routines.', 'Improve balance, hopping, throwing and catching with varied equipment and movement games.', 'Coordinate hands and eyes with more precise drawing, cutting, construction and emerging letter or numeral formation.'],
+      social: ['Talk about feelings and their causes, ask for help when needed and practise self-regulation.', 'Initiate play with peers, agree on roles and rules, listen to differing ideas and resolve disagreements with guidance.', 'Take increasing responsibility for shared spaces, show empathy and participate in caring for nature.'],
+      explore: ['Notice and describe details, classify objects and explain how things are connected or used.', 'Make simple predictions, observe results and explain what happened using everyday evidence.', 'Investigate plants, seasons, materials and nearby environments through concrete experiences.'],
+      math: ['Say number names up to 20 and count groups up to 10 with understanding, regardless of counting order.', 'Connect quantities to numerals up to 9, explore representing nothing as zero, and practise writing numerals when ready.', 'Use objects to put together or take away quantities within 9; create patterns, compare lengths and arrange objects by size or weight.'],
+      oral: ['Use sentences to share experiences, describe observations, ask questions and explain thinking.', 'Retell familiar stories in sequence, describe characters and discuss what happened and why.', 'Build conversation and listening skills across familiar and additional languages with support appropriate to exposure.'],
+      literacy: ['Recognise and produce rhymes, explore individual sounds in familiar words and practise joining sounds in Language 1.', 'Recognise frequently used letters or script forms in Language 1, explore simple familiar words and use pictures to anticipate story meaning.', 'Express ideas through drawings, emerging writing and familiar labels; in Language 2, build oral and sound awareness without forcing equal reading fluency in both languages.'],
+      arts: ['Create art using mixed materials, patterns and three-dimensional constructions, individually and with peers.', 'Explore contrasting rhythms and use movement, music, puppetry and drama to express feelings or stories.', 'Share ideas about artwork, songs and cultural experiences while appreciating different preferences.'],
+      habits: ['Plan an activity, choose materials and stay engaged for progressively longer periods.', 'Adapt to a change in rules, remember steps and participate in small-group challenges.', 'Explain a choice, review what worked, persist with challenges and follow classroom routines with increasing independence.'],
+    },
+    experience: 'Children set up a pretend market: they make picture signs, count objects, combine small groups, take turns, explain prices in play and reflect on how they organised the shop.',
+  },
 ];
 
 export function SchoolFrameworkLinks() {
@@ -63,8 +126,18 @@ export function SchoolFrameworkContent({ curriculum }: { curriculum: boolean }) 
       <section className="mt-10" aria-labelledby="early-years-stages">
         <h2 id="early-years-stages" className={heading + ' text-3xl'}>The early years pathway</h2>
         <p className={body + ' mt-3 max-w-3xl'}>The national Foundational Stage spans ages 3–8, through Grade 2. Our preschool curriculum covers its first three years, ages 3–6. Balvatika is the year immediately before Grade 1. Class placement is discussed with each family.</p>
-        <div className="mt-6 grid gap-4 md:grid-cols-3">{stages.map(([name, age, focus, detail]) => <article key={name} className={panel}><p className="font-semibold text-[var(--ts-sunrise-text-purple)]">{age}</p><h3 className={heading + ' mt-2 text-2xl'}>{name}</h3><p className="mt-3 font-semibold">{focus}</p><p className={body + ' mt-2'}>{detail}</p></article>)}</div>
-        <p className={body + ' mt-4 text-sm'}>These are developmental emphases, not rigid milestones or entry tests. Literacy and numeracy grow through play and interaction, not premature formal instruction.</p>
+        <nav aria-label="Choose an age group" className="mt-6 grid gap-3 sm:grid-cols-3">{stages.map(stage => <a key={stage.id} href={'#' + stage.id} className={panel + ' flex flex-col gap-2 focus-visible:outline focus-visible:outline-2'}><span className="font-semibold text-[var(--ts-sunrise-text-purple)]">{stage.age}</span><span className={heading + ' text-2xl'}>{stage.name}</span><span className={body}>{stage.focus}</span><span className="mt-auto inline-flex items-center gap-2 font-semibold underline underline-offset-4">Explore learning outcomes <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0"/></span></a>)}</nav>
+        <p className={body + ' mt-5 max-w-4xl'}>The age-wise pathways below are illustrative, progressive and flexible, based on Annexure 1 of NCF-FS 2022. They guide teachers rather than impose uniform deadlines or entry tests. Children may develop different competencies at different rates. Each year builds on earlier experiences; teaching is adapted to the child’s current understanding and language background.</p>
+      </section>
+      <section className="mt-10" aria-labelledby="age-wise-outcomes">
+        <h2 id="age-wise-outcomes" className={heading + ' text-3xl'}>What children learn at each age</h2>
+        <p className={body + ' mt-3 max-w-3xl'}>Eight learning areas translate the NCF’s 13 curricular goals into age-appropriate classroom experiences. Numeracy is built with real quantities before abstract symbols, and language development is grounded in the child’s home or familiar language.</p>
+        {stages.map(stage => <article key={stage.id} id={stage.id} aria-labelledby={stage.id + '-heading'} className="mt-8 scroll-mt-6 rounded-[2rem] border border-[var(--ts-sunrise-border)] bg-[var(--ts-sunrise-lavender)] p-4 sm:p-7">
+          <header className="mb-5"><p className="font-semibold text-[var(--ts-sunrise-text-purple)]">{stage.age} · {stage.familiarName}</p><h3 id={stage.id + '-heading'} className={heading + ' mt-2 text-3xl'}>{stage.name}: {stage.focus}</h3><p className={body + ' mt-3 max-w-3xl'}>{stage.intro}</p></header>
+          <div className="grid gap-3 md:grid-cols-2">{learningAreas.map(area => <section key={area.key} className={panel}><h4 className={heading + ' text-lg'}>{area.title}</h4><p className="mt-1 text-sm font-semibold text-[var(--ts-sunrise-text-purple)]">{area.goals}</p><ul className={body + ' mt-3 list-disc space-y-2 pl-5'}>{stage.areas[area.key].map(outcome => <li key={outcome}>{outcome}</li>)}</ul></section>)}</div>
+          <div className="mt-4 rounded-2xl bg-[var(--ts-sunrise-blue)] p-5"><h4 className={heading + ' text-lg'}>An example of learning through play</h4><p className={body + ' mt-2'}>{stage.experience}</p></div>
+          <a href="#early-years-stages" className={link + ' mt-4'}>Compare age groups</a>
+        </article>)}
       </section>
     </> : <>
       <section className="mt-10" aria-labelledby="principles">

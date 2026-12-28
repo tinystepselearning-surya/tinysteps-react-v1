@@ -162,3 +162,20 @@ test('school-wide framework covers all 13 NCF goals and links both public pages'
   assert.ok((page.match(/<SchoolFrameworkLinks \/>/g)||[]).length>=3);
   assert.match(page,/buildSchoolFrameworkSeo\(path, \{ preview \}\)/);
 });
+
+
+test('each early years stage gives age-specific pathways across all curricular domains', () => {
+  const content=readFileSync(new URL('../../src/pages/public/schools/SchoolFrameworkContent.tsx',import.meta.url),'utf8');
+  for (const [id, age] of [['pre-k','3–4 years'],['k1','4–5 years'],['k2','5–6 years']]) {
+    assert.ok(content.includes("id: '"+id+"'"));
+    assert.ok(content.includes("age: '"+age+"'"));
+  }
+  for (const area of ['physical','social','explore','math','oral','literacy','arts','habits']) {
+    assert.equal((content.match(new RegExp('^      '+area+': \\[','gm'))||[]).length,3);
+  }
+  assert.match(content,/id=\{stage.id\}/);
+  assert.match(content,/href=\{'#' \+ stage.id\}/);
+  assert.match(content,/count groups up to 10 with understanding/);
+  assert.match(content,/illustrative, progressive and flexible/);
+  assert.match(content,/without forcing equal reading fluency in both languages/);
+});
