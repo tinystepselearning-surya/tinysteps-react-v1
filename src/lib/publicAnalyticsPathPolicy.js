@@ -25,6 +25,8 @@ const PUBLIC_ANALYTICS_STATIC_PATHS = new Set([
   "/faq",
   "/for-schools",
   "/schools",
+  "/schools/our-approach",
+  "/schools/curriculum",
   "/schools/dundigal",
   "/schools/dundigal/pre-primary",
   "/schools/dundigal/daycare",

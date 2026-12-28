@@ -2,7 +2,7 @@ import { EXPECTED_SCHOOL_PATHS, EXPECTED_SCHOOL_RECRUITMENT_PATHS, EXPECTED_ALL_
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getSchoolPreview, getSchoolPreviewDirectory } from '../../src/lib/publicSchoolPreviewModel.js';
-import { buildSchoolCampusSeo, buildSchoolDirectorySeo, schoolCampusSummary, schoolCampusFaq, PUBLIC_SCHOOL_SEO, PUBLIC_SCHOOL_INDEXABLE_PATHS, SCHOOL_PRODUCTION_RENDERED_PATHS, assertSchoolPublicationParity, createPublishedSchoolSeo } from '../../src/lib/publicSchoolSeo.js';
+import { buildSchoolCampusSeo, buildSchoolDirectorySeo, buildSchoolFrameworkSeo, schoolCampusSummary, schoolCampusFaq, PUBLIC_SCHOOL_SEO, PUBLIC_SCHOOL_INDEXABLE_PATHS, SCHOOL_PRODUCTION_RENDERED_PATHS, assertSchoolPublicationParity, createPublishedSchoolSeo } from '../../src/lib/publicSchoolSeo.js';
 import { PUBLIC_ROUTE_MANIFEST } from '../../src/lib/publicRouteManifest.js';
 import { ROUTE_SEO_REGISTRY } from '../../src/lib/routeSeoRegistry.js';
 import { SITEMAP_STATIC_ROUTES, PRERENDER_STATIC_ROUTES } from '../seo-route-inventory.mjs';
@@ -108,4 +108,16 @@ test('campus hero is included in social metadata and school schema only from app
   const registry=createPublishedSchoolSeo({requestedPaths:['/schools',path],renderedPaths:['/schools',path],campuses:[withHero]});
   assert.equal(registry[path].ogImage,result.ogImage);
   assert.equal(buildSchoolCampusSeo({...campus,media:[{...hero,placement:'gallery'}]}).ogImage,undefined);
+});
+
+test('shared framework pages are independently canonical and preview-safe', () => {
+  for (const path of ['/schools/our-approach', '/schools/curriculum']) {
+    const live = buildSchoolFrameworkSeo(path, { preview: false });
+    assert.equal(live.canonicalPath, path);
+    assert.match(live.robots, /^index, follow/);
+    assert.equal(buildSchoolFrameworkSeo(path).robots, 'noindex, nofollow');
+    assert.equal(live.jsonLd.find(node => node['@type'] === 'BreadcrumbList').itemListElement.length, 3);
+    assert.equal(PUBLIC_SCHOOL_SEO[path].title, live.title);
+  }
+  assert.throws(() => buildSchoolFrameworkSeo('/schools/unknown'), /Unknown/);
 });

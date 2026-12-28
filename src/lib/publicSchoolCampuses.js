@@ -1,5 +1,6 @@
 // Marketing identity only; never use for authorisation or operational enrolments.
 export const SCHOOL_DIRECTORY_PATH = '/schools';
+export const SCHOOL_FRAMEWORK_PATHS = Object.freeze(['/schools/our-approach', '/schools/curriculum']);
 export const SCHOOL_SITE_ORIGIN = 'https://tinystepslearning.com';
 
 // Owner-confirmed search catchment; not a verified transport service area.
@@ -82,5 +83,5 @@ export function schoolCampusEntityId(campus) {
 export function getPublishedSchoolPaths() {
   const campuses = PUBLIC_SCHOOL_CAMPUSES.filter(campus => campus.publication === 'published' && campus.pages.some(page => page.segment === '' && page.publication === 'published'));
   if (!campuses.length) return [];
-  return [SCHOOL_DIRECTORY_PATH, ...campuses.flatMap(campus => campus.pages.filter(page => page.publication === 'published').filter(page => !campus.offerings.some(offering => offering.key === page.segment && offering.availability !== 'current')).map(page => schoolCampusPath(campus) + (page.segment ? '/' + page.segment : '')))];
+  return [SCHOOL_DIRECTORY_PATH, ...SCHOOL_FRAMEWORK_PATHS, ...campuses.flatMap(campus => campus.pages.filter(page => page.publication === 'published').filter(page => !campus.offerings.some(offering => offering.key === page.segment && offering.availability !== 'current')).map(page => schoolCampusPath(campus) + (page.segment ? '/' + page.segment : '')))];
 }

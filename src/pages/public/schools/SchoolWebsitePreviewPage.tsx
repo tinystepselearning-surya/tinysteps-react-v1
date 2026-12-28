@@ -4,6 +4,7 @@ import { Menu, X, MapPin, BookOpen, HeartHandshake, ArrowRight } from 'lucide-re
 import ScrollToTop from '../../../components/common/ScrollToTop';
 import { SchoolHeroVisual, SchoolDirectoryPhoto, SchoolFounderSection, SchoolLearningPrinciples, SchoolCampusGallery, SchoolLinkArrow, SchoolDetailVisual, SchoolDetailContent, SchoolFaq } from './SchoolVisuals';
 import { getSchoolDetailPage, getSchoolDetailPages, getSchoolDecisionLinks, type SchoolDetailPage } from '../../../lib/publicSchoolDetailPages.js';
+import { SchoolFrameworkContent, SchoolFrameworkLinks } from './SchoolFrameworkContent';
 import EarlyYearsPathway from './EarlyYearsPathway';
 import './school-landing.css';
 import { schoolVisitGuidance } from '../../../lib/publicSchoolLocalDiscovery.js';
@@ -16,7 +17,7 @@ import { getSchoolEnquirySubmitter } from '../../../lib/ownedSchoolPublicEnquiry
 import type { SchoolEnquiryIntent } from '../../../lib/publicSchoolAdmissions.js';
 import { getSchoolPreview, getSchoolPreviewDirectory, getPublishedSchoolDirectory, type SchoolPreview } from '../../../lib/publicSchoolPreviewModel.js';
 
-import { buildSchoolCampusSeo, buildSchoolDetailSeo, buildSchoolDirectorySeo, SCHOOL_PRODUCTION_RENDERED_PATHS, schoolCampusFaq, schoolCampusSummary } from '../../../lib/publicSchoolSeo.js';
+import { buildSchoolCampusSeo, buildSchoolDetailSeo, buildSchoolDirectorySeo, buildSchoolFrameworkSeo, SCHOOL_PRODUCTION_RENDERED_PATHS, schoolCampusFaq, schoolCampusSummary } from '../../../lib/publicSchoolSeo.js';
 
 const frame = 'mx-auto w-full max-w-6xl px-5 sm:px-8';
 const display = 'font-heading font-bold leading-[1.08] tracking-[-0.04em] text-[var(--ts-sunrise-ink)]';
@@ -34,7 +35,7 @@ export function Header({ campus, preview, enquiryHref, enquiryAvailable }: { cam
   const detailPages = campus ? getSchoolDetailPages(campus) : [];
   const links = campus
     ? [{ path: campus.path, label: 'Home' }, ...detailPages.filter(detail => detail.segment !== 'admissions').map(detail => ({ path: detail.path, label: detail.label }))]
-    : [{ path: '/schools', label: 'Our schools' }];
+    : [{ path: '/schools', label: 'Our schools' }, { path: '/schools/our-approach', label: 'Our approach' }, { path: '/schools/curriculum', label: 'Curriculum' }];
   if (campus?.path === '/schools/dundigal') links.push({ path: '/schools/dundigal/careers', label: 'Careers' });
   const admissions = campus && detailPages.find(detail => detail.segment === 'admissions');
   return <>
@@ -70,7 +71,7 @@ export function SchoolFooter({ campus }: { campus?: SchoolPreview }) {
   const detailPages = campus ? getSchoolDetailPages(campus) : [];
   return <footer className="ts-sunrise-dark-band text-white"><div className={frame + ' grid gap-8 py-10 sm:grid-cols-[1.1fr_1fr] sm:py-14'}>
     <div><p className="text-2xl font-bold">{campus?.brandName ?? 'Tiny Steps Schools'}</p>{campus && <p className="mt-2 text-sm text-[var(--ts-sunrise-blue)]">Managed by {campus.managementName} · {campus.locality}, {campus.region}</p>}<p className="mt-4 max-w-sm leading-relaxed text-[var(--ts-sunrise-blue)]">A joyful start. A foundation for life.</p></div>
-    <nav aria-label="School footer" className="grid grid-cols-2 gap-x-5 gap-y-3 text-sm">{detailPages.map(detail => <Link key={detail.segment} to={detail.path} className="underline underline-offset-4">{detail.label}</Link>)}<Link to="/schools" className="underline underline-offset-4">Our schools</Link><Link to="/" className="underline underline-offset-4">Tiny Steps Learning</Link><Link to={campus?.path === '/schools/dundigal' ? '/schools/dundigal/careers' : '/careers'} className="underline underline-offset-4">Careers</Link></nav>
+    <nav aria-label="School footer" className="grid grid-cols-2 gap-x-5 gap-y-3 text-sm">{detailPages.map(detail => <Link key={detail.segment} to={detail.path} className="underline underline-offset-4">{detail.label}</Link>)}<Link to="/schools" className="underline underline-offset-4">Our schools</Link><Link to="/schools/our-approach" className="underline underline-offset-4">Educational approach</Link><Link to="/schools/curriculum" className="underline underline-offset-4">Curriculum</Link><Link to="/" className="underline underline-offset-4">Tiny Steps Learning</Link><Link to={campus?.path === '/schools/dundigal' ? '/schools/dundigal/careers' : '/careers'} className="underline underline-offset-4">Careers</Link></nav>
   </div></footer>;
 }
 const schoolPosts = ['C5SVoj6yBDA', 'C9upmijSvil', 'C_cc7gXSQl2', 'Dc2203bI_30'];
@@ -150,6 +151,7 @@ function Directory({ preview, campuses }: { preview: boolean; campuses: SchoolPr
         <div className="p-6 sm:p-9"><p className="flex items-center gap-2 text-sm font-semibold text-[var(--ts-sunrise-text-purple)]"><MapPin aria-hidden="true" className="h-4 w-4" />{campus.locality}, {campus.region}</p><h3 className={display + ' mt-3 text-4xl'}>{campus.brandName}</h3><p className="mt-2 text-sm text-[var(--ts-sunrise-body)]">Managed by {campus.managementName}</p><div className="mt-5 flex flex-wrap gap-2">{campus.offerings.map(item => <span key={item.key} className="rounded-full bg-[var(--ts-sunrise-blue)] px-3 py-1.5 text-sm font-medium">{item.label}</span>)}</div><Link to={campus.path} className={primary + ' mt-7 gap-2'}>Explore campus <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link></div>
         <SchoolDirectoryPhoto campus={campus} />
       </article>)}</div>
+      <SchoolFrameworkLinks />
     </main>
     <SchoolFooter />
   </div>;
@@ -195,6 +197,7 @@ function Campus({ campus, preview, submitEnquiry }: { campus: SchoolPreview; pre
         <h2 className={display + ' mt-3 text-3xl sm:text-5xl'}>Childhood is a time to discover</h2>
         <p className="lc-intro">{schoolCampusSummary(campus)} We believe in childhood filled with questions, creativity and meaningful discovery.</p>
         <SchoolLearningPrinciples />
+        <SchoolFrameworkLinks />
         {getSchoolDetailPage(campus, 'curriculum') && <Link to={campus.path + '/curriculum'} className="mt-7 inline-flex items-center gap-2 font-semibold underline underline-offset-4">Explore our learning approach <SchoolLinkArrow /></Link>}
       </section>
       <SchoolFounderSection campus={campus} />
@@ -273,7 +276,7 @@ function Detail({ campus, detail, preview, submitEnquiry }: { campus: SchoolPrev
         </div>
       </section>
       {campus.earlyYears && ['pre-primary', 'curriculum', 'admissions'].includes(detail.segment) && <section className={frame + ' py-9 sm:py-12'}><EarlyYearsPathway programme={campus.earlyYears} enquiryHref={enquiryAvailable ? "#school-enquiry" : undefined} onChooseClass={chooseClass} /></section>}
-      <section className={frame + ' py-9 sm:py-12'}><SchoolDetailContent detail={detail} /></section>
+      <section className={frame + ' py-9 sm:py-12'}><SchoolDetailContent detail={detail} />{detail.segment === 'curriculum' && <SchoolFrameworkLinks />}</section>
       {decisionLinks.length > 0 && <section aria-labelledby="school-decision-heading" className={frame + ' pb-9 sm:pb-12'}>
         <h2 id="school-decision-heading" className={display + ' text-2xl sm:text-3xl'}>Plan your next step</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{decisionLinks.map(item => <Link key={item.path} to={item.path} className={card + ' flex min-h-12 items-center justify-between gap-3 font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2'}>{item.label}<SchoolLinkArrow /></Link>)}</div>
@@ -293,6 +296,16 @@ function Detail({ campus, detail, preview, submitEnquiry }: { campus: SchoolPrev
     <SchoolFooter campus={campus} />
   </div>;
 }
+function Framework({ path, preview }: { path: string; preview: boolean }) {
+  const seo = buildSchoolFrameworkSeo(path, { preview });
+  return <div data-ts-surface="public" className="lc-directory flex min-h-screen flex-col font-body">
+    <Meta title={seo.title} description={seo.description} canonical={seo.canonical} robots={seo.robots} jsonLd={seo.jsonLd} />
+    <Header preview={preview} />
+    <main id="school-main" tabIndex={-1} className={frame + ' flex-1 py-10 sm:py-14'}><SchoolFrameworkContent curriculum={path === '/schools/curriculum'} /></main>
+    <SchoolFooter />
+  </div>;
+}
+
 export default function SchoolWebsitePreviewPage({ publishedPath, submitEnquiry }: { publishedPath?: string; submitEnquiry?: SubmitSchoolEnquiry } = {}) {
   const params = useParams<{ campusSlug: string; section: string }>();
   const preview = publishedPath === undefined;
@@ -301,6 +314,7 @@ export default function SchoolWebsitePreviewPage({ publishedPath, submitEnquiry 
   const section = preview ? params.section : segments[2];
   const campuses = preview ? getSchoolPreviewDirectory() : getPublishedSchoolDirectory(SCHOOL_PRODUCTION_RENDERED_PATHS);
   const validRoute = preview ? import.meta.env.DEV : SCHOOL_PRODUCTION_RENDERED_PATHS.includes(publishedPath!);
+  if (validRoute && !section && (campusSlug === 'our-approach' || campusSlug === 'curriculum')) return <Framework path={'/schools/' + campusSlug} preview={preview} />;
   if (validRoute && !campusSlug) return <Directory preview={preview} campuses={campuses} />;
   const campus = validRoute && campusSlug ? (preview ? getSchoolPreview(campusSlug) : campuses.find(item => item.slug === campusSlug)) : null;
   const verifiedSubmitter = preview || !campus ? undefined : submitEnquiry ?? getSchoolEnquirySubmitter(campus.slug);
