@@ -75,7 +75,7 @@ test('school pages reuse Tiny Steps public sunrise tokens and motion conventions
   const visuals=read('src/pages/public/schools/SchoolVisuals.tsx');
   const actions=read('src/pages/public/schools/SchoolAdmissionsActions.tsx');
   const sharedCss=read('src/index.css');
-  assert.equal((page.match(/data-ts-surface="public"/g)||[]).length,3);
+  assert.equal((page.match(/data-ts-surface="public"/g)||[]).length,4);
   assert.match(page,/ts-sunrise-hero/);
   assert.match(page,/logo-header-compact\.webp/);
   assert.match(page,/font-heading font-bold/);
@@ -148,4 +148,17 @@ test('campus discovery links and founder topics are functional, with no syntheti
   assert.match(css,/\.lc-hero-copy\s*\{[^}]*margin-left:auto/);
   assert.match(css,/aspect-ratio:16\/9/);
   assert.doesNotMatch(visual,/<audio|autoplay/i);
+});
+
+test('school-wide framework covers all 13 NCF goals and links both public pages', () => {
+  const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
+  const content=read('src/pages/public/schools/SchoolFrameworkContent.tsx');
+  assert.deepEqual([...content.matchAll(/'CG-(\d+)'/g)].map(match=>Number(match[1])), Array.from({length:13},(_,i)=>i+1));
+  assert.match(content,/K2 \(Balvatika\)/);
+  assert.match(content,/ages 3–8, through Grade 2/);
+  assert.match(content,/home or familiar language/);
+  assert.match(content,/not a claim of government affiliation or certification/);
+  const page=read('src/pages/public/schools/SchoolWebsitePreviewPage.tsx');
+  assert.ok((page.match(/<SchoolFrameworkLinks \/>/g)||[]).length>=3);
+  assert.match(page,/buildSchoolFrameworkSeo\(path, \{ preview \}\)/);
 });
