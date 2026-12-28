@@ -13,6 +13,7 @@ export interface SchoolPageSeo {
 export function schoolCampusSummary(campus: SchoolPreview): string;
 export function schoolCampusFaq(campus: SchoolPreview): [string, string][];
 export function buildSchoolDirectorySeo(options?: { preview?: boolean; campuses?: SchoolPreview[] }): SchoolPageSeo;
+export function buildSchoolFrameworkSeo(path: string, options?: { preview?: boolean }): SchoolPageSeo;
 export function buildSchoolCampusSeo(campus: SchoolPreview, options?: { preview?: boolean }): SchoolPageSeo;
 export function buildSchoolDetailSeo(campus: SchoolPreview, segment: string, options?: { preview?: boolean }): SchoolPageSeo;
 export function assertSchoolPublicationParity(requestedPaths: readonly string[], renderedPaths: readonly string[]): void;
