@@ -47,7 +47,7 @@ test('router preview is development only and does not replace school routes', ()
 });
 test('homepage respects preview robots, deferred map and no unapproved admissions transport', () => {
   const page = source('src/pages/public/schools/SchoolWebsitePreviewPage.tsx');
-  assert.equal((page.match(/robots=\{seo\.robots\}/g)||[]).length,3);
+  assert.equal((page.match(/robots=\{seo\.robots\}/g)||[]).length,4);
   assert.equal((page.match(/robots="noindex, nofollow"/g)||[]).length,1);
   assert.match(page,/buildSchoolCampusSeo\(campus, \{ preview \}\)/);
   assert.match(page,/buildSchoolDirectorySeo\(\{ preview, campuses \}\)/);
