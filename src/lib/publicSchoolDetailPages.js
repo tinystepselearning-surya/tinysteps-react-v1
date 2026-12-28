@@ -88,7 +88,7 @@ const definitions = Object.freeze({
     title: 'Play-Based Early Learning & Curriculum',
     description: 'Understand the educational vision of purposeful play, independence, language and curiosity',
     programme: 'not-sure',
-    introduction: 'We believe early education should begin with a child’s curiosity. Our vision is to encourage children to explore, communicate, make choices and discover ideas for themselves. These examples illustrate the learning principles we aim to develop.',
+    introduction: 'We believe early education should begin with a child’s curiosity. Our adopted early years framework is the National Curriculum Framework for Foundational Stage (NCF-FS 2022). These examples illustrate the play-based learning practices we are committed to developing across our school.',
     sections: [
       ['Purposeful play', 'A child building a tower can explore balance, size and problem-solving. Thoughtful questions encourage observation rather than simply giving an answer.'],
       ['Hands-on early learning', 'Activities such as matching objects, pouring water between containers and sorting materials by shape or size can help children practise coordination, concentration and reasoning. These are examples of purposeful learning.'],
