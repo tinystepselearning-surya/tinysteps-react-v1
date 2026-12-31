@@ -183,7 +183,7 @@ export const ROUTE_SEO_REGISTRY = {
       'Meet the founder-led academic team behind Tiny Steps Learning and discover how structured curriculum, trained teachers and continuous academic support help children build confident English skills.',
     canonicalPath: '/team',
     ogType: 'website',
-    ogImage: '/priya-founder-tiny-steps-learning.webp',
+    ogImage: '/team/Founder.webp',
   },
   '/team/vannala-ravali-priya': {
     title: 'Vannala Ravali Priya | Founder of Tiny Steps Learning',

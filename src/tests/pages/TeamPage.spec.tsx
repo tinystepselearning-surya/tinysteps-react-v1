@@ -92,6 +92,42 @@ describe('TeamPage', () => {
     });
   });
 
+  it('keeps the published founder portrait in the prerendered social sharing metadata', async () => {
+    render(
+      <MemoryRouter initialEntries={['/team']}>
+        <TeamPage />
+      </MemoryRouter>,
+    );
+
+    const expectedPath = '/team/Founder.webp';
+    const expectedUrl = `https://tinystepslearning.com${expectedPath}`;
+    expect(founderPhotoSrc).toBe(expectedPath);
+
+    await waitFor(() => {
+      for (const selector of [
+        'meta[property="og:image"]',
+        'meta[property="og:image:secure_url"]',
+        'meta[name="twitter:image"]',
+      ]) {
+        expect(document.querySelector(selector)).toHaveAttribute('content', expectedUrl);
+      }
+    });
+
+    // @ts-expect-error Build tooling is intentionally authored as an executable ESM module.
+    const { injectSeoMetadata } = await import('../../../scripts/prerender.mjs');
+    const rendered = injectSeoMetadata(document.documentElement.outerHTML, '/team');
+    const parsed = new DOMParser().parseFromString(rendered, 'text/html');
+
+    for (const selector of [
+      'meta[property="og:image"]',
+      'meta[property="og:image:secure_url"]',
+      'meta[name="twitter:image"]',
+    ]) {
+      expect(parsed.querySelectorAll(selector)).toHaveLength(1);
+      expect(parsed.querySelector(selector)).toHaveAttribute('content', expectedUrl);
+    }
+  });
+
   it('publishes indexable team metadata and visible FAQ-matched structured data', async () => {
     render(
       <MemoryRouter initialEntries={['/team']}>
