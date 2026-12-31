@@ -124,7 +124,7 @@ describe('TeamPage', () => {
       'meta[name="twitter:image"]',
     ]) {
       expect(parsed.querySelectorAll(selector)).toHaveLength(1);
-      expect(parsed.querySelector(selector)).toHaveAttribute('content', expectedUrl);
+      expect(parsed.querySelector(selector)?.getAttribute('content')).toBe(expectedUrl);
     }
   });
 
