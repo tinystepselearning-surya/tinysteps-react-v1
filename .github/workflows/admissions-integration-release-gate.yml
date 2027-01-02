@@ -56,6 +56,16 @@ jobs:
           has_school_change=false
           while IFS= read -r path; do
             case "$path" in
+              docs/architecture/OWNED_SCHOOL_FAMILY_ONBOARDING.md|\
+              functions/src/schoolOS/ownedSchool/familyIntake.ts|\
+              functions/src/schoolOS/ownedSchool/familyIntakeCallable.ts|\
+              src/services/ownedSchoolFamilyIntakeService.ts|\
+              src/pages/school/OwnedSchoolFamilyIntakes.tsx|\
+              scripts/import-owned-school-families.py|\
+              scripts/test/owned-school-family-intake.node-test.mjs|\
+              scripts/test/owned-school-family-import.test.py|\
+              scripts/test/owned-school-family-intake.emulator.mjs|\
+              src/tests/components/OwnedSchoolFamilyIntakes.spec.tsx|\
               .github/workflows/admissions-integration-release-gate.yml|\
               .github/workflows/owned-school-foundation.yml|\
               docs/architecture/OWNED_SCHOOL_SMS_R01B_CENTRE_ADMIN.md|\
@@ -429,3 +439,4 @@ jobs:
             --project demo-tinysteps-schedule-approval \
             --only firestore \
             'npx vitest run --config vitest.emulator.config.ts src/tests/emulator/sessionRequestApproval.emulator.spec.ts'
+

@@ -5,6 +5,7 @@ import {Button} from '@components/ui/button';
 import {useAuthStore} from '../../store/useAuthStore';
 import TinyStepsBrand from '../../components/common/TinyStepsBrand';
 import {listOwnedSchoolParentChildren,readOwnedSchoolParentChild,readOwnedSchoolParentAttendance,readOwnedSchoolParentFees,readOwnedSchoolParentReceipt,type SchoolParentPayment,type OwnedSchoolParentChild,type OwnedSchoolProfileScope} from '../../services/ownedSchoolService';
+import OwnedSchoolFamilyIntakes from './OwnedSchoolFamilyIntakes';
 const key=(v:OwnedSchoolParentChild)=>JSON.stringify([v.child.organisationId,v.child.yearId,v.child.learnerPersonId]);
 const opts={staleTime:0,gcTime:0,retry:false as const,refetchOnMount:'always' as const,refetchOnWindowFocus:'always' as const};
 export default function OwnedSchoolParentWorkspace(){
@@ -13,6 +14,7 @@ export default function OwnedSchoolParentWorkspace(){
  if(authStatus!=='authenticated'||!user||user.role!=='parent')return <Navigate to="/parent/login" replace/>;
  return <main className="ts-app-page min-h-screen p-4 sm:p-6"><div className="mx-auto max-w-4xl space-y-5">
  <header className="flex flex-wrap justify-between gap-3"><TinyStepsBrand subtitle="School parent portal"/><Link to="/parent" className="text-sm underline">Online parent portal</Link></header>
+ <OwnedSchoolFamilyIntakes key={user.uid+':intakes'} uid={user.uid}/>
  <ParentChildren key={user.uid} uid={user.uid}/>
  </div></main>;
 }
